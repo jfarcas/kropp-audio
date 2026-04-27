@@ -1,0 +1,32 @@
+{
+  "name": "@kropp-audio/renderer-canvas",
+  "version": "0.0.1",
+  "description": "KroppAudio Canvas 2D renderer for audio waveforms",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@kropp-audio/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@kropp-audio/core": "workspace:*",
+    "jsdom": "latest",
+    "tsup": "latest",
+    "typescript": "^5.7.0",
+    "vitest": "latest"
+  }
+}

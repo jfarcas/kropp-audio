@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KroppAudio Editor</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="header">
+        <h1>KroppAudio</h1>
+        <div class="file-input">
+          <label for="audio-file" class="btn btn-primary">Open Audio File</label>
+          <input type="file" id="audio-file" accept="audio/*" hidden />
+          <span id="file-name" class="file-name">No file loaded</span>
+        </div>
+      </header>
+
+      <div class="toolbar" id="toolbar">
+        <button type="button" id="btn-play" class="btn" disabled>Play</button>
+        <button type="button" id="btn-play-selection" class="btn" disabled title="Play selected region">Play Sel.</button>
+        <button type="button" id="btn-pause" class="btn" disabled>Pause</button>
+        <button type="button" id="btn-stop" class="btn" disabled>Stop</button>
+        <div class="separator"></div>
+        <button type="button" id="btn-cut" class="btn btn-danger" disabled>Cut</button>
+        <button type="button" id="btn-trim" class="btn btn-warning" disabled>Trim</button>
+        <div class="separator"></div>
+        <button type="button" id="btn-undo" class="btn" disabled>Undo</button>
+        <button type="button" id="btn-redo" class="btn" disabled>Redo</button>
+        <div class="separator"></div>
+        <button type="button" id="btn-export" class="btn btn-success" disabled>Export WAV</button>
+        <button type="button" id="btn-export-mix" class="btn btn-success" disabled>Export Mixdown</button>
+        <div class="separator"></div>
+        <button type="button" id="btn-zoom-in" class="btn" disabled title="Zoom In">+Zoom</button>
+        <button type="button" id="btn-zoom-out" class="btn" disabled title="Zoom Out">-Zoom</button>
+        <button type="button" id="btn-zoom-fit" class="btn" disabled title="Fit to View">Fit</button>
+      </div>
+
+      <div class="editor-layout" id="editor-layout">
+        <div class="track-sidebar" id="track-sidebar">
+          <div class="track-sidebar-header">Tracks</div>
+          <div class="track-list" id="track-list"></div>
+          <div class="track-actions">
+            <button type="button" id="btn-add-track" class="btn btn-small btn-primary">+ Add Track</button>
+          </div>
+        </div>
+        <div class="editor-main">
+          <div class="editor-container" id="editor-container">
+            <div class="loading" id="loading" hidden>
+              <div class="spinner"></div>
+              <span>Decoding audio...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-bar" id="info-bar">
+        <span id="info-time">00:00.000</span>
+        <span id="info-duration">Duration: --:--</span>
+        <span id="info-selection">Selection: none</span>
+        <span id="info-status">Ready</span>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

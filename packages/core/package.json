@@ -1,0 +1,27 @@
+{
+  "name": "@kropp-audio/core",
+  "version": "0.0.1",
+  "description": "KroppAudio headless audio engine — cut, mix, and export audio in the browser",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "tsup": "latest",
+    "typescript": "^5.7.0",
+    "vitest": "latest"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@kropp-audio/angular",
+  "version": "0.0.1",
+  "description": "KroppAudio Angular wrapper — audio cutting and mixing components",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@angular/core": ">=17.0.0",
+    "@kropp-audio/core": "workspace:*",
+    "@kropp-audio/renderer-canvas": "workspace:*"
+  },
+  "devDependencies": {
+    "@kropp-audio/core": "workspace:*",
+    "@kropp-audio/renderer-canvas": "workspace:*",
+    "tsup": "latest",
+    "typescript": "^5.7.0",
+    "vitest": "latest"
+  }
+}
