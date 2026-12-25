@@ -4,4 +4,4 @@ export { type RegionDrawInfo, RegionOverlay, type RegionStyle } from './region-o
 export { TimeRuler, type TimeRulerOptions } from './time-ruler';
 export { TrackLane, type TrackLaneData, type TrackLaneOptions } from './track-lane';
 export * from './types';
-export { WaveformDrawer, type WaveformDrawerOptions } from './waveform-drawer';
+export { type VisibleRange, WaveformDrawer, type WaveformDrawerOptions } from './waveform-drawer';

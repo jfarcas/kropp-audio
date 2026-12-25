@@ -286,6 +286,22 @@ function updateTrackHeaders() {
   trackList.replaceChildren(...headers);
 }
 
+function clipOffsetMs(track: Track): number {
+  return track.getClip()?.getOffsetMs() ?? 0;
+}
+
+/** Time under the pointer, measured from the start of the track's clip. */
+function clipTimeAt(x: number, track: Track): number {
+  if (!renderer) return 0;
+  return Math.max(0, renderer.getTimeFromX(x) - clipOffsetMs(track));
+}
+
+function fitTimeline() {
+  const canvasEl = renderer?.getCanvas();
+  if (!engine || !canvasEl) return;
+  engine.getTimeline().zoomToFit(canvasEl.width / (window.devicePixelRatio || 1));
+}
+
 function renderFrame() {
   if (!renderer || !engine) return;
 
@@ -298,12 +314,13 @@ function renderFrame() {
     trackName: track.name,
     peaks: track.hasAudio() ? peakProvider.getCached(track.id)?.peaks : undefined,
     durationMs: track.durationMs,
-    regions: track.getSelectedRegions().map((r) => ({
+    offsetMs: clipOffsetMs(track),
+    regions: track.regions.getAllRegions().map((r) => ({
       id: r.id,
       startMs: r.startMs,
       endMs: r.endMs,
-      isSelected: true,
-      type: 'selection' as const,
+      isSelected: track.regions.getSelectedRegionIds().has(r.id),
+      type: r.type,
     })),
     volume: track.volume,
     muted: track.muted,
@@ -337,13 +354,7 @@ function recomputePeaks() {
     engine.getPeakProvider().setCached(track.id, peaks);
   }
 
-  const timeline = engine.getTimeline();
-  const canvasEl = renderer?.getCanvas();
-  if (!canvasEl) return;
-  const displayWidth = canvasEl.width / (window.devicePixelRatio || 1);
-  if (displayWidth > 0 && timeline.durationMs > 0) {
-    timeline.zoom = (displayWidth * 1000) / timeline.durationMs;
-  }
+  fitTimeline();
 }
 
 function initEngine() {
@@ -357,6 +368,7 @@ function initEngine() {
     backgroundColor: '#0d0d1a',
     trackHeight: 200,
     timeRulerHeight: 30,
+    headerWidth: 0,
   });
 
   engine.on('decode:complete', ({ trackId, duration }) => {
@@ -374,14 +386,7 @@ function initEngine() {
       }
     }
 
-    const timeline = engine?.getTimeline();
-    const canvasEl = renderer?.getCanvas();
-    if (!timeline || !canvasEl) return;
-    const displayWidth = canvasEl.width / (window.devicePixelRatio || 1);
-    if (displayWidth > 0 && durationMs > 0) {
-      timeline.zoom = (displayWidth * 1000) / durationMs;
-    }
-
+    fitTimeline();
     updateTrackHeaders();
     setActiveTrack(trackId);
     updateInfoBar();
@@ -644,17 +649,15 @@ const HANDLE_THRESHOLD_PX = 8;
 
 function detectHandleAt(
   x: number,
-  track: { getSelectedRegions(): Array<{ id: string; startMs: number; endMs: number }> },
+  track: Track,
 ): { mode: 'move-left' | 'move-right' | 'move-body'; regionId: string } | null {
-  if (!engine || !renderer) return null;
-  const timeline = engine.getTimeline();
-  const zoom = timeline.zoom;
-  const pixelsPerMs = zoom / 1000;
+  if (!renderer) return null;
+  const offsetMs = clipOffsetMs(track);
   const regions = track.getSelectedRegions();
 
   for (const region of regions) {
-    const leftEdgePx = (region.startMs - timeline.scrollMs) * pixelsPerMs;
-    const rightEdgePx = (region.endMs - timeline.scrollMs) * pixelsPerMs;
+    const leftEdgePx = renderer.getXFromTime(offsetMs + region.startMs);
+    const rightEdgePx = renderer.getXFromTime(offsetMs + region.endMs);
 
     if (Math.abs(x - leftEdgePx) < HANDLE_THRESHOLD_PX) {
       return { mode: 'move-left', regionId: region.id };
@@ -705,7 +708,7 @@ function setupCanvasInteraction() {
     const track = engine.getTrack(activeTrackId);
     if (!track) return;
 
-    const timeMs = renderer.getTimeFromX(x);
+    const timeMs = clipTimeAt(x, track);
 
     const handle = detectHandleAt(x, track);
 
@@ -748,9 +751,9 @@ function setupCanvasInteraction() {
       return;
     }
 
-    const timeMs = renderer.getTimeFromX(x);
     const track = engine.getTrack(activeTrackId);
     if (!track) return;
+    const timeMs = clipTimeAt(x, track);
 
     const regionMgr = track.regions;
 
@@ -878,14 +881,8 @@ function setupCanvasInteraction() {
 
   btnZoomFit.addEventListener('click', () => {
     if (!engine) return;
-    const canvasRef = renderer?.getCanvas();
-    if (!canvasRef) return;
-    const displayWidth = canvasRef.width / (window.devicePixelRatio || 1);
-    const timeline = engine.getTimeline();
-    if (timeline.durationMs > 0 && displayWidth > 0) {
-      timeline.zoom = (displayWidth * 1000) / timeline.durationMs;
-      timeline.scrollMs = 0;
-    }
+    fitTimeline();
+    engine.getTimeline().scrollMs = 0;
     renderFrame();
   });
 }

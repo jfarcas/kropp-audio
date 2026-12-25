@@ -4,7 +4,7 @@
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
-El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer solo dibuja bien la primera pista.
+El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer dibuja todas las pistas, pero la interacción con el ratón solo está en la demo.
 
 ## Resumen
 
@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 19 | 18 | 9 | 0 |
-| Fase 2 — Multi-track | 9 | 10 | 11 | 1 |
+| Fase 1 — Corte mono-track | 23 | 18 | 5 | 0 |
+| Fase 2 — Multi-track | 15 | 6 | 9 | 1 |
 | Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **31** | **40** | **36** | **1** |
+| **Total** | **41** | **36** | **30** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -28,21 +28,21 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.1.4 | P1 | Reportar progreso de decodificación | 🟡 | Avisa al 0 % y al 100 % en archivos; en URL, durante la descarga |
 | 1.1.5 | P0 | Manejar errores de formato no soportado | ✅ | `UnsupportedFormatError` si falla la decodificación |
 | 1.1.6 | P0 | Detectar automáticamente sample rate, canales, duración | 🟡 | Los datos están disponibles solo al terminar de decodificar |
-| 1.2.1 | P0 | Dibujar waveform de una pista usando Canvas 2D | 🟡 | Solo se ve la onda de la primera pista, y desplazada |
-| 1.2.2 | P0 | Zoom horizontal (más detalle / menos detalle) | ❌ | El zoom no cambia la onda, siempre ocupa todo el ancho |
-| 1.2.3 | P0 | Scroll horizontal cuando el audio excede el viewport | ❌ | El desplazamiento no mueve la onda |
+| 1.2.1 | P0 | Dibujar waveform de una pista usando Canvas 2D | ✅ |  |
+| 1.2.2 | P0 | Zoom horizontal (más detalle / menos detalle) | 🟡 | La onda sigue el zoom; la rueda solo funciona en la demo |
+| 1.2.3 | P0 | Scroll horizontal cuando el audio excede el viewport | 🟡 | La onda sigue el desplazamiento; las flechas solo funcionan en la demo |
 | 1.2.4 | P1 | Cálculo de peaks lazy y progresivo | 🟡 | Hay caché, pero se calculan todos los picos de una vez |
-| 1.2.5 | P1 | Regla de tiempo (time ruler) | 🟡 | Funciona, pero está desplazada 150 px respecto a la onda |
-| 1.2.6 | P2 | Color de waveform configurable | ❌ | Las opciones de color de la onda no se aplican |
+| 1.2.5 | P1 | Regla de tiempo (time ruler) | ✅ |  |
+| 1.2.6 | P2 | Color de waveform configurable | 🟡 | Onda y fondo; falta la línea central |
 | 1.2.7 | P2 | Pre-decoded peaks aceptados como input | ✅ | El renderer recibe los picos ya calculados |
 | 1.3.1 | P0 | Crear selección arrastrando sobre el waveform | 🟡 | Solo en la demo |
 | 1.3.2 | P0 | Ajustar selección arrastrando los bordes | 🟡 | Solo en la demo |
 | 1.3.3 | P1 | Mover selección completa arrastrando el centro | 🟡 | Solo en la demo |
 | 1.3.4 | P0 | Selección via API programática | ✅ |  |
 | 1.3.5 | P2 | Selección via input de tiempo exacto | ❌ |  |
-| 1.3.6 | P2 | Múltiples regiones marcadoras (markers) | 🟡 | Se pueden crear, pero no se dibujan |
+| 1.3.6 | P2 | Múltiples regiones marcadoras (markers) | 🟡 | Se crean y se dibujan, pero sin su nombre |
 | 1.3.7 | P0 | Selección múltiple: agregar regiones adicionales con Ctrl+Click+Drag o via API | 🟡 | La API funciona; la demo usa Shift en lugar de Ctrl |
-| 1.3.8 | P1 | Indicador visual diferenciado para cada región seleccionada en modo multi-región | ❌ |  |
+| 1.3.8 | P1 | Indicador visual diferenciado para cada región seleccionada en modo multi-región | ✅ | Borde de otro color |
 | 1.3.9 | P0 | Deseleccionar región individual o limpiar toda la selección | 🟡 | API y Escape; el clic sobre una región no la quita |
 | 1.4.1 | P0 | Cortar: eliminar regiones seleccionadas (una o varias) | ✅ |  |
 | 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | ✅ |  |
@@ -56,7 +56,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.5.3 | P0 | Reproducir solo selección | ✅ | Repetición opcional con `loop` |
 | 1.5.4 | P0 | Seek (saltar a posición) | ✅ |  |
 | 1.5.5 | P1 | Control de volumen de reproducción | ✅ |  |
-| 1.5.6 | P0 | Indicador visual de playhead en movimiento | 🟡 | Se mueve, pero desplazado 150 px respecto a la onda |
+| 1.5.6 | P0 | Indicador visual de playhead en movimiento | ✅ |  |
 | 1.6.1 | P0 | Exportar como WAV 16-bit PCM | ✅ |  |
 | 1.6.2 | P1 | Exportar como WAV 24-bit PCM | ✅ |  |
 | 1.6.3 | P0 | Exportar región seleccionada | ✅ |  |
@@ -77,12 +77,12 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.1.2 | P0 | Remover pistas | ✅ | La demo pide confirmación |
 | 2.1.3 | P1 | Reordenar pistas (drag & drop visual) | 🟡 | Por API; sin arrastrar |
 | 2.1.4 | P0 | Nombrar/renombrar pistas | 🟡 | El nombre por defecto usa el identificador interno, no «Track 1» |
-| 2.1.5 | P1 | Pistas con colores diferenciados | 🟡 | Se asignan colores, pero el renderer no los usa |
-| 2.1.6 | P0 | Vista de pistas apiladas verticalmente | ❌ | La onda de la segunda pista no se ve |
+| 2.1.5 | P1 | Pistas con colores diferenciados | ✅ |  |
+| 2.1.6 | P0 | Vista de pistas apiladas verticalmente | ✅ |  |
 | 2.2.1 | P0 | Control de volumen individual por pista | ✅ |  |
 | 2.2.2 | P0 | Mute/Solo por pista | ✅ |  |
 | 2.2.3 | P1 | Pan (left/right) por pista | ✅ |  |
-| 2.2.4 | P0 | Offset temporal por pista | 🟡 | No se dibuja |
+| 2.2.4 | P0 | Offset temporal por pista | ✅ | `Track.setOffset(ms)` |
 | 2.2.5 | P2 | Indicador visual de nivel (VU meter) | ❌ | Fuera del plan |
 | 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | ✅ |  |
 | 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | ✅ |  |
@@ -90,9 +90,9 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.3.4 | P1 | Crossfade automático en solapes | ➖ | Se descarta: contradice lo que hace una mezcla |
 | 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | ✅ |  |
 | 2.3.6 | P1 | Exportar pista individual (solo) | ✅ | `exportWAV({ trackId })` |
-| 2.4.1 | P0 | Zoom y scroll sincronizado entre pistas | ❌ | La onda no sigue el zoom ni el desplazamiento |
-| 2.4.2 | P0 | Playhead global sincronizado | 🟡 | Desplazado 150 px respecto a la onda |
-| 2.4.3 | P0 | Regla de tiempo compartida | 🟡 | Desplazada 150 px respecto a la onda |
+| 2.4.1 | P0 | Zoom y scroll sincronizado entre pistas | ✅ |  |
+| 2.4.2 | P0 | Playhead global sincronizado | ✅ |  |
+| 2.4.3 | P0 | Regla de tiempo compartida | ✅ |  |
 | 2.4.4 | P2 | Snap to grid en el timeline | ❌ | Fuera del plan |
 | 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones y pistas. No incluye volumen, pan, offset ni efectos |
 | 2.5.2 | P1 | Agrupar operaciones atómicas | ✅ |  |

@@ -54,9 +54,19 @@ export class RegionOverlay {
     if (durationMs <= 0 || regions.length === 0) return;
 
     const pixelsPerMs = zoom / 1000;
+    const isMultiContext =
+      regions.filter((region) => region.isSelected && region.type === 'selection').length > 1;
 
     for (const region of regions) {
       const startX = (region.startMs - scrollMs) * pixelsPerMs;
+
+      if (region.type === 'marker') {
+        if (startX >= 0 && startX <= width) {
+          this.drawRegion(ctx, region, startX, 0, height, false);
+        }
+        continue;
+      }
+
       const endX = (region.endMs - scrollMs) * pixelsPerMs;
 
       if (endX < 0 || startX > width) continue;
@@ -67,7 +77,7 @@ export class RegionOverlay {
 
       if (regionWidth <= 0) continue;
 
-      this.drawRegion(ctx, region, clampedStartX, regionWidth, height, false);
+      this.drawRegion(ctx, region, clampedStartX, regionWidth, height, isMultiContext);
     }
   }
 

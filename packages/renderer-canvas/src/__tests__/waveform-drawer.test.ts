@@ -81,6 +81,16 @@ describe('WaveformDrawer', () => {
     expect(fills.length).toBeGreaterThan(0);
   });
 
+  it('should draw only the visible range', () => {
+    const drawer = new WaveformDrawer();
+    const ctx = createMockCanvasContext();
+    const visibleRange = { startX: 50_000, endX: 50_200 };
+    drawer.draw(ctx, [makePeaks(1000, 0.5)], 300_000, 100, undefined, visibleRange);
+    const [, ...bars] = findCalls(ctx, 'fillRect');
+    expect(bars.length).toBe(200);
+    expect(bars[0].args[0]).toBe(50_000);
+  });
+
   it('should handle zero height gracefully', () => {
     const drawer = new WaveformDrawer();
     const ctx = createMockCanvasContext();

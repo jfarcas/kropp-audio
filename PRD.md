@@ -850,6 +850,7 @@ interface RendererOptions {
   backgroundColor?: string;
   trackHeight?: number; // px, default 120
   timeRulerHeight?: number; // px, default 30
+  headerWidth?: number; // px, default 150. 0 when the page has its own headers
   minZoom?: number; // pixels per second, default 1
   maxZoom?: number; // pixels per second, default 1000
   snapToGrid?: boolean;

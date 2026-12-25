@@ -136,17 +136,18 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 ## M2 — Renderer y demo
 
 ### 2.1 Dibujo correcto
-- [ ] Dibujar cada onda y sus regiones dentro de su pista.
-- [ ] Desplazar regla y cursor el ancho de la cabecera, **y también `getTimeFromX` y `getXFromTime`**. Si solo se mueve el dibujo, los clics caen 150 px desplazados.
-- [ ] Hacer configurable el ancho de la cabecera. La demo lo pone a 0, porque ya tiene sus propias cabeceras en HTML.
-- [ ] Dibujar cada clip en su offset y con su duración real, sin estirarlo a todo el ancho.
-- [ ] Aplicar los colores de `RendererOptions` y el color de cada pista.
-- [ ] Mostrar los marcadores y diferenciar la selección múltiple.
+- [x] Dibujar cada onda y sus regiones dentro de su pista.
+- [x] Desplazar regla y cursor el ancho de la cabecera, **y también `getTimeFromX` y `getXFromTime`**. Si solo se mueve el dibujo, los clics caen 150 px desplazados.
+- [x] Hacer configurable el ancho de la cabecera. La demo lo pone a 0, porque ya tiene sus propias cabeceras en HTML.
+- [x] Dibujar cada clip en su offset y con su duración real, sin estirarlo a todo el ancho.
+- [x] Aplicar los colores de `RendererOptions` y el color de cada pista.
+- [x] Mostrar los marcadores y diferenciar la selección múltiple.
 
 ### 2.2 Zoom y desplazamiento
 - [x] Una sola unidad de zoom: **píxeles por segundo**, en `Timeline` y en el renderer. Se hace antes de 2.1, que dibuja los clips con su duración real.
 - [x] Subir el límite de 100 a 1000, el valor del PRD: ajustar un clip de 5 s a 1000 px necesita 200.
-- [ ] Dibujar solo la parte visible. Los picos se calculan una vez sobre el audio original y se leen según los trozos.
+- [x] Dibujar solo la parte visible.
+- [ ] Los picos se calculan una vez sobre el audio original y se leen según los trozos.
 
 ### 2.3 Interacción y accesibilidad
 - [ ] Conectar el renderer al engine para que se actualice solo (PRD §7.4).

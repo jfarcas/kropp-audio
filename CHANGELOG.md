@@ -4,6 +4,9 @@
 
 ### Añadido
 
+- `@kropp-audio/renderer-canvas` 0.1.0: opción `headerWidth`, el ancho de las cabeceras de pista. Con 0 no se dibujan, para páginas que ya tienen las suyas.
+- `@kropp-audio/renderer-canvas` 0.1.0: `offsetMs` en los datos de cada pista, para dibujar el clip y sus regiones en su sitio del timeline.
+- `@kropp-audio/renderer-canvas` 0.1.0: los marcadores se dibujan, y varias selecciones a la vez tienen un borde distinto al de una sola.
 - `@kropp-audio/core` 0.7.0: `UnsupportedFormatError` cuando el navegador no puede decodificar el audio, con el formato detectado (`format`) y los formatos habituales (`supportedFormats`). La extensión del archivo no impide cargarlo.
 - `@kropp-audio/core` 0.6.0: `exportWAV({ trackId })` exporta solo esa pista, aunque esté silenciada.
 - `@kropp-audio/core` 0.4.0: `engine.masterVolume`, de 0 a 1, cambia el volumen de escucha sin afectar a la exportación.
@@ -18,6 +21,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/renderer-canvas` 0.1.0: `getTimeFromX()` y `getXFromTime()` cuentan el ancho de la cabecera, así que el tiempo 0 está en `headerWidth` (150 px por defecto) y no en 0.
+- `@kropp-audio/renderer-canvas` 0.1.0: cada clip se dibuja con su duración real según el zoom, sin estirarlo a todo el ancho, y solo se dibuja la parte visible.
 - `@kropp-audio/core` 0.8.0: el zoom de `Timeline` se mide siempre en píxeles por segundo, como en el renderer. `timeToPixels(timeMs)` y `pixelsToTime(px)` ya no reciben el ancho del contenedor, y `zoomToFit()` calcula el valor en esa unidad.
 - `@kropp-audio/core` 0.8.0: el zoom máximo pasa de 100 a 1000 píxeles por segundo, así que un audio de 5 s puede ocupar 1000 px.
 - `@kropp-audio/core` 0.6.0: al exportar una sola pista, el archivo empieza en el principio del timeline, así que incluye el silencio de su offset, y `region` va en tiempo del timeline. Al exportar la mezcla ya era así.
@@ -38,6 +43,10 @@
 
 ### Corregido
 
+- `@kropp-audio/renderer-canvas` 0.1.0: cada onda y sus regiones se dibujan en su pista. Antes solo se veía la onda de la primera.
+- `@kropp-audio/renderer-canvas` 0.1.0: la regla, el cursor, la onda y las regiones están alineados. Antes la onda se dibujaba 150 px desplazada.
+- `@kropp-audio/renderer-canvas` 0.1.0: se aplican `waveColor`, `backgroundColor`, `selectionColor` y el color de cada pista, que tiene prioridad sobre `waveColor`.
+- Demo: seleccionar con el ratón funciona en pistas con offset, y al cargar otra pista el zoom se ajusta a todo el timeline.
 - `@kropp-audio/renderer-canvas` 0.0.3: las etiquetas de la regla de tiempo ya no se pisan. El intervalo entre ellas se adapta al zoom, de 100 ms a 1 hora.
 - `@kropp-audio/core` 0.7.0: `addTrackFromUrl()` acepta rutas relativas.
 - `@kropp-audio/core` 0.7.0: `Decoder.decodeUrl()` detecta el formato igual que `decodeFile()`: `aac` para `.m4a` y `unknown` para una extensión desconocida.

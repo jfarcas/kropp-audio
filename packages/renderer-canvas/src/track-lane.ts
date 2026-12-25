@@ -6,10 +6,14 @@ export interface TrackLaneData {
   trackName: string;
   peaks?: Float32Array[];
   durationMs: number;
+  /** Start of the clip on the timeline. Default: 0. */
+  offsetMs?: number;
+  /** In clip time: 0 is the start of the clip. */
   regions: RegionDrawInfo[];
   volume: number;
   muted: boolean;
   solo: boolean;
+  /** Waveform colour. Default: `waveColor` of the lane. */
   color?: string;
 }
 
@@ -20,6 +24,9 @@ export interface TrackLaneOptions {
   separatorColor: string;
   selectedColor: string;
   fontSize: number;
+  waveColor: string;
+  backgroundColor: string;
+  selectionColor: string;
 }
 
 const DEFAULT_OPTIONS: TrackLaneOptions = {
@@ -29,6 +36,9 @@ const DEFAULT_OPTIONS: TrackLaneOptions = {
   separatorColor: '#333355',
   selectedColor: '#4a90d9',
   fontSize: 12,
+  waveColor: '#4a90d9',
+  backgroundColor: '#1a1a2e',
+  selectionColor: 'rgba(255, 180, 0, 0.3)',
 };
 
 export class TrackLane {
@@ -38,10 +48,12 @@ export class TrackLane {
 
   constructor(options?: Partial<TrackLaneOptions>) {
     this.options = { ...DEFAULT_OPTIONS, ...options };
-    this.waveformDrawer = new WaveformDrawer();
-    this.regionOverlay = new RegionOverlay();
+    this.waveformDrawer = new WaveformDrawer({ backgroundColor: this.options.backgroundColor });
+    const style = { fillColor: this.options.selectionColor };
+    this.regionOverlay = new RegionOverlay({ style, multiSelectStyle: style });
   }
 
+  /** Without `zoom`, the clip fills the width of the lane. */
   draw(
     ctx: CanvasRenderingContext2D,
     data: TrackLaneData,
@@ -49,39 +61,55 @@ export class TrackLane {
     y: number,
     width: number,
     playedPercentage?: number,
-    scrollMs?: number,
+    scrollMs = 0,
     zoom?: number,
   ): void {
     ctx.fillStyle = this.options.separatorColor;
     ctx.fillRect(x, y + this.options.trackHeight - 1, width, 1);
 
     const headerWidth = this.options.headerWidth;
-    this.drawHeader(ctx, data, x, y, headerWidth, this.options.trackHeight);
+    if (headerWidth > 0) {
+      this.drawHeader(ctx, data, x, y, headerWidth, this.options.trackHeight);
+    }
 
     const waveformX = x + headerWidth;
     const waveformWidth = width - headerWidth;
-    const waveformHeight = this.options.trackHeight;
+    const waveformHeight = this.options.trackHeight - 1;
 
-    if (waveformWidth <= 0) return;
+    if (waveformWidth <= 0 || data.durationMs <= 0) return;
+
+    const pixelsPerSecond = zoom ?? (waveformWidth * 1000) / data.durationMs;
+    const clipScrollMs = scrollMs - (data.offsetMs ?? 0);
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(waveformX, y, waveformWidth, waveformHeight);
     ctx.clip();
+    ctx.translate(waveformX, y);
 
     if (data.peaks && data.peaks.length > 0) {
-      this.waveformDrawer.draw(ctx, data.peaks, waveformWidth, waveformHeight, playedPercentage);
+      const clipX = Math.round((-clipScrollMs * pixelsPerSecond) / 1000);
+      const clipWidth = Math.max(1, Math.round((data.durationMs * pixelsPerSecond) / 1000));
+
+      ctx.save();
+      ctx.translate(clipX, 0);
+      this.waveformDrawer.updateOptions({ waveColor: data.color ?? this.options.waveColor });
+      this.waveformDrawer.draw(ctx, data.peaks, clipWidth, waveformHeight, playedPercentage, {
+        startX: -clipX,
+        endX: waveformWidth - clipX,
+      });
+      ctx.restore();
     }
 
-    if (data.regions.length > 0 && scrollMs != null && zoom != null) {
+    if (data.regions.length > 0) {
       this.regionOverlay.drawRegions(
         ctx,
         data.regions,
         waveformWidth,
         waveformHeight,
         data.durationMs,
-        scrollMs,
-        zoom,
+        clipScrollMs,
+        pixelsPerSecond,
       );
     }
 

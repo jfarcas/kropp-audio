@@ -19,6 +19,11 @@ const DEFAULT_OPTIONS: WaveformDrawerOptions = {
   peakOpacity: 0.5,
 };
 
+export interface VisibleRange {
+  startX: number;
+  endX: number;
+}
+
 export class WaveformDrawer {
   private options: WaveformDrawerOptions;
 
@@ -26,12 +31,14 @@ export class WaveformDrawer {
     this.options = { ...DEFAULT_OPTIONS, ...options };
   }
 
+  /** `visibleRange` limits the drawing to that part of the width. */
   draw(
     ctx: CanvasRenderingContext2D,
     peaks: Float32Array[],
     width: number,
     height: number,
     playedPercentage?: number,
+    visibleRange?: VisibleRange,
   ): void {
     ctx.fillStyle = this.options.backgroundColor;
     ctx.fillRect(0, 0, width, height);
@@ -40,7 +47,7 @@ export class WaveformDrawer {
     if (channelCount === 0) return;
 
     if (channelCount === 1) {
-      this.drawChannel(ctx, peaks[0], 0, 0, width, height, playedPercentage);
+      this.drawChannel(ctx, peaks[0], 0, 0, width, height, playedPercentage, visibleRange);
     } else {
       const halfHeight = height / 2;
       const separatorHeight = 1;
@@ -52,6 +59,7 @@ export class WaveformDrawer {
         width,
         halfHeight - separatorHeight / 2,
         playedPercentage,
+        visibleRange,
       );
 
       if (this.options.centerLineColor) {
@@ -71,6 +79,7 @@ export class WaveformDrawer {
         width,
         halfHeight - separatorHeight / 2,
         playedPercentage,
+        visibleRange,
       );
       this.options.waveColor = savedColor;
     }
@@ -84,6 +93,7 @@ export class WaveformDrawer {
     width: number,
     height: number,
     playedPercentage?: number,
+    visibleRange?: VisibleRange,
   ): void {
     if (channelData.length === 0 || width <= 0 || height <= 0) return;
 
@@ -98,7 +108,12 @@ export class WaveformDrawer {
 
     const playedX = playedPercentage != null ? x + width * playedPercentage : x + width;
 
-    for (let i = 0; i < totalSteps; i++) {
+    const firstStep = visibleRange ? Math.max(0, Math.floor((visibleRange.startX - x) / step)) : 0;
+    const lastStep = visibleRange
+      ? Math.min(totalSteps, Math.ceil((visibleRange.endX - x) / step))
+      : totalSteps;
+
+    for (let i = firstStep; i < lastStep; i++) {
       const px = x + i * step;
       if (px >= x + width) break;
 

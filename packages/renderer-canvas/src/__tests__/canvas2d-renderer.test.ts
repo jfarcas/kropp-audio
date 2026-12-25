@@ -145,7 +145,7 @@ describe('Canvas2DRenderer', () => {
   it('should convert X to time', () => {
     const renderer = new Canvas2DRenderer(container);
     renderer.setData(makeState({ scrollMs: 0, zoom: 100 }));
-    const time = renderer.getTimeFromX(500);
+    const time = renderer.getTimeFromX(650);
     expect(time).toBe(5000);
     renderer.destroy();
   });
@@ -154,7 +154,7 @@ describe('Canvas2DRenderer', () => {
     const renderer = new Canvas2DRenderer(container);
     renderer.setData(makeState({ scrollMs: 0, zoom: 100 }));
     const x = renderer.getXFromTime(5000);
-    expect(x).toBe(500);
+    expect(x).toBe(650);
     renderer.destroy();
   });
 

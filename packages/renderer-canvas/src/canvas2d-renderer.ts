@@ -19,6 +19,7 @@ const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   backgroundColor: '#1a1a2e',
   trackHeight: 120,
   timeRulerHeight: 30,
+  headerWidth: 150,
   minZoom: 1,
   maxZoom: 1000,
   snapToGrid: false,
@@ -47,7 +48,13 @@ export class Canvas2DRenderer implements RendererAdapter {
     this.ctx = ctx;
 
     this.timeRuler = new TimeRuler({ height: this.options.timeRulerHeight });
-    this.trackLane = new TrackLane({ trackHeight: this.options.trackHeight });
+    this.trackLane = new TrackLane({
+      trackHeight: this.options.trackHeight,
+      headerWidth: this.options.headerWidth,
+      waveColor: this.options.waveColor,
+      backgroundColor: this.options.backgroundColor,
+      selectionColor: this.options.selectionColor,
+    });
     this.playhead = new Playhead({ color: this.options.playheadColor });
 
     this.resize(container.clientWidth || 800, container.clientHeight || 400);
@@ -70,20 +77,29 @@ export class Canvas2DRenderer implements RendererAdapter {
     this.ctx.fillStyle = this.options.backgroundColor;
     this.ctx.fillRect(0, 0, displayWidth, displayHeight);
 
-    const rulerHeight = this.options.timeRulerHeight;
-    this.timeRuler.draw(this.ctx, displayWidth, data.durationMs, data.scrollMs, data.zoom);
+    const { headerWidth } = this.options;
+    this.ctx.save();
+    this.ctx.translate(headerWidth, 0);
+    this.timeRuler.draw(
+      this.ctx,
+      displayWidth - headerWidth,
+      data.durationMs,
+      data.scrollMs,
+      data.zoom,
+    );
+    this.ctx.restore();
 
-    let yOffset = rulerHeight;
+    let yOffset = this.options.timeRulerHeight;
     for (const track of data.tracks) {
-      const playedPercentage =
-        data.durationMs > 0 ? (data.playheadMs - data.scrollMs) / data.durationMs : undefined;
+      const playedMs = data.playheadMs - (track.offsetMs ?? 0);
+      const playedPercentage = Math.max(0, Math.min(playedMs / track.durationMs, 1));
       this.trackLane.draw(
         this.ctx,
         track,
         0,
         yOffset,
         displayWidth,
-        playedPercentage != null && playedPercentage >= 0 ? playedPercentage : undefined,
+        playedPercentage,
         data.scrollMs,
         data.zoom,
       );
@@ -91,10 +107,10 @@ export class Canvas2DRenderer implements RendererAdapter {
     }
 
     if (data.durationMs > 0) {
-      const pixelsPerMs = data.zoom / 1000;
-      const playheadX = (data.playheadMs - data.scrollMs) * pixelsPerMs;
-      const contentHeight = displayHeight - rulerHeight;
-      this.playhead.draw(this.ctx, playheadX, contentHeight);
+      const playheadX = this.getXFromTime(data.playheadMs);
+      if (playheadX >= headerWidth) {
+        this.playhead.draw(this.ctx, playheadX, displayHeight);
+      }
     }
   }
 
@@ -134,15 +150,17 @@ export class Canvas2DRenderer implements RendererAdapter {
     }
   }
 
+  /** `x` is measured from the left edge of the canvas, header included. */
   getTimeFromX(x: number): number {
     if (!this.currentData) return 0;
     const pixelsPerMs = this.currentData.zoom / 1000;
-    return this.currentData.scrollMs + x / pixelsPerMs;
+    return this.currentData.scrollMs + (x - this.options.headerWidth) / pixelsPerMs;
   }
 
+  /** Measured from the left edge of the canvas, header included. */
   getXFromTime(timeMs: number): number {
     if (!this.currentData) return 0;
     const pixelsPerMs = this.currentData.zoom / 1000;
-    return (timeMs - this.currentData.scrollMs) * pixelsPerMs;
+    return this.options.headerWidth + (timeMs - this.currentData.scrollMs) * pixelsPerMs;
   }
 }
