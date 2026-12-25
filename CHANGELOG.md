@@ -18,6 +18,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.8.0: el zoom de `Timeline` se mide siempre en píxeles por segundo, como en el renderer. `timeToPixels(timeMs)` y `pixelsToTime(px)` ya no reciben el ancho del contenedor, y `zoomToFit()` calcula el valor en esa unidad.
+- `@kropp-audio/core` 0.8.0: el zoom máximo pasa de 100 a 1000 píxeles por segundo, así que un audio de 5 s puede ocupar 1000 px.
 - `@kropp-audio/core` 0.6.0: al exportar una sola pista, el archivo empieza en el principio del timeline, así que incluye el silencio de su offset, y `region` va en tiempo del timeline. Al exportar la mezcla ya era así.
 - `@kropp-audio/core` 0.6.0: la exportación usa por defecto el `sampleRate` del engine, no el de la primera pista. El archivo es mono si todas las pistas son mono y están centradas, y estéreo en los demás casos.
 - `@kropp-audio/core` 0.5.0: cortar, recortar, dividir, mover, añadir y quitar pistas, deshacer y rehacer se oyen al momento durante la reproducción, sin interrumpir las demás pistas. Si no queda audio, la reproducción termina.

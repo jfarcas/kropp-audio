@@ -144,8 +144,8 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [ ] Mostrar los marcadores y diferenciar la selección múltiple.
 
 ### 2.2 Zoom y desplazamiento
-- [ ] Una sola unidad de zoom: **píxeles por segundo**. Hoy `Timeline.timeToPixels` usa una proporción, `zoomToFit` usa píxeles por milisegundo y el renderer, píxeles por segundo.
-- [ ] Subir el límite actual de 100, que impide ajustar un clip de 5 s a 1000 px (necesita 200).
+- [x] Una sola unidad de zoom: **píxeles por segundo**, en `Timeline` y en el renderer. Se hace antes de 2.1, que dibuja los clips con su duración real.
+- [x] Subir el límite de 100 a 1000, el valor del PRD: ajustar un clip de 5 s a 1000 px necesita 200.
 - [ ] Dibujar solo la parte visible. Los picos se calculan una vez sobre el audio original y se leen según los trozos.
 
 ### 2.3 Interacción y accesibilidad

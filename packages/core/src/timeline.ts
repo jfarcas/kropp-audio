@@ -5,7 +5,7 @@ export class Timeline {
   private _scrollMs = 0;
 
   private static readonly MIN_ZOOM = 0.001;
-  private static readonly MAX_ZOOM = 100;
+  private static readonly MAX_ZOOM = 1000;
   private static readonly ZOOM_FACTOR = 1.5;
 
   get durationMs(): number {
@@ -25,6 +25,7 @@ export class Timeline {
     this._playheadMs = Math.max(0, Math.min(value, this._durationMs));
   }
 
+  /** Pixels per second. */
   get zoom(): number {
     return this._zoom;
   }
@@ -41,14 +42,12 @@ export class Timeline {
     this._scrollMs = Math.max(0, value);
   }
 
-  timeToPixels(timeMs: number, containerWidth: number): number {
-    if (this._durationMs === 0) return 0;
-    return (timeMs / this._durationMs) * containerWidth * this._zoom;
+  timeToPixels(timeMs: number): number {
+    return (timeMs * this._zoom) / 1000;
   }
 
-  pixelsToTime(px: number, containerWidth: number): number {
-    if (containerWidth === 0) return 0;
-    return (px / (containerWidth * this._zoom)) * this._durationMs;
+  pixelsToTime(px: number): number {
+    return (px * 1000) / this._zoom;
   }
 
   zoomIn(): void {
@@ -61,6 +60,6 @@ export class Timeline {
 
   zoomToFit(containerWidth: number): void {
     if (this._durationMs === 0 || containerWidth === 0) return;
-    this._zoom = containerWidth / this._durationMs;
+    this.zoom = (containerWidth * 1000) / this._durationMs;
   }
 }

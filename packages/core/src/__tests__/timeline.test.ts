@@ -43,8 +43,8 @@ describe('Timeline', () => {
     const tl = createTimeline();
     tl.zoom = 0.00001;
     expect(tl.zoom).toBe(0.001);
-    tl.zoom = 1000;
-    expect(tl.zoom).toBe(100);
+    tl.zoom = 5000;
+    expect(tl.zoom).toBe(1000);
   });
 
   it('should not allow negative scrollMs', () => {
@@ -53,29 +53,25 @@ describe('Timeline', () => {
     expect(tl.scrollMs).toBe(0);
   });
 
-  it('should convert timeToPixels', () => {
+  it('should convert time to pixels using pixels per second', () => {
     const tl = createTimeline();
-    tl.durationMs = 10000;
-    tl.zoom = 1;
-    expect(tl.timeToPixels(5000, 1000)).toBe(500);
+    tl.zoom = 200;
+    expect(tl.timeToPixels(5000)).toBe(1000);
   });
 
-  it('should return 0 from timeToPixels when duration is 0', () => {
+  it('should convert pixels to time using pixels per second', () => {
     const tl = createTimeline();
-    expect(tl.timeToPixels(5000, 1000)).toBe(0);
+    tl.zoom = 200;
+    expect(tl.pixelsToTime(1000)).toBe(5000);
   });
 
-  it('should convert pixelsToTime', () => {
+  it('should convert the same way whatever the duration is', () => {
     const tl = createTimeline();
+    tl.zoom = 50;
     tl.durationMs = 10000;
-    tl.zoom = 1;
-    expect(tl.pixelsToTime(500, 1000)).toBe(5000);
-  });
-
-  it('should return 0 from pixelsToTime when containerWidth is 0', () => {
-    const tl = createTimeline();
-    tl.durationMs = 10000;
-    expect(tl.pixelsToTime(500, 0)).toBe(0);
+    const pixels = tl.timeToPixels(2000);
+    tl.durationMs = 60000;
+    expect(tl.timeToPixels(2000)).toBe(pixels);
   });
 
   it('should zoomIn', () => {
@@ -93,11 +89,19 @@ describe('Timeline', () => {
     expect(tl.zoom).toBeLessThan(initialZoom);
   });
 
-  it('should zoomToFit', () => {
+  it('should fit the whole duration in the container', () => {
     const tl = createTimeline();
-    tl.durationMs = 10000;
+    tl.durationMs = 5000;
     tl.zoomToFit(1000);
-    expect(tl.zoom).toBe(0.1);
+    expect(tl.zoom).toBe(200);
+    expect(tl.timeToPixels(tl.durationMs)).toBe(1000);
+  });
+
+  it('should keep zoomToFit within the zoom limits', () => {
+    const tl = createTimeline();
+    tl.durationMs = 100;
+    tl.zoomToFit(1000);
+    expect(tl.zoom).toBe(1000);
   });
 
   it('should not zoomToFit with zero duration', () => {
