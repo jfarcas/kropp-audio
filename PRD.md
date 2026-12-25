@@ -284,7 +284,7 @@ interface JobRequest {
 **Flujo de uso:**
 
 1. El usuario edita localmente (waveform, selección, preview) — todo client-side
-2. Al ejecutar una operación pesada (cut, mix, export), el engine usa el Processor configurado
+2. Al ejecutar una operación pesada (mix, export), el engine usa el Processor configurado
 3. Si es LocalProcessor → procesa en el navegador con Web Audio API
 4. Si es RemoteProcessor → envía el edit graph al backend y hace polling del resultado
 5. El resultado final se recibe como Blob o URL de descarga
@@ -397,7 +397,7 @@ Tipos de plugins planeados:
 | RF-1.7.1 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | P0 | Interface TypeScript definida en core. LocalProcessor la implementa por defecto. |
 | RF-1.7.2 | `LocalProcessor` como implementación por defecto | P0 | Usa Web Audio API y OfflineAudioContext. Se activa sin configuración. |
 | RF-1.7.3 | Configuración del engine con processor custom | P1 | `new KroppAudioEngine({ processor: myProcessor })`. Si no se especifica, usa LocalProcessor. |
-| RF-1.7.4 | Todas las operaciones de core pasan por ProcessorAdapter | P0 | Ninguna operación de corte/exportación bypassa el adapter. Garantiza que RemoteProcessor es un reemplazo drop-in. |
+| RF-1.7.4 | La mezcla y la exportación pasan por ProcessorAdapter | P0 | Ninguna mezcla ni exportación bypassa el adapter. Cortar, recortar y dividir son ediciones locales y no lo usan (ver §4.6). |
 
 ---
 

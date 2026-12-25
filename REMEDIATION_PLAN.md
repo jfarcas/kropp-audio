@@ -1,0 +1,196 @@
+# KroppAudio — Plan de remediación
+
+> **Fecha:** 25 de diciembre de 2026
+> **Objetivo:** que cargar, cortar, deshacer, reproducir y exportar funcione de verdad en un navegador, y que la demo lo muestre bien.
+> **Alcance comprometido:** M0, M1 y M2. El resto se decide después de M2.
+> **Referencia:** [PRD.md](PRD.md)
+
+## Punto de partida
+
+Comprobado el 25/12/2026 ejecutando el core y el renderer en Chrome:
+
+| Situación | Resultado actual |
+|---|---|
+| Reproducir después de cortar | `TypeError`: el código crea un `AudioBuffer` falso y Chrome lo rechaza |
+| Reproducir con cualquier efecto activo | El mismo `TypeError` |
+| Exportar la mezcla después de cortar | El mismo `TypeError` |
+| `canUndo()` después de cortar | `false`: nada se guarda en el historial |
+| Eventos `edit:cut` y `selection:*` | No se emiten nunca |
+| Exportar una pista con volumen, offset o `sampleRate` | Se ignoran los tres |
+| Cortar 0–3 s y 1–2 s de un clip de 4 s | Quedan 2 s; debería quedar 1 s |
+| Recortar a 0–2 s y 1–3 s | Salen 4 s; deberían ser 3 s |
+| Cortar el 100 % del clip | El clip queda intacto |
+| Cambiar el volumen durante la reproducción | No tiene efecto |
+| Mover el cursor a 2 s y reproducir | Empieza en 0 |
+| `addTrackFromUrl('/audio/a.wav')` | `TypeError: Invalid URL` |
+| Dibujar dos pistas | La onda de la segunda no se ve |
+
+Los 257 tests pasan porque usan una imitación de la Web Audio API que acepta lo que el navegador rechaza. `bun run lint` falla con 9 errores: 3 en el código confirmado y 6 en los cambios de la demo sin confirmar.
+
+---
+
+## Decisiones de diseño
+
+### D1. Los cortes se guardan como una lista de trozos
+
+El audio original no se modifica. Cada `Clip` guarda una referencia a él y la lista de trozos que se conservan:
+
+```
+original: cancion.mp3 (60 s)
+trozos:   0–10 s, 20–60 s
+```
+
+- Los límites se guardan en **muestras enteras**, no en milisegundos, para no acumular errores de redondeo.
+- Cortar, recortar y dividir devuelven un `Clip` nuevo que comparte el audio original. Deshacer consiste en volver a poner el `Clip` anterior.
+- Un clip sin trozos es válido: dura 0 y se omite al reproducir y exportar. Los navegadores no permiten un `AudioBuffer` de longitud 0, así que nunca se intenta crear.
+- `getAudioBuffer()` mantiene su firma. Devuelve el original si no hay cortes; si los hay, une los trozos en un `AudioBuffer` real cuando se le pide, sin guardarlo. Unir 5 minutos en estéreo tarda unos 50–70 ms en Chrome en esta máquina.
+
+**Motivo:** guardar una copia por cada paso de deshacer costaría unos 100 MB con 5 minutos en estéreo, y hasta 5 GB con los 50 pasos por defecto. Además, el procesamiento remoto necesita saber qué trozos del original se conservan. Encaja con el principio 3 del PRD §4.1 (los `AudioBuffer` originales nunca se modifican).
+
+### D2. Un solo grafo de audio para reproducir y exportar
+
+Una única función conecta fuentes, volumen, pan y salida. La usan `play()` con `AudioContext` y `exportWAV()` con `OfflineAudioContext`. Así lo que se oye y lo que se exporta coincide por construcción.
+
+El `StereoPannerNode` se configura con `channelCount = 2` y `channelCountMode = 'explicit'`. Con la configuración por defecto, una pista mono centrada pierde 3 dB (0,5 pasa a 0,354).
+
+### D3. Tests en un navegador real
+
+- Vitest en modo navegador con Chromium para todo lo que toque Web Audio o canvas.
+- Los tests actuales en Node se mantienen para la lógica pura: trozos, regiones, historial y eventos.
+- El código de producción no incluye ningún `AudioBuffer` falso para Node.
+- El audio de prueba se genera en el propio test (tonos y silencios), sin archivos binarios.
+
+### D4. Cortar es local; el procesador solo genera el resultado final
+
+Con D1, cortar es editar una lista y no necesita ningún procesador. `ProcessorAdapter` solo tiene sentido para mezclar y exportar.
+
+> **Cambio en el PRD:** RF-1.7.4 exigía que también los cortes pasaran por el adaptador, en contra de §4.6, que dice que la edición siempre se ejecuta en el cliente. Se ha actualizado para seguir §4.6.
+
+Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así que no se pueden implementar tal como están. Se rediseñan solo si se aprueba el procesamiento remoto (M3). Hasta entonces, la opción `processor` consta como no implementada.
+
+---
+
+## Forma de trabajo
+
+- Una rama y un PR por bloque numerado, nunca directamente sobre `main`.
+- Cada corrección empieza con un test que falla por el motivo correcto.
+- Cada PR añade una entrada en `CHANGELOG.md` y sube la versión. Los que solo tocan documentación no suben la versión.
+- Antes de cerrar un PR: `bun run lint`, `bun run build` y `bun run test` sin errores.
+
+---
+
+## M0 — Base fiable
+
+- [ ] **0.1 Cambios de `apps/demo` sin confirmar.** Decidir qué se hace con ellos (ver «Decisión pendiente»).
+- [ ] **0.2 Lint en verde.** Quitar los `any` de `effects-chain.ts`, `track.ts` y `apps/demo/src/main.ts`, y el `!` de `effects-chain.ts:49`. Formatear con `bun run lint:fix`.
+- [ ] **0.3 Tests en navegador.**
+  - Añadir `@vitest/browser-playwright` con la **misma versión** que el `vitest` instalado (4.1.5). La última publicada es la 5.1.2, y `latest` instalaría esa.
+  - Separar en `packages/core` y `packages/renderer-canvas` los tests de Node y los de navegador.
+  - Instalar Chromium en `ci.yml`.
+  - Primer test: cargar un clip sin cortes, reproducirlo y exportarlo. Debe pasar ya.
+- [ ] **0.4 Documentación honesta.** Reescribir `PRD_STATUS.md` con el estado real por requisito. Añadir `LICENSE` (MIT). Completar el README con los 6 paquetes y cómo arrancar la demo.
+
+**Terminado cuando:** lint, build y tests pasan, y al menos un test se ejecuta en Chromium.
+
+---
+
+## M1 — Core que funciona en el navegador
+
+### 1.1 Cortes como lista de trozos (D1)
+- [ ] `Clip` guarda el audio original y sus trozos; `durationMs` se calcula a partir de ellos.
+- [ ] `getAudioBuffer()` y la exportación de una región crean `AudioBuffer` reales con `new AudioBuffer(...)`.
+- [ ] `cut()` y `trim()` unen primero las regiones solapadas y las limitan a la duración del clip.
+- [ ] Cortar el 100 % deja la pista con un clip vacío.
+- [ ] La copia de `effects-chain.ts` también usa un `AudioBuffer` real.
+- [ ] Eliminar `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`, que dejan de usarse.
+
+### 1.2 Deshacer y eventos
+- [ ] Guardar en el historial `cut`, `trim`, `split`, `addTrack`, `removeTrack` y `reorderTracks`. Un corte de varias regiones es un solo paso.
+- [ ] Emitir `edit:cut`, `edit:trim`, `edit:split`, `selection:changed`, `selections:changed` y `selections:cleared`. Los cambios hechos con `updateRegion` y `moveRegion` también avisan.
+- [ ] Emitir `engine:ready`, y `engine:destroy` antes de quitar los listeners. Exponer `off()` y `once()`.
+- [ ] Recalcular la duración del timeline tras cada edición, cambio de offset, deshacer y rehacer.
+- [ ] `splitAtPlayhead()`: la segunda mitad pasa a una pista nueva, como hace hoy la demo, y se deshace en un solo paso.
+
+### 1.3 Reproducción (D2)
+- [ ] Extraer el grafo de audio compartido.
+- [ ] Corregir el inicio cuando la pista tiene offset y se reproduce desde la mitad.
+- [ ] Añadir `seek(timeMs)`, y que `play()` empiece donde está el cursor.
+- [ ] Aplicar al momento los cambios de volumen, pan, mute y solo.
+- [ ] `playSelection({ loop })` suma el offset de la pista: las regiones están en tiempo del clip y el cursor en tiempo del timeline.
+- [ ] `setMasterVolume()` solo afecta a la escucha, no a la exportación (RF-1.5.5).
+- [ ] Respetar `sampleRate` del engine, y compartir un único `AudioContext` con el `Decoder`.
+
+### 1.4 Exportación (D2)
+- [ ] Toda exportación pasa por `OfflineAudioContext` y respeta volumen, pan, offset y `sampleRate`.
+- [ ] Permitir elegir la pista con `trackId` y obtener `Blob` o `ArrayBuffer`.
+
+### 1.5 Carga
+- [ ] `addTrackFromUrl` acepta rutas relativas.
+- [ ] `UnsupportedFormatError` cuando **falla la decodificación**, no según la extensión: el navegador puede abrir formatos que no están en nuestra lista, como FLAC o AAC.
+
+**Terminado cuando:** un test en Chromium hace cargar → cortar → deshacer → rehacer → reproducir → exportar y comprueba las muestras del WAV. Todas las filas del core en «Punto de partida» tienen su test.
+
+---
+
+## M2 — Renderer y demo
+
+### 2.1 Dibujo correcto
+- [ ] Dibujar cada onda y sus regiones dentro de su pista.
+- [ ] Desplazar regla y cursor el ancho de la cabecera, **y también `getTimeFromX` y `getXFromTime`**. Si solo se mueve el dibujo, los clics caen 150 px desplazados.
+- [ ] Hacer configurable el ancho de la cabecera. La demo lo pone a 0, porque ya tiene sus propias cabeceras en HTML.
+- [ ] Dibujar cada clip en su offset y con su duración real, sin estirarlo a todo el ancho.
+- [ ] Aplicar los colores de `RendererOptions` y el color de cada pista.
+- [ ] Mostrar los marcadores y diferenciar la selección múltiple.
+
+### 2.2 Zoom y desplazamiento
+- [ ] Una sola unidad de zoom: **píxeles por segundo**. Hoy `Timeline.timeToPixels` usa una proporción, `zoomToFit` usa píxeles por milisegundo y el renderer, píxeles por segundo.
+- [ ] Subir el límite actual de 100, que impide ajustar un clip de 5 s a 1000 px (necesita 200).
+- [ ] Dibujar solo la parte visible. Los picos se calculan una vez sobre el audio original y se leen según los trozos.
+
+### 2.3 Interacción y accesibilidad
+- [ ] Conectar el renderer al engine para que se actualice solo (PRD §7.4).
+- [ ] Mover del código de la demo al renderer: crear, ajustar y mover regiones, clic para posicionar y rueda para el zoom.
+- [ ] `Ctrl` + arrastrar añade una región (hoy la demo usa `Shift`). Un clic sobre una región la quita de la selección.
+- [ ] Teclado: Espacio, Supr, Ctrl+Z, Ctrl+Shift+Z, Escape y Tab. Solo actúa cuando el editor tiene el foco.
+- [ ] Etiquetas ARIA y avisos para lectores de pantalla.
+
+### 2.4 Demo
+- [ ] Activar los botones de zoom.
+- [ ] Evitar que Supr y Retroceso corten audio mientras se escribe en un campo.
+- [ ] Desactivar los botones de fade y automatización hasta M4: hoy dicen «aplicado», pero no cambian el sonido.
+- [ ] Desactivar también EQ y compresor: el EQ actual cambia el volumen por tramos de tiempo, no por frecuencia.
+
+**Terminado cuando:** el recorrido completo funciona en la demo en Chrome y Firefox, con dos pistas, una de ellas con offset. Hay tests en navegador de la posición de las ondas y de la conversión entre píxel y tiempo.
+
+---
+
+## Parada: decidir si se continúa
+
+Después de M2 se revisa el resultado. M3–M6 no están comprometidos: cada uno necesita un uso real que lo justifique.
+
+| Hito | Contenido | Condición para hacerlo |
+|---|---|---|
+| **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Hay un backend que lo va a usar |
+| **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Alguien necesita efectos además de cortar y mezclar |
+| **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Hay una aplicación que lo va a integrar |
+| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
+
+### Fuera del plan
+
+- **Crossfade automático entre pistas (RF-2.3.4):** que las pistas se solapen es justo lo que hace una mezcla. Aplicarlo bajaría la música cada vez que entra la voz. Conviene quitarlo del PRD.
+- **Extras P2:** medidores VU, ajuste a la rejilla, recorte de silencios y corte en cruce por cero.
+- **Decodificar por partes archivos de más de 50 MB (RF-1.1.2):** `decodeAudioData` necesita el archivo completo. Requiere otra tecnología y un análisis aparte.
+- **Menos de 500 MB con 10 pistas de 5 minutos (RNF-6.1.8):** no se puede cumplir con audio decodificado en memoria a 44,1 kHz. Son unos 530 MB en mono y 1 GB en estéreo. Hay que revisar el objetivo.
+
+---
+
+## Decisiones tomadas (25/12/2026)
+
+1. **Los cortes no pasan por `ProcessorAdapter`** (D4). El PRD ya está actualizado.
+2. **`test.mp3` queda fuera de git**, en `.gitignore`.
+3. **Repositorio remoto privado en GitHub:** `jfarcas/kropp-audio`.
+4. **Se eliminan `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`** en el bloque 1.1.
+
+## Decisión pendiente
+
+- **Cambios sin confirmar en `apps/demo`.** Propuesta: conservarlos. Dividir y el control de pan sirven tal como están; el panel de efectos servirá cuando se corrija el `AudioBuffer` (1.1). Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
