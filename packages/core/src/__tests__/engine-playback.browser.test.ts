@@ -243,6 +243,127 @@ describe('KroppAudioEngine playback in a real browser', () => {
     });
   });
 
+  it('keeps long edited tracks in sync', async () => {
+    const source = createRampAudioBuffer({ length: 44100 * 120, sampleRate: 44100 });
+    const inverted = new AudioBuffer({ length: source.length, sampleRate: 44100 });
+    inverted.copyToChannel(
+      source.getChannelData(0).map((v) => -v),
+      0,
+    );
+    for (const buffer of [source, inverted, source, inverted]) {
+      engine.addTrack(new Clip(buffer).removeRanges([{ startMs: 1000, endMs: 2000 }]));
+    }
+
+    await engine.play();
+    await listen(200);
+
+    // In sync, each track cancels its inverse.
+    expect(Math.abs(await levelAfter(0))).toBeLessThan(1e-6);
+  });
+
+  describe('edits during playback', () => {
+    it('plays the clip as it is after a cut', async () => {
+      const track = addRamp();
+      await engine.play();
+      await listen(100);
+
+      track.setSelection(200, 700);
+      track.cut();
+      const ended = new Promise<void>((resolve) => engine.once('playback:ended', () => resolve()));
+      const last = (await listen(200)).at(-1);
+      await ended;
+
+      expect(last?.playheadMs).toBeGreaterThan(250);
+      expect(last?.playheadMs).toBeLessThan(500);
+      expectClose(last?.sourceMs ?? 0, (last?.playheadMs ?? 0) + 500);
+    });
+
+    it('plays up to the new end after undoing a cut', async () => {
+      const track = addRamp();
+      track.setSelection(200, 700);
+      track.cut();
+      await engine.play();
+      await listen(100);
+
+      engine.undo();
+      const last = (await listen(500)).at(-1);
+
+      expect(last?.playheadMs).toBeGreaterThan(550);
+      expectClose(last?.sourceMs ?? 0, last?.playheadMs ?? 0);
+    });
+
+    it('silences a removed track without interrupting the others', async () => {
+      addConstant(0.25);
+      const track = addConstant(0.125);
+      await engine.play();
+      await listen(100);
+
+      let lowest = 1;
+      engine.on('playback:time', () => {
+        const samples = new Float32Array(output.fftSize);
+        output.getFloatTimeDomainData(samples);
+        lowest = Math.min(lowest, ...samples);
+      });
+      engine.removeTrack(track.id);
+
+      expect(await levelAfter(200)).toBeCloseTo(0.25, 3);
+      expect(lowest).toBeCloseTo(0.25, 3);
+    });
+
+    it('plays a track added while playing', async () => {
+      addConstant(0.25);
+      await engine.play();
+      await listen(50);
+
+      addConstant(0.125);
+
+      expect(await levelAfter(150)).toBeCloseTo(0.375, 3);
+    });
+
+    it('follows a track that is moved', async () => {
+      const track = addRamp();
+      await engine.play();
+      await listen(50);
+
+      track.setOffset(-400);
+      const last = (await listen(200)).at(-1);
+
+      expect(last?.sourceMs).toBeGreaterThan(550);
+      expectClose(last?.sourceMs ?? 0, (last?.playheadMs ?? 0) + 400);
+    });
+
+    it('ends when no audio is left', async () => {
+      const track = addRamp();
+      let ended = 0;
+      engine.on('playback:ended', () => ended++);
+      await engine.play();
+      await listen(50);
+
+      engine.removeTrack(track.id);
+      await listen(100);
+
+      expect(ended).toBe(1);
+      expect(engine.getTimeline().playheadMs).toBe(0);
+    });
+
+    it('keeps repeating the selection from where it was', async () => {
+      const track = addRamp(1000);
+      const other = addConstant(0.5);
+      track.setSelection(300, 700);
+      await engine.playSelection({ loop: true });
+      await listen(200);
+      const beforeMs = engine.getTimeline().playheadMs;
+
+      engine.removeTrack(other.id);
+      const sounds = await listen(500);
+
+      expectClose(sounds[0].playheadMs, beforeMs);
+      expect(sounds.every((s) => s.playheadMs >= 1300 && s.playheadMs <= 1700)).toBe(true);
+      const last = sounds[sounds.length - 1];
+      expectClose(last.sourceMs, last.playheadMs - 1000);
+    });
+  });
+
   describe('master volume', () => {
     it('is 1 by default and stays between 0 and 1', () => {
       expect(engine.masterVolume).toBe(1);

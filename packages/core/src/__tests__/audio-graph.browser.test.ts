@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scheduleTracks, type TrackSchedule } from '../audio-graph';
+import { prepareTracks, startTracks, type TrackSchedule } from '../audio-graph';
 import { Clip } from '../clip';
 import { EventBus } from '../event-bus';
 import { Track } from '../track';
@@ -23,9 +23,13 @@ async function render(
   tracks: Track[],
   durationMs: number,
   schedule: TrackSchedule,
+  fromMs?: number,
 ): Promise<AudioBuffer> {
   const context = new OfflineAudioContext(2, samplesIn(durationMs), SAMPLE_RATE);
-  scheduleTracks(tracks, context.destination, schedule);
+  startTracks(prepareTracks(tracks, schedule), context.destination, schedule, {
+    startTime: 0,
+    fromMs,
+  });
   return context.startRendering();
 }
 
@@ -35,11 +39,10 @@ function expectSamples(actual: Float32Array, expected: Float32Array): void {
   expect(difference).toBeLessThan(1e-6);
 }
 
-describe('scheduleTracks', () => {
+describe('audio graph', () => {
   it('places a track at its offset, with silence before it', async () => {
     const result = await render([createTrack(ramp, 250)], 1250, {
       range: { startMs: 0, endMs: 1250 },
-      startTime: 0,
     });
 
     const expected = new Float32Array(samplesIn(1250));
@@ -50,7 +53,6 @@ describe('scheduleTracks', () => {
   it('leaves out the part of a track before the start of the timeline', async () => {
     const result = await render([createTrack(ramp, -250)], 750, {
       range: { startMs: 0, endMs: 750 },
-      startTime: 0,
     });
 
     expectSamples(result.getChannelData(0), rampSamples.subarray(samplesIn(250)));
@@ -59,7 +61,6 @@ describe('scheduleTracks', () => {
   it('plays only the range', async () => {
     const result = await render([createTrack(ramp)], 500, {
       range: { startMs: 250, endMs: 500 },
-      startTime: 0,
     });
 
     const expected = new Float32Array(samplesIn(500));
@@ -67,15 +68,31 @@ describe('scheduleTracks', () => {
     expectSamples(result.getChannelData(0), expected);
   });
 
-  it('schedules nothing for tracks outside the range', () => {
-    const context = new OfflineAudioContext(2, 1, SAMPLE_RATE);
+  it('prepares only the tracks that sound in the range', () => {
+    const range = { startMs: 0, endMs: 1000 };
 
-    const sources = scheduleTracks([createTrack(ramp, 2000)], context.destination, {
-      range: { startMs: 0, endMs: 1000 },
-      startTime: 0,
-    });
+    expect(prepareTracks([createTrack(ramp, 2000)], { range })).toEqual([]);
+  });
 
-    expect(sources).toEqual([]);
+  it('starts from a position within the range', async () => {
+    const schedule = { range: { startMs: 250, endMs: 750 } };
+
+    const result = await render([createTrack(ramp)], 500, schedule, 500);
+
+    const expected = new Float32Array(samplesIn(500));
+    expected.set(rampSamples.subarray(samplesIn(500), samplesIn(750)));
+    expectSamples(result.getChannelData(0), expected);
+  });
+
+  it('starts a repeated range from a position within it', async () => {
+    const schedule = { range: { startMs: 250, endMs: 500 }, loop: true };
+
+    const result = await render([createTrack(ramp)], 250, schedule, 375);
+
+    const expected = new Float32Array(samplesIn(250));
+    expected.set(rampSamples.subarray(samplesIn(375), samplesIn(500)));
+    expected.set(rampSamples.subarray(samplesIn(250), samplesIn(375)), samplesIn(125));
+    expectSamples(result.getChannelData(0), expected);
   });
 
   it('repeats the range without gaps and keeps the tracks in sync', async () => {
@@ -84,7 +101,6 @@ describe('scheduleTracks', () => {
 
     const result = await render([late, early], 750, {
       range: { startMs: 250, endMs: 500 },
-      startTime: 0,
       loop: true,
     });
 
@@ -99,7 +115,6 @@ describe('scheduleTracks', () => {
   it('applies volume and pan', async () => {
     const result = await render([createTrack(constant, 0, { volume: 0.5, pan: 1 })], 10, {
       range: { startMs: 0, endMs: 1000 },
-      startTime: 0,
     });
 
     expect(result.getChannelData(0)[0]).toBeCloseTo(0, 5);

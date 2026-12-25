@@ -4,9 +4,17 @@ import type { TimeRange } from './types';
 export interface TrackSchedule {
   /** Part of the timeline to play. */
   range: TimeRange;
-  /** Time of the context at which the range starts to sound. */
-  startTime: number;
   loop?: boolean;
+}
+
+/** A track with its audio ready to start at once. */
+export interface PreparedTrack {
+  track: Track;
+  audible: boolean;
+  buffer: AudioBuffer;
+  /** Timeline position of the first sample of `buffer`. */
+  startMs: number;
+  endMs: number;
 }
 
 export interface ScheduledTrack {
@@ -25,42 +33,60 @@ export function isAudible(track: Track, tracks: readonly Track[]): boolean {
 }
 
 /**
- * Connects the audio of each track to `destination`, with its effects, volume and pan. Works the
- * same for playback and for offline rendering, so what is heard is what is exported.
+ * Joins the cuts and applies the effects of the tracks that sound in the range. It can take long
+ * enough to be heard, so choose the start time after calling it.
  */
-export function scheduleTracks(
+export function prepareTracks(
   tracks: readonly Track[],
-  destination: AudioNode,
-  { range, startTime, loop = false }: TrackSchedule,
-): ScheduledTrack[] {
-  const scheduled: ScheduledTrack[] = [];
+  { range, loop = false }: TrackSchedule,
+): PreparedTrack[] {
+  const prepared: PreparedTrack[] = [];
 
   for (const track of tracks) {
     const clip = track.getClip();
     if (!clip || clip.isEmpty) continue;
 
-    const clipStartMs = clip.getOffsetMs();
-    const clipEndMs = clipStartMs + clip.durationMs;
-    if (clipEndMs <= range.startMs || clipStartMs >= range.endMs) continue;
+    const startMs = clip.getOffsetMs();
+    const endMs = startMs + clip.durationMs;
+    if (endMs <= range.startMs || startMs >= range.endMs) continue;
 
+    const audible = isAudible(track, tracks);
     const buffer = track.effects.applyEffects(clip.getAudioBuffer());
-    const nodes = connectTrack(track, isAudible(track, tracks), destination);
-    const { source } = nodes;
+    prepared.push(
+      loop
+        ? { track, audible, buffer: copyRange(buffer, range, startMs), ...range }
+        : { track, audible, buffer, startMs, endMs },
+    );
+  }
 
-    if (loop) {
-      source.buffer = copyRange(buffer, range, clipStartMs);
-      source.loop = true;
-      source.start(startTime);
-    } else {
-      const audibleFromMs = Math.max(clipStartMs, range.startMs);
-      source.buffer = buffer;
-      source.start(
-        startTime + (audibleFromMs - range.startMs) / 1000,
-        (audibleFromMs - clipStartMs) / 1000,
-      );
-      if (clipEndMs > range.endMs) {
-        source.stop(startTime + (range.endMs - range.startMs) / 1000);
-      }
+  return prepared;
+}
+
+/**
+ * Connects each track to `destination`, with its volume and pan, and starts it. `startTime` is the
+ * time of the context at which the timeline position `fromMs` sounds. Works the same for playback
+ * and for offline rendering, so what is heard is what is exported.
+ */
+export function startTracks(
+  prepared: readonly PreparedTrack[],
+  destination: AudioNode,
+  { range, loop = false }: TrackSchedule,
+  { startTime, fromMs = range.startMs }: { startTime: number; fromMs?: number },
+): ScheduledTrack[] {
+  const scheduled: ScheduledTrack[] = [];
+
+  for (const { track, audible, buffer, startMs, endMs } of prepared) {
+    if (endMs <= fromMs) continue;
+
+    const nodes = connectTrack(track, audible, destination);
+    const { source } = nodes;
+    source.buffer = buffer;
+    source.loop = loop;
+
+    const audibleFromMs = Math.max(startMs, fromMs);
+    source.start(startTime + (audibleFromMs - fromMs) / 1000, (audibleFromMs - startMs) / 1000);
+    if (endMs > range.endMs) {
+      source.stop(startTime + (range.endMs - fromMs) / 1000);
     }
     scheduled.push(nodes);
   }

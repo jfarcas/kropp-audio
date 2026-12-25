@@ -119,6 +119,7 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] `playSelection({ loop })` suma el offset de la pista: las regiones están en tiempo del clip y el cursor en tiempo del timeline.
 - [x] `masterVolume` solo afecta a la escucha, no a la exportación (RF-1.5.5).
 - [x] Respetar `sampleRate` del engine, y compartir un único `AudioContext` con el `Decoder`.
+- [x] Las ediciones se oyen al momento durante la reproducción, y todas las pistas empiezan a la vez.
 
 ### 1.4 Exportación (D2)
 - [ ] Toda exportación pasa por `OfflineAudioContext` y respeta volumen, pan, offset y `sampleRate`.

@@ -1,8 +1,10 @@
 import {
   changeSmoothly,
   isAudible,
+  prepareTracks,
   type ScheduledTrack,
-  scheduleTracks,
+  startTracks,
+  type TrackSchedule,
   updateMix,
 } from './audio-graph';
 import { Clip } from './clip';
@@ -25,6 +27,9 @@ import type {
 import { UndoStack } from './undo-stack';
 
 const DEFAULT_SAMPLE_RATE = 44100;
+
+/** Margin for all the tracks to start, or to replace the previous ones, at the same instant. */
+const START_MARGIN_SECONDS = 0.02;
 
 const TRACK_COLORS = [
   '#4a90d9',
@@ -75,12 +80,19 @@ type EventBusMap = KroppAudioEvents & Record<string, unknown>;
 interface Playback {
   range: TimeRange;
   loop: boolean;
-  /** Time of the audio context at which the range started. */
+  /** The range ends where the timeline ends, also if its duration changes. */
+  untilTimelineEnd: boolean;
+  /** Time of the audio context at which the position `fromMs` sounds. */
   startTime: number;
+  fromMs: number;
+  /** The tracks or their audio have changed, and what sounds has to be updated. */
+  isStale: boolean;
   output: GainNode;
   scheduledTracks: ScheduledTrack[];
   timer: ReturnType<typeof setInterval>;
 }
+
+type PlaybackOptions = TrackSchedule & Partial<Pick<Playback, 'untilTimelineEnd'>>;
 
 export class KroppAudioEngine {
   private tracks: Map<string, Track> = new Map();
@@ -96,7 +108,7 @@ export class KroppAudioEngine {
   private playback: Playback | null = null;
   private trackOwner: TrackOwner = {
     applyEdit: (description, execute, undo) => this.applyEdit(description, execute, undo),
-    clipChanged: () => this.updateTimelineDuration(),
+    clipChanged: () => this.updateTracksAudio(),
     mixChanged: () => {
       if (this.playback) updateMix(this.playback.scheduledTracks, this.getAllTracks());
     },
@@ -260,7 +272,7 @@ export class KroppAudioEngine {
   private insertTrack(track: Track, index: number): void {
     this.tracks.set(track.id, track);
     this.trackOrder.splice(index, 0, track.id);
-    this.updateTimelineDuration();
+    this.updateTracksAudio();
   }
 
   private showTrack(track: Track, index: number): void {
@@ -272,7 +284,7 @@ export class KroppAudioEngine {
     const index = this.trackOrder.indexOf(track.id);
     this.tracks.delete(track.id);
     this.trackOrder = this.trackOrder.filter((id) => id !== track.id);
-    this.updateTimelineDuration();
+    this.updateTracksAudio();
     this.eventBus.emit('track:removed', { track, index });
   }
 
@@ -310,7 +322,11 @@ export class KroppAudioEngine {
     await this.resumeAudioContext();
     if (this.playback) return;
 
-    this.startPlayback(this.getRangeFrom(this.timeline.playheadMs));
+    const { playheadMs, durationMs } = this.timeline;
+    this.startPlayback({
+      range: { startMs: playheadMs < durationMs ? playheadMs : 0, endMs: durationMs },
+      untilTimelineEnd: true,
+    });
   }
 
   /** Plays from the start of the first selected region to the end of the last one. */
@@ -331,7 +347,7 @@ export class KroppAudioEngine {
 
     await this.resumeAudioContext();
     this.stopPlayback();
-    this.startPlayback(range, options?.loop);
+    this.startPlayback({ range, loop: options?.loop });
   }
 
   /**
@@ -343,7 +359,10 @@ export class KroppAudioEngine {
     const { playheadMs } = this.timeline;
     if (this.playback) {
       this.stopPlayback();
-      this.schedulePlayback({ startMs: playheadMs, endMs: this.timeline.durationMs });
+      this.schedulePlayback({
+        range: { startMs: playheadMs, endMs: this.timeline.durationMs },
+        untilTimelineEnd: true,
+      });
     }
     this.eventBus.emit('playback:time', { timeMs: playheadMs });
   }
@@ -373,36 +392,64 @@ export class KroppAudioEngine {
     }
   }
 
-  private getRangeFrom(timeMs: number): TimeRange {
-    const endMs = this.timeline.durationMs;
-    return { startMs: timeMs < endMs ? timeMs : 0, endMs };
-  }
-
-  private startPlayback(range: TimeRange, loop = false): void {
+  private startPlayback(options: PlaybackOptions): void {
     // The tracks may have been removed while the audio context was resuming.
     if (!this.hasAudio()) return;
 
-    this.schedulePlayback(range, loop);
+    this.schedulePlayback(options);
     this.eventBus.emit('playback:started', undefined as never);
   }
 
-  private schedulePlayback(range: TimeRange, loop = false): void {
+  private schedulePlayback({
+    range,
+    loop = false,
+    untilTimelineEnd = false,
+  }: PlaybackOptions): void {
     const context = this.getAudioContext();
     const output = context.createGain();
     output.gain.value = this._masterVolume;
     output.connect(context.destination);
-    const startTime = context.currentTime;
+
+    const prepared = prepareTracks(this.getAllTracks(), { range, loop });
+    const startTime = context.currentTime + START_MARGIN_SECONDS;
     this.playback = {
       range,
       loop,
+      untilTimelineEnd,
       startTime,
+      fromMs: range.startMs,
+      isStale: false,
       output,
-      scheduledTracks: scheduleTracks(this.getAllTracks(), output, { range, startTime, loop }),
+      scheduledTracks: startTracks(prepared, output, { range, loop }, { startTime }),
       timer: setInterval(() => this.updatePlayback(), 16),
     };
   }
 
+  /** Replaces what is sounding with the current audio of the tracks, without a gap. */
+  private refreshPlayback(playback: Playback): void {
+    const { loop, untilTimelineEnd, output } = playback;
+    const range = untilTimelineEnd
+      ? { ...playback.range, endMs: this.timeline.durationMs }
+      : playback.range;
+
+    const prepared = prepareTracks(this.getAllTracks(), { range, loop });
+    const startTime = this.getAudioContext().currentTime + START_MARGIN_SECONDS;
+    const fromMs = this.getPlaybackPosition(playback, startTime);
+    for (const { source } of playback.scheduledTracks) {
+      source.stop(startTime);
+    }
+    this.playback = {
+      ...playback,
+      range,
+      startTime,
+      fromMs,
+      isStale: false,
+      scheduledTracks: startTracks(prepared, output, { range, loop }, { startTime, fromMs }),
+    };
+  }
+
   private updatePlayback(): void {
+    if (this.playback?.isStale) this.refreshPlayback(this.playback);
     if (!this.playback) return;
 
     const { range, loop } = this.playback;
@@ -410,14 +457,18 @@ export class KroppAudioEngine {
     this.timeline.playheadMs = timeMs;
     this.eventBus.emit('playback:time', { timeMs });
 
-    if (!loop && timeMs >= range.endMs) {
+    if (!this.hasAudio() || (!loop && timeMs >= range.endMs)) {
       this.stop();
       this.eventBus.emit('playback:ended', undefined as never);
     }
   }
 
-  private getPlaybackPosition({ range, loop, startTime }: Playback): number {
-    const elapsedMs = ((this.audioContext?.currentTime ?? startTime) - startTime) * 1000;
+  private getPlaybackPosition(
+    { range, loop, startTime, fromMs }: Playback,
+    contextTime = this.getAudioContext().currentTime,
+  ): number {
+    const positionMs = fromMs + (contextTime - startTime) * 1000;
+    const elapsedMs = Math.max(0, positionMs - range.startMs);
     return range.startMs + (loop ? elapsedMs % (range.endMs - range.startMs) : elapsedMs);
   }
 
@@ -473,10 +524,9 @@ export class KroppAudioEngine {
         const totalSamples = Math.ceil(maxDurationSec * sampleRate);
         const offlineCtx = new OfflineAudioContext(2, totalSamples, sampleRate);
 
-        scheduleTracks(audibleTracks, offlineCtx.destination, {
-          range: { startMs: 0, endMs: maxDurationSec * 1000 },
-          startTime: 0,
-        });
+        const schedule: TrackSchedule = { range: { startMs: 0, endMs: maxDurationSec * 1000 } };
+        const prepared = prepareTracks(audibleTracks, schedule);
+        startTracks(prepared, offlineCtx.destination, schedule, { startTime: 0 });
 
         this.eventBus.emit('export:progress', { percent: 25 });
         bufferToEncode = await offlineCtx.startRendering();
@@ -579,6 +629,12 @@ export class KroppAudioEngine {
     callback: (payload: KroppAudioEvents[K]) => void,
   ): void {
     this.eventBus.off(event, callback);
+  }
+
+  private updateTracksAudio(): void {
+    this.updateTimelineDuration();
+    // An edit can change several tracks. The next update of the playback applies them together.
+    if (this.playback) this.playback.isStale = true;
   }
 
   private updateTimelineDuration(): void {
