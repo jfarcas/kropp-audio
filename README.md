@@ -2,13 +2,18 @@
 
 > Modern TypeScript-first audio cutting and mixing library for the web.
 
+> **Status:** work in progress. Loading, playing and exporting unedited audio works; playback fails after an edit. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
+
 ## Packages
 
 | Package | Description |
 |---------|-------------|
 | `@kropp-audio/core` | Headless audio engine (cut, mix, export) |
 | `@kropp-audio/renderer-canvas` | Canvas 2D waveform renderer |
-| `@kropp-audio/processor-remote` | Backend processing adapter (optional) |
+| `@kropp-audio/processor-remote` | Contract types for optional backend processing; no client yet |
+| `@kropp-audio/angular` | Angular wrapper (incomplete) |
+| `@kropp-audio/react` | React wrapper (incomplete) |
+| `@kropp-audio/vue` | Vue wrapper (incomplete) |
 
 ## Getting Started
 
@@ -32,6 +37,13 @@ bun run lint       # Lint with Biome
 bun run test       # Run tests
 ```
 
+## Demo
+
+```bash
+bun run build
+cd apps/demo && bun run dev   # http://localhost:3000
+```
+
 ## License
 
-MIT
+[MIT](LICENSE)

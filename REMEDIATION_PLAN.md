@@ -88,7 +88,7 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
   - Separar en `packages/core` y `packages/renderer-canvas` los tests de Node y los de navegador.
   - Instalar Chromium en `ci.yml`.
   - Primer test: cargar un clip sin cortes, reproducirlo y exportarlo. Debe pasar ya.
-- [ ] **0.4 Documentación honesta.** Reescribir `PRD_STATUS.md` con el estado real por requisito. Añadir `LICENSE` (MIT). Completar el README con los 6 paquetes y cómo arrancar la demo.
+- [x] **0.4 Documentación honesta.** Reescribir `PRD_STATUS.md` con el estado real por requisito. Añadir `LICENSE` (MIT). Completar el README con los 6 paquetes y cómo arrancar la demo.
 
 **Terminado cuando:** lint, build y tests pasan, y al menos un test se ejecuta en Chromium.
 

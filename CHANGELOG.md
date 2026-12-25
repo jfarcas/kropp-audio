@@ -15,4 +15,5 @@
 ### Documentación
 
 - Plan de remediación en `REMEDIATION_PLAN.md`.
+- Estado real por requisito en `PRD_STATUS.md`, licencia MIT y README con todos los paquetes y la demo.
 - PRD: los cortes son ediciones locales y no pasan por `ProcessorAdapter` (RF-1.7.4).
