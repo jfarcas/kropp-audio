@@ -193,4 +193,4 @@ Después de M2 se revisa el resultado. M3–M6 no están comprometidos: cada uno
 
 ## Decisión pendiente
 
-- **Cambios sin confirmar en `apps/demo`.** Propuesta: conservarlos. Dividir y el control de pan sirven tal como están; el panel de efectos servirá cuando se corrija el `AudioBuffer` (1.1). Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
+- **Cambios sin confirmar en `apps/demo`.** Propuesta: conservarlos. El control de pan ya sirve, aunque solo se aplica al empezar a reproducir (1.3). Dividir y el panel de efectos servirán cuando se corrija el `AudioBuffer` (1.1): hoy la reproducción falla después de usarlos. Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
