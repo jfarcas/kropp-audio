@@ -5,6 +5,7 @@ import { Canvas2DRenderer } from '@kropp-audio/renderer-canvas';
 const fileInput = document.getElementById('audio-file') as HTMLInputElement;
 const fileName = document.getElementById('file-name') as HTMLSpanElement;
 const container = document.getElementById('editor-container') as HTMLDivElement;
+const trackList = document.getElementById('track-list') as HTMLDivElement;
 const loading = document.getElementById('loading') as HTMLDivElement;
 
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
@@ -283,8 +284,6 @@ function setActiveTrack(trackId: string) {
 
 function updateTrackHeaders() {
   if (!engine) return;
-  const trackList = document.getElementById('track-list');
-  if (!trackList) return;
 
   const headers = engine
     .getAllTracks()
@@ -294,16 +293,6 @@ function updateTrackHeaders() {
         createTrackHeader(track.id, track),
     );
   trackList.replaceChildren(...headers);
-}
-
-function clipOffsetMs(track: Track): number {
-  return track.getClip()?.getOffsetMs() ?? 0;
-}
-
-/** Time under the pointer, measured from the start of the track's clip. */
-function clipTimeAt(x: number, track: Track): number {
-  if (!renderer) return 0;
-  return Math.max(0, renderer.getTimeFromX(x) - clipOffsetMs(track));
 }
 
 function fitTimeline() {
@@ -330,6 +319,10 @@ function initEngine() {
     trackHeight: 200,
     timeRulerHeight: 30,
     headerWidth: 0,
+    minZoom: 0.01,
+    onVerticalScroll: (scrollTop) => {
+      trackList.scrollTop = scrollTop;
+    },
   });
 
   engine.on('decode:complete', ({ trackId, duration }) => {
@@ -573,170 +566,17 @@ const btnZoomIn = document.getElementById('btn-zoom-in') as HTMLButtonElement;
 const btnZoomOut = document.getElementById('btn-zoom-out') as HTMLButtonElement;
 const btnZoomFit = document.getElementById('btn-zoom-fit') as HTMLButtonElement;
 
-let isDragging = false;
-let dragStartTime = 0;
-let dragStartPx = 0;
-let currentDragMode: 'create' | 'move-left' | 'move-right' | 'move-body' = 'create';
-let currentDragRegionId: string | null = null;
-
-const HANDLE_THRESHOLD_PX = 8;
-
-function detectHandleAt(
-  x: number,
-  track: Track,
-): { mode: 'move-left' | 'move-right' | 'move-body'; regionId: string } | null {
-  if (!renderer) return null;
-  const offsetMs = clipOffsetMs(track);
-  const regions = track.getSelectedRegions();
-
-  for (const region of regions) {
-    const leftEdgePx = renderer.getXFromTime(offsetMs + region.startMs);
-    const rightEdgePx = renderer.getXFromTime(offsetMs + region.endMs);
-
-    if (Math.abs(x - leftEdgePx) < HANDLE_THRESHOLD_PX) {
-      return { mode: 'move-left', regionId: region.id };
-    }
-    if (Math.abs(x - rightEdgePx) < HANDLE_THRESHOLD_PX) {
-      return { mode: 'move-right', regionId: region.id };
-    }
-    if (x > leftEdgePx + HANDLE_THRESHOLD_PX && x < rightEdgePx - HANDLE_THRESHOLD_PX) {
-      return { mode: 'move-body', regionId: region.id };
-    }
-  }
-  return null;
-}
-
 function setupCanvasInteraction() {
   const canvasEl = renderer?.getCanvas();
   if (!canvasEl) return;
 
-  canvasEl.addEventListener(
-    'wheel',
-    (e: WheelEvent) => {
-      e.preventDefault();
-      if (!engine || !renderer) return;
-
-      const timeline = engine.getTimeline();
-      const rect = canvasEl.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-
-      const timeAtMouse = renderer.getTimeFromX(mouseX);
-
-      const zoomFactor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
-      const newZoom = Math.max(0.01, Math.min(1000, timeline.zoom * zoomFactor));
-      timeline.zoom = newZoom;
-
-      const newScrollMs = Math.max(0, timeAtMouse - (mouseX * 1000) / newZoom);
-      timeline.scrollMs = newScrollMs;
-    },
-    { passive: false },
-  );
-
   canvasEl.addEventListener('mousedown', (e: MouseEvent) => {
-    if (!engine || !renderer || !activeTrackId) return;
-    const rect = canvasEl.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-
-    const track = engine.getTrack(activeTrackId);
-    if (!track) return;
-
-    const timeMs = clipTimeAt(x, track);
-
-    const handle = detectHandleAt(x, track);
-
-    if (handle) {
-      isDragging = true;
-      currentDragMode = handle.mode;
-      currentDragRegionId = handle.regionId;
-      dragStartTime = timeMs;
-      dragStartPx = x;
-    } else {
-      isDragging = true;
-      currentDragMode = 'create';
-      currentDragRegionId = null;
-      dragStartTime = timeMs;
-      dragStartPx = x;
-
-      if (e.shiftKey) {
-        track.addSelection(timeMs, timeMs);
-      } else {
-        track.setSelection(timeMs, timeMs);
-      }
-    }
+    const track = renderer?.getTrackFromY(e.clientY - canvasEl.getBoundingClientRect().top);
+    if (track) setActiveTrack(track.id);
   });
 
-  canvasEl.addEventListener('mousemove', (e: MouseEvent) => {
-    if (!engine || !renderer || !activeTrackId) return;
-    const rect = canvasEl.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-
-    if (!isDragging) {
-      const track = engine.getTrack(activeTrackId);
-      if (track) {
-        const handle = detectHandleAt(x, track);
-        if (handle) {
-          canvasEl.style.cursor = handle.mode === 'move-body' ? 'grab' : 'ew-resize';
-        } else {
-          canvasEl.style.cursor = 'crosshair';
-        }
-      }
-      return;
-    }
-
-    const track = engine.getTrack(activeTrackId);
-    if (!track) return;
-    const timeMs = clipTimeAt(x, track);
-
-    const regionMgr = track.regions;
-
-    if (currentDragMode === 'create') {
-      const start = Math.min(dragStartTime, timeMs);
-      const end = Math.max(dragStartTime, timeMs);
-      const regions = track.getSelectedRegions();
-      if (regions.length > 0) {
-        const last = regions[regions.length - 1];
-        regionMgr.updateRegion(last.id, { startMs: start, endMs: end });
-      }
-    } else if (currentDragRegionId) {
-      const region = regionMgr.getRegion(currentDragRegionId);
-      if (!region) return;
-
-      if (currentDragMode === 'move-left') {
-        const newStart = Math.min(timeMs, region.endMs - 1);
-        regionMgr.updateRegion(currentDragRegionId, { startMs: Math.max(0, newStart) });
-      } else if (currentDragMode === 'move-right') {
-        const newEnd = Math.max(timeMs, region.startMs + 1);
-        regionMgr.updateRegion(currentDragRegionId, { endMs: newEnd });
-      } else if (currentDragMode === 'move-body') {
-        const delta = timeMs - dragStartTime;
-        regionMgr.moveRegion(currentDragRegionId, delta);
-        dragStartTime = timeMs;
-      }
-    }
-
-    updateInfoBar();
-  });
-
-  canvasEl.addEventListener('mouseup', (e: MouseEvent) => {
-    if (!isDragging || !engine || !renderer || !activeTrackId) return;
-
-    const rect = canvasEl.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const dragDistance = Math.abs(x - dragStartPx);
-
-    if (dragDistance < 3 && currentDragMode === 'create') {
-      engine.seek(renderer.getTimeFromX(x));
-    }
-
-    isDragging = false;
-    currentDragMode = 'create';
-    currentDragRegionId = null;
-  });
-
-  canvasEl.addEventListener('mouseleave', () => {
-    isDragging = false;
-    currentDragMode = 'create';
-    currentDragRegionId = null;
+  trackList.addEventListener('scroll', () => {
+    if (renderer) renderer.scrollTop = trackList.scrollTop;
   });
 
   window.addEventListener('keydown', (e: KeyboardEvent) => {

@@ -170,6 +170,7 @@ El diferenciador #1 es **multi-track como ciudadano de primera clase**. No es un
 | `RendererAdapter` | Interfaz que cualquier renderer debe implementar. Permite renderers custom. |
 | `WaveformDrawer` | Dibuja la forma de onda de una pista. Soporta zoom levels. |
 | `RegionOverlay` | Dibuja las regiones/selecciones sobre el waveform. |
+| `MouseControls` | Selección, cursor, zoom y desplazamiento vertical con el ratón. |
 | `TimeRuler` | Dibuja la regla de tiempo en la parte superior. |
 | `TrackLane` | Representa visualmente una pista en el timeline multi-track. |
 
@@ -859,6 +860,7 @@ interface RendererOptions {
   maxZoom?: number; // pixels per second, default 1000
   snapToGrid?: boolean;
   gridSizeMs?: number; // default 1000
+  onVerticalScroll?: (scrollTop: number) => void; // The user scrolls the tracks
 }
 ```
 
@@ -1083,6 +1085,7 @@ kropp-audio/
 │   │   │   ├── canvas2d-renderer.ts
 │   │   │   ├── waveform-drawer.ts
 │   │   │   ├── region-overlay.ts
+│   │   │   ├── mouse-controls.ts
 │   │   │   ├── time-ruler.ts
 │   │   │   ├── track-lane.ts
 │   │   │   ├── playhead.ts

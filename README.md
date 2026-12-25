@@ -2,7 +2,7 @@
 
 > Modern TypeScript-first audio cutting and mixing library for the web.
 
-> **Status:** work in progress. Loading, cutting, undoing, playing and exporting works in the core; the renderer draws all the tracks and updates by itself, but is not interactive yet: selecting with the mouse is only in the demo. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
+> **Status:** work in progress. Loading, cutting, undoing, playing and exporting works in the core; the renderer draws all the tracks, updates by itself and lets the user edit with the mouse; the keyboard shortcuts are only in the demo. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
 
 ## Packages
 
@@ -36,6 +36,20 @@ bun run dev        # Watch mode for all packages
 bun run lint       # Lint with Biome
 bun run test       # Run tests
 ```
+
+## Mouse controls
+
+`Canvas2DRenderer` handles them on the track under the pointer:
+
+| Action | Result |
+|--------|--------|
+| Drag | Selects that part of the track, instead of the current selection |
+| Ctrl/Cmd + drag | Adds a region to the selection |
+| Drag the edge or the middle of a region | Adjusts or moves it |
+| Click a region | Deselects it |
+| Click anywhere else | Moves the playhead and clears the selection (Ctrl/Cmd keeps it) |
+| Wheel | Zooms around the pointer |
+| Shift + wheel | Scrolls the tracks up and down |
 
 ## Demo
 

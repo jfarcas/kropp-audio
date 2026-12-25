@@ -8,10 +8,13 @@ export interface RendererOptions {
   timeRulerHeight?: number;
   /** Width of the track headers. Use 0 when the page has its own. Default: 150. */
   headerWidth?: number;
+  /** Limits of the wheel zoom, in pixels per second. Default: 1 and 1000. */
   minZoom?: number;
   maxZoom?: number;
   snapToGrid?: boolean;
   gridSizeMs?: number;
+  /** Called when the user scrolls the tracks, for pages that have their own headers. */
+  onVerticalScroll?: (scrollTop: number) => void;
 }
 
 export interface RendererAdapter {

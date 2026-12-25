@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/renderer-canvas` 0.3.0: edición con el ratón. Arrastrar selecciona en la pista que está bajo el puntero, y Ctrl o Cmd + arrastrar añade otra región. Los bordes de una región la ajustan, el centro la mueve y un clic la quita. Un clic fuera de las regiones mueve el cursor, y la rueda cambia el zoom entre `minZoom` y `maxZoom`.
+- `@kropp-audio/renderer-canvas` 0.3.0: desplazamiento vertical con Mayús + rueda o con `scrollTop`, para las pistas que no caben en el canvas. La opción `onVerticalScroll` avisa a las páginas que tienen sus propias cabeceras, y `getTrackFromY(y)` devuelve la pista que hay a esa altura.
 - `@kropp-audio/core` 0.10.0: evento `track:changed` cuando cambia el nombre, la mezcla, el clip, el offset o las regiones de una pista, y evento `timeline:changed` cuando cambia la duración, el cursor, el zoom o el desplazamiento.
 - `@kropp-audio/core` 0.9.0: `PeakProvider.getClipPeaks(clip)` devuelve los picos de un clip a partir de los del audio original, que se calculan una sola vez. Cortar, dividir o deshacer ya no obliga a recorrer el audio.
 - `@kropp-audio/core` 0.9.0: `Clip.sourceBuffer`, el audio original de un clip, es público y de solo lectura.
@@ -24,6 +26,8 @@
 
 ### Cambiado
 
+- Demo: usa la edición con el ratón del renderer. Para añadir una región se usa Ctrl en lugar de Mayús, y al pulsar sobre una pista pasa a ser la activa.
+- `@kropp-audio/angular` 0.0.3: los movimientos del ratón sobre el editor no activan la detección de cambios.
 - `@kropp-audio/core` 0.11.0: el engine ya no asigna un color a cada pista. Las que no tienen `color` se dibujan con el `waveColor` del renderer. Al dividir una pista, la segunda mitad conserva su color.
 - Demo: asigna un color distinto a cada audio que se carga.
 - `@kropp-audio/renderer-canvas` 0.2.0: el renderer recibe el engine, `new Canvas2DRenderer(engine, container, options)`, y se redibuja solo cuando algo cambia, como mucho una vez por fotograma.
@@ -51,6 +55,8 @@
 
 ### Corregido
 
+- Demo: un clic en la onda ya no deja una selección vacía, que activaba «Cut» y «Export Selection».
+- Demo: las regiones no se salen del clip al crearlas, ajustarlas o moverlas.
 - `@kropp-audio/renderer-canvas` 0.1.1: cada píxel de la onda muestra el pico más alto de su tramo. Antes mostraba uno cualquiera, y con poco zoom se perdían los sonidos cortos.
 - `@kropp-audio/renderer-canvas` 0.1.0: cada onda y sus regiones se dibujan en su pista. Antes solo se veía la onda de la primera.
 - `@kropp-audio/renderer-canvas` 0.1.0: la regla, el cursor, la onda y las regiones están alineados. Antes la onda se dibujaba 150 px desplazada.

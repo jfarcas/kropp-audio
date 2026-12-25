@@ -233,6 +233,70 @@ describe('Canvas2DRenderer in a real browser', () => {
     });
   });
 
+  describe('vertical scroll', () => {
+    const LANES_HEIGHT = 300 - RULER_HEIGHT;
+
+    it('shows the tracks that do not fit', () => {
+      for (let i = 0; i < 4; i++) addTrack();
+      addTrack(createClip(), { color: rgb(SECOND_TRACK) });
+      renderer.scrollTop = 2 * TRACK_HEIGHT;
+      renderer.render();
+
+      expect(renderer.scrollTop).toBe(5 * TRACK_HEIGHT - LANES_HEIGHT);
+      expect(pixelAtTime(1_000, 300 - TRACK_HEIGHT / 2)).toEqual(SECOND_TRACK);
+    });
+
+    it('keeps the ruler and the space above the headers in place', () => {
+      for (let i = 0; i < 5; i++) addTrack();
+      renderer.render();
+      const rulerBefore = pixelAt(HEADER_WIDTH + 5, 5);
+
+      renderer.scrollTop = TRACK_HEIGHT / 2;
+      renderer.render();
+
+      expect(pixelAt(HEADER_WIDTH + 5, 5)).toEqual(rulerBefore);
+      expect(pixelAt(HEADER_WIDTH / 2, 5)).toEqual(BACKGROUND);
+    });
+
+    it('draws by itself when it changes', async () => {
+      addTrack();
+      addTrack(createClip(), { color: rgb(SECOND_TRACK) });
+      for (let i = 0; i < 3; i++) addTrack();
+      await nextFrame();
+      renderer.scrollTop = TRACK_HEIGHT;
+      await nextFrame();
+
+      expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(SECOND_TRACK);
+    });
+
+    it('goes back when the tracks fit again', () => {
+      const tracks = Array.from({ length: 5 }, () => addTrack());
+      renderer.scrollTop = 100;
+      for (const track of tracks.slice(2)) engine.removeTrack(track.id);
+
+      expect(renderer.scrollTop).toBe(0);
+    });
+
+    it('is never negative', () => {
+      for (let i = 0; i < 5; i++) addTrack();
+      renderer.scrollTop = -50;
+
+      expect(renderer.scrollTop).toBe(0);
+    });
+
+    it('finds the track at a height of the canvas', () => {
+      const tracks = Array.from({ length: 5 }, () => addTrack());
+
+      expect(renderer.getTrackFromY(RULER_HEIGHT - 1)).toBeUndefined();
+      expect(renderer.getTrackFromY(RULER_HEIGHT)).toBe(tracks[0]);
+      expect(renderer.getTrackFromY(SECOND_LANE_Y)).toBe(tracks[1]);
+
+      renderer.scrollTop = TRACK_HEIGHT;
+      expect(renderer.getTrackFromY(RULER_HEIGHT - 1)).toBeUndefined();
+      expect(renderer.getTrackFromY(SECOND_LANE_Y)).toBe(tracks[2]);
+    });
+  });
+
   describe('header width', () => {
     it('places time zero after the header', () => {
       expect(renderer.getXFromTime(0)).toBe(HEADER_WIDTH);

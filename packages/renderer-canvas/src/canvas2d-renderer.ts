@@ -1,4 +1,5 @@
 import type { KroppAudioEngine, KroppAudioEvents, Track } from '@kropp-audio/core';
+import { MouseControls } from './mouse-controls';
 import { Playhead } from './playhead';
 import { TimeRuler } from './time-ruler';
 import { TrackLane, type TrackLaneData } from './track-lane';
@@ -25,9 +26,13 @@ const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   maxZoom: 1000,
   snapToGrid: false,
   gridSizeMs: 1000,
+  onVerticalScroll: () => {},
 };
 
-/** Draws the tracks of an engine, and draws them again when something in it changes. */
+/**
+ * Draws the tracks of an engine, draws them again when something in it changes, and lets the user
+ * edit them with the mouse.
+ */
 export class Canvas2DRenderer implements RendererAdapter {
   private engine: KroppAudioEngine;
   private canvas: HTMLCanvasElement;
@@ -35,7 +40,9 @@ export class Canvas2DRenderer implements RendererAdapter {
   private timeRuler: TimeRuler;
   private trackLane: TrackLane;
   private playhead: Playhead;
+  private mouseControls: MouseControls;
   private options: Required<RendererOptions>;
+  private requestedScrollTop = 0;
   private animationFrameId: number | null = null;
   private unsubscribers: (() => void)[];
 
@@ -61,6 +68,7 @@ export class Canvas2DRenderer implements RendererAdapter {
     });
     this.playhead = new Playhead({ color: this.options.playheadColor });
 
+    this.mouseControls = new MouseControls(engine, this, this.options);
     this.unsubscribers = REDRAW_EVENTS.map((event) => engine.on(event, () => this.requestRender()));
     this.resize(container.clientWidth || 800, container.clientHeight || 400);
   }
@@ -78,7 +86,7 @@ export class Canvas2DRenderer implements RendererAdapter {
     const { durationMs, playheadMs, scrollMs, zoom } = this.engine.getTimeline();
     const dpr = window.devicePixelRatio || 1;
     const displayWidth = this.canvas.width / dpr;
-    const displayHeight = this.canvas.height / dpr;
+    const displayHeight = this.getDisplayHeight();
 
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -91,23 +99,24 @@ export class Canvas2DRenderer implements RendererAdapter {
     this.timeRuler.draw(this.ctx, displayWidth - headerWidth, durationMs, scrollMs, zoom);
     this.ctx.restore();
 
-    let yOffset = this.options.timeRulerHeight;
+    const { timeRulerHeight, trackHeight } = this.options;
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.rect(0, timeRulerHeight, displayWidth, displayHeight - timeRulerHeight);
+    this.ctx.clip();
+
+    let yOffset = timeRulerHeight - this.scrollTop;
     for (const track of this.engine.getAllTracks()) {
+      const y = yOffset;
+      yOffset += trackHeight;
+      if (y + trackHeight <= timeRulerHeight || y >= displayHeight) continue;
+
       const lane = this.getLaneData(track);
       const playedMs = playheadMs - (lane.offsetMs ?? 0);
       const playedPercentage = Math.max(0, Math.min(playedMs / lane.durationMs, 1));
-      this.trackLane.draw(
-        this.ctx,
-        lane,
-        0,
-        yOffset,
-        displayWidth,
-        playedPercentage,
-        scrollMs,
-        zoom,
-      );
-      yOffset += this.options.trackHeight;
+      this.trackLane.draw(this.ctx, lane, 0, y, displayWidth, playedPercentage, scrollMs, zoom);
     }
+    this.ctx.restore();
 
     if (durationMs > 0) {
       const playheadX = this.getXFromTime(playheadMs);
@@ -140,6 +149,25 @@ export class Canvas2DRenderer implements RendererAdapter {
     };
   }
 
+  private getDisplayHeight(): number {
+    return this.canvas.height / (window.devicePixelRatio || 1);
+  }
+
+  /** Pixels of the tracks that are hidden above, from 0 until the last track is in view. */
+  get scrollTop(): number {
+    const { timeRulerHeight, trackHeight } = this.options;
+    const tracksHeight = this.engine.getAllTracks().length * trackHeight;
+    const maxScrollTop = tracksHeight - (this.getDisplayHeight() - timeRulerHeight);
+    return Math.max(0, Math.min(this.requestedScrollTop, maxScrollTop));
+  }
+
+  set scrollTop(value: number) {
+    const before = this.scrollTop;
+    this.requestedScrollTop = value;
+    this.requestedScrollTop = this.scrollTop;
+    if (this.requestedScrollTop !== before) this.requestRender();
+  }
+
   resize(width: number, height: number): void {
     const dpr = window.devicePixelRatio || 1;
     this.canvas.width = width * dpr;
@@ -154,11 +182,20 @@ export class Canvas2DRenderer implements RendererAdapter {
   }
 
   destroy(): void {
+    this.mouseControls.destroy();
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     if (this.animationFrameId !== null) cancelAnimationFrame(this.animationFrameId);
     if (this.canvas.parentNode) {
       this.canvas.parentNode.removeChild(this.canvas);
     }
+  }
+
+  /** `y` is measured from the top edge of the canvas, ruler included. */
+  getTrackFromY(y: number): Track | undefined {
+    const { timeRulerHeight, trackHeight } = this.options;
+    if (y < timeRulerHeight) return undefined;
+    const index = Math.floor((y - timeRulerHeight + this.scrollTop) / trackHeight);
+    return this.engine.getAllTracks()[index];
   }
 
   /** `x` is measured from the left edge of the canvas, header included. */
