@@ -137,4 +137,67 @@ describe('Clip', () => {
       expect(before.numberOfSamples + after.numberOfSamples).toBe(44101);
     });
   });
+
+  describe('join', () => {
+    const SECOND = 1000;
+
+    function createSource(seconds: number, channels = 1, sampleRate = SECOND): AudioBuffer {
+      return createMockAudioBuffer({ length: seconds * sampleRate, sampleRate, channels });
+    }
+
+    it('should place the clips one after another without copying their audio', () => {
+      const [first, second] = [createSource(4), createSource(2)];
+
+      const clip = Clip.join([new Clip(first, { offsetMs: 700 }), new Clip(second)]);
+
+      expect(clip.durationMs).toBe(6000);
+      expect(clip.getOffsetMs()).toBe(700);
+      expect(clip.segments.map((s) => s.source)).toEqual([first, second]);
+      expect(clip.segments[0].source).toBe(first);
+      expect(clip.segments[1].source).toBe(second);
+    });
+
+    it('should cut a range that goes from one clip to the next', () => {
+      const [first, second, third] = [createSource(4), createSource(2), createSource(3)];
+
+      const clip = Clip.join([first, second, third].map((source) => new Clip(source))).removeRanges(
+        [{ startMs: 3000, endMs: 7000 }],
+      );
+
+      expect(clip.segments).toEqual([
+        { source: first, startSample: 0, endSample: 3000 },
+        { source: third, startSample: 1000, endSample: 3000 },
+      ]);
+      expect(clip.segments[1].source).toBe(third);
+      expect(clip.durationMs).toBe(5000);
+    });
+
+    it('should keep the cuts of the clips', () => {
+      const cut = new Clip(createSource(4)).removeRanges([{ startMs: 1000, endMs: 3000 }]);
+
+      const clip = Clip.join([cut, new Clip(createSource(1))]);
+
+      expect(clip.segments.map((s) => [s.startSample, s.endSample])).toEqual([
+        [0, 1000],
+        [3000, 4000],
+        [0, 1000],
+      ]);
+    });
+
+    it('should have as many channels as the clip with most of them', () => {
+      const clips = [new Clip(createSource(1)), new Clip(createSource(1, 2))];
+
+      expect(Clip.join(clips).channels).toBe(2);
+    });
+
+    it('should reject clips with different sample rates', () => {
+      const clips = [new Clip(createSource(1)), new Clip(createSource(1, 1, 2000))];
+
+      expect(() => Clip.join(clips)).toThrow('Clips with different sample rates cannot be joined');
+    });
+
+    it('should reject an empty list', () => {
+      expect(() => Clip.join([])).toThrow('No clips to join');
+    });
+  });
 });

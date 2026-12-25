@@ -1,5 +1,6 @@
-import type { Clip, ClipSegment } from './clip';
+import { Clip } from './clip';
 import { encodeWAV } from './local-processor';
+import { getSegmentSamples } from './segment-samples';
 import type { Track } from './track';
 import type { TimeRange } from './types';
 
@@ -7,12 +8,6 @@ export interface TrackSchedule {
   /** Part of the timeline to play. */
   range: TimeRange;
   loop?: boolean;
-}
-
-/** Stretches of a buffer that sound one after another, without gaps. */
-interface SegmentedAudio {
-  buffer: AudioBuffer;
-  segments: readonly ClipSegment[];
 }
 
 interface PrepareOptions {
@@ -26,17 +21,19 @@ interface PrepareOptions {
 }
 
 /** A track with its audio ready to start at once. */
-export interface PreparedTrack extends SegmentedAudio {
+export interface PreparedTrack {
   track: Track;
   audible: boolean;
-  /** Timeline position of the first sample of the first segment. */
+  /** What sounds, with the effects applied. */
+  clip: Clip;
+  /** Timeline position of the first sample of `clip`. */
   startMs: number;
   endMs: number;
 }
 
 export interface ScheduledTrack {
   track: Track;
-  buffer: AudioBuffer;
+  channels: number;
   /** One for each segment that sounds. */
   sources: AudioBufferSourceNode[];
   gain: GainNode;
@@ -71,11 +68,11 @@ export function prepareTracks(
     if (endMs <= range.startMs || startMs >= range.endMs) continue;
 
     const audible = isAudible(track, tracks);
-    const audio = getAudioWithEffects(track, clip, options);
+    const played = applyEffects(track, clip, options);
     prepared.push(
       loop
-        ? { track, audible, ...copyRange(audio, range, startMs), ...range }
-        : { track, audible, ...audio, startMs, endMs },
+        ? { track, audible, clip: copyRange(played, range, startMs), ...range }
+        : { track, audible, clip: played, startMs, endMs },
     );
   }
 
@@ -86,20 +83,14 @@ export function prepareTracks(
  * The original audio is used without copying it, unless the track has effects to apply. With another
  * sample rate, segments cannot start on exact samples of the context and would click if not joined.
  */
-function getAudioWithEffects(
+function applyEffects(
   track: Track,
   clip: Clip,
   { sampleRate, joinSegments = false }: PrepareOptions,
-): SegmentedAudio {
+): Clip {
   const mustJoin = joinSegments || clip.sampleRate !== sampleRate;
-  if (!mustJoin && !track.effects.hasActiveEffects) {
-    return { buffer: clip.sourceBuffer, segments: clip.segments };
-  }
-  return toSingleSegment(track.effects.applyEffects(clip.getAudioBuffer()));
-}
-
-function toSingleSegment(buffer: AudioBuffer): SegmentedAudio {
-  return { buffer, segments: [{ startSample: 0, endSample: buffer.length }] };
+  if (!mustJoin && !track.effects.hasActiveEffects) return clip;
+  return new Clip(track.effects.applyEffects(clip.getAudioBuffer()));
 }
 
 /**
@@ -115,19 +106,19 @@ export function startTracks(
 ): ScheduledTrack[] {
   const scheduled: ScheduledTrack[] = [];
 
-  for (const { track, audible, buffer, segments, startMs, endMs } of prepared) {
+  for (const { track, audible, clip, startMs, endMs } of prepared) {
     if (endMs <= fromMs) continue;
 
     const audibleFromMs = Math.max(startMs, fromMs);
     const time = startTime + (audibleFromMs - fromMs) / 1000;
-    const { input, ...nodes } = connectTrack(track, audible, buffer, destination);
+    const { input, ...nodes } = connectTrack(track, audible, clip.channels, destination);
     const sources = loop
-      ? [startLoop(input, buffer, time, (audibleFromMs - startMs) / 1000)]
-      : startSegments(input, { buffer, segments }, time, {
+      ? [startLoop(input, clip.getAudioBuffer(), time, (audibleFromMs - startMs) / 1000)]
+      : startSegments(input, clip, time, {
           startMs: audibleFromMs - startMs,
           endMs: Math.min(endMs, range.endMs) - startMs,
         });
-    scheduled.push({ track, buffer, sources, ...nodes });
+    scheduled.push({ track, channels: clip.channels, sources, ...nodes });
   }
 
   return scheduled;
@@ -145,14 +136,13 @@ function startLoop(
   return source;
 }
 
-/** Plays a range of the joined segments. Everything starts on exact samples, so joins are clean. */
+/** Plays a range of the clip. Everything starts on exact samples, so joins are clean. */
 function startSegments(
   input: AudioNode,
-  { buffer, segments }: SegmentedAudio,
+  { sampleRate, segments }: Clip,
   time: number,
   { startMs, endMs }: TimeRange,
 ): AudioBufferSourceNode[] {
-  const { sampleRate } = buffer;
   const contextRate = input.context.sampleRate;
   const startTime = Math.round(time * contextRate) / contextRate;
   const rangeStart = Math.round((startMs / 1000) * sampleRate);
@@ -160,7 +150,7 @@ function startSegments(
 
   const sources: AudioBufferSourceNode[] = [];
   let position = 0;
-  for (const { startSample, endSample } of segments) {
+  for (const { source: buffer, startSample, endSample } of segments) {
     const from = Math.max(position, rangeStart);
     const to = Math.min(position + endSample - startSample, rangeEnd);
     if (to > from) {
@@ -211,9 +201,7 @@ export async function renderTracks(
     throw new Error('Export region contains no audio');
   }
 
-  const isMono = prepared.every(({ track, buffer }) => {
-    return buffer.numberOfChannels === 1 && track.pan === 0;
-  });
+  const isMono = prepared.every(({ track, clip }) => clip.channels === 1 && track.pan === 0);
   const context = new OfflineAudioContext(isMono ? 1 : 2, endSample - startSample, sampleRate);
   startTracks(prepared, context.destination, { range }, { startTime: 0 });
   return context.startRendering();
@@ -239,8 +227,8 @@ export function stopTracks(scheduled: readonly ScheduledTrack[], time?: number):
 
 /** Applies the current volume, pan, mute and solo of the tracks to what is already sounding. */
 export function updateMix(scheduled: readonly ScheduledTrack[], tracks: readonly Track[]): void {
-  for (const { track, buffer, gain, panner } of scheduled) {
-    changeSmoothly(gain, gain.gain, getGain(track, isAudible(track, tracks), buffer));
+  for (const { track, channels, gain, panner } of scheduled) {
+    changeSmoothly(gain, gain.gain, getGain(track, isAudible(track, tracks), channels));
     changeSmoothly(panner, panner.pan, track.pan);
   }
 }
@@ -253,21 +241,21 @@ export function changeSmoothly(node: AudioNode, param: AudioParam, value: number
  * The panner adds the channel it moves away to the other one. In a mono track both are the same
  * audio, so this compensates the sum to keep its level on the side it is panned to.
  */
-function getGain(track: Track, audible: boolean, buffer: AudioBuffer): number {
+function getGain(track: Track, audible: boolean, channels: number): number {
   if (!audible) return 0;
-  if (buffer.numberOfChannels !== 1) return track.volume;
+  if (channels !== 1) return track.volume;
   return track.volume / (1 + Math.sin((Math.abs(track.pan) * Math.PI) / 2));
 }
 
 function connectTrack(
   track: Track,
   audible: boolean,
-  buffer: AudioBuffer,
+  channels: number,
   destination: AudioNode,
 ): { input: AudioNode; gain: GainNode; panner: StereoPannerNode } {
   const { context } = destination;
   const gain = context.createGain();
-  gain.gain.value = getGain(track, audible, buffer);
+  gain.gain.value = getGain(track, audible, channels);
 
   const panner = context.createStereoPanner();
   // With the default configuration, a centred mono track loses 3 dB.
@@ -283,27 +271,22 @@ function connectTrack(
  * Copies a range of the timeline, with silence where the clip does not reach. All tracks get the
  * same length, so they stay in sync when they repeat.
  */
-function copyRange(
-  { buffer, segments }: SegmentedAudio,
-  range: TimeRange,
-  clipStartMs: number,
-): SegmentedAudio {
-  const { sampleRate, numberOfChannels } = buffer;
+function copyRange(clip: Clip, range: TimeRange, clipStartMs: number): Clip {
+  const { sampleRate, channels, segments } = clip;
   const toSamples = (ms: number) => Math.round((ms / 1000) * sampleRate);
   const start = toSamples(range.startMs - clipStartMs);
   const length = Math.max(1, toSamples(range.endMs - range.startMs));
 
-  const copy = new AudioBuffer({ length, sampleRate, numberOfChannels });
-  for (let ch = 0; ch < numberOfChannels; ch++) {
-    const source = buffer.getChannelData(ch);
+  const copy = new AudioBuffer({ length, sampleRate, numberOfChannels: channels });
+  for (let ch = 0; ch < channels; ch++) {
     let position = -start;
-    for (const { startSample, endSample } of segments) {
+    for (const segment of segments) {
+      const samples = getSegmentSamples(segment, ch);
       const from = Math.max(0, position);
-      const to = Math.min(position + endSample - startSample, length);
-      const toSource = startSample - position;
-      if (to > from) copy.copyToChannel(source.subarray(from + toSource, to + toSource), ch, from);
-      position += endSample - startSample;
+      const to = Math.min(position + samples.length, length);
+      if (to > from) copy.copyToChannel(samples.subarray(from - position, to - position), ch, from);
+      position += samples.length;
     }
   }
-  return toSingleSegment(copy);
+  return new Clip(copy);
 }

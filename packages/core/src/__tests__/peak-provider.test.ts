@@ -153,6 +153,21 @@ describe('PeakProvider', () => {
       expect(Array.from(peaks)).toEqual(Array.from({ length: 10 }, (_, i) => 4 * i + 3));
     });
 
+    it('joins the peaks of clips from different sources', () => {
+      const clip = Clip.join([
+        new Clip(createSource(), { segments: [segment(2, 4)] }),
+        new Clip(createSource(2), { segments: [segment(10, 12)] }),
+      ]);
+
+      const { peaks, channels } = new PeakProvider().getClipPeaks(clip);
+
+      expect(channels).toBe(2);
+      expect(peaks.map((channel) => Array.from(channel))).toEqual([
+        [3, 4, 11, 12],
+        [3, 4, 22, 24],
+      ]);
+    });
+
     it('has no peaks for an empty clip', () => {
       const clip = new Clip(createSource(), { segments: [] });
 

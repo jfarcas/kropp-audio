@@ -436,16 +436,21 @@ function initEngine() {
 }
 
 fileInput.addEventListener('change', async (e) => {
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file || !engine) return;
+  // The file picker does not guarantee any order.
+  const files = [...((e.target as HTMLInputElement).files ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
+  const [firstFile] = files;
+  if (!firstFile || !engine) return;
 
   loading.hidden = false;
   infoStatus.textContent = 'Decoding...';
 
   try {
     const color = TRACK_COLORS[engine.getAllTracks().length % TRACK_COLORS.length];
-    const track = await engine.addTrackFromFile(file, { name: file.name, color });
-    fileName.textContent = file.name;
+    const name = files.length > 1 ? `${firstFile.name} + ${files.length - 1} more` : firstFile.name;
+    const track = await engine.addTrackFromFiles(files, { name, color });
+    fileName.textContent = name;
     updateTrackHeaders();
     setActiveTrack(track.id);
   } catch (err) {

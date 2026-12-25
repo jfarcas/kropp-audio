@@ -142,7 +142,7 @@ describe('audio graph', () => {
         { sampleRate: SAMPLE_RATE },
       );
 
-      expect(prepared.buffer).toBe(ramp);
+      expect(prepared.clip.segments.every(({ source }) => source === ramp)).toBe(true);
     });
 
     it('plays the kept audio without gaps', async () => {
@@ -233,6 +233,70 @@ describe('audio graph', () => {
       const highest = samples.reduce((max, v) => Math.max(max, v), 0);
       expect(lowest).toBeCloseTo(1, 3);
       expect(highest).toBeCloseTo(1, 3);
+    });
+  });
+
+  describe('with joined sources', () => {
+    const range = { startMs: 0, endMs: 1500 };
+    const inverted = createRampAudioBuffer({ length: samplesIn(1000), sampleRate: SAMPLE_RATE });
+    inverted.copyToChannel(
+      rampSamples.map((v) => -v),
+      0,
+    );
+    // The cut goes from the first source to the second one.
+    const expected = new Float32Array(samplesIn(1500));
+    expected.set(rampSamples.subarray(0, samplesIn(750)));
+    expected.set(inverted.getChannelData(0).subarray(samplesIn(250)), samplesIn(750));
+
+    function createJoinedTrack(): Track {
+      const track = createTrack(ramp);
+      const joined = Clip.join([new Clip(ramp), new Clip(inverted)]);
+      track.setClip(joined.removeRanges([{ startMs: 750, endMs: 1250 }]));
+      return track;
+    }
+
+    it('plays them without gaps after a cut that goes from one to the next', async () => {
+      const result = await render([createJoinedTrack()], 1500, { range });
+
+      expectSamples(result.getChannelData(0), expected);
+    });
+
+    it('sounds the same in a loop, exported and with effects', async () => {
+      const withEffect = createJoinedTrack();
+      withEffect.addEffect('gain', { amount: 1 });
+
+      const results = await Promise.all([
+        render([createJoinedTrack()], 1500, { range, loop: true }),
+        renderTracks([createJoinedTrack()], range, SAMPLE_RATE),
+        render([withEffect], 1500, { range }),
+      ]);
+
+      for (const result of results) expectSamples(result.getChannelData(0), expected);
+    });
+
+    it('plays a mono source on both sides when another one is stereo', async () => {
+      const stereo = createRampAudioBuffer({
+        length: samplesIn(500),
+        sampleRate: SAMPLE_RATE,
+        channels: 2,
+      });
+      const track = createTrack(ramp);
+      track.setClip(Clip.join([new Clip(ramp), new Clip(stereo)]));
+
+      const results = await Promise.all([
+        render([track], 1500, { range }),
+        render([track], 1500, { range, loop: true }),
+        renderTracks([track], range, SAMPLE_RATE),
+      ]);
+
+      for (const result of results) {
+        for (const channel of [0, 1]) {
+          const samples = new Float32Array(samplesIn(1500));
+          samples.set(rampSamples);
+          samples.set(stereo.getChannelData(channel), samplesIn(1000));
+          expectSamples(result.getChannelData(channel), samples);
+        }
+      }
     });
   });
 

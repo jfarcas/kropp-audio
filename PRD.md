@@ -331,6 +331,7 @@ Tipos de plugins planeados:
 | RF-1.1.4 | Reportar progreso de decodificación | P1 | Evento `decode:progress` con porcentaje (0-100) |
 | RF-1.1.5 | Manejar errores de formato no soportado | P0 | Error tipado `UnsupportedFormatError` con formato detectado y formatos soportados |
 | RF-1.1.6 | Detectar automáticamente sample rate, canales, duración | P0 | Metadatos disponibles antes de completar decodificación completa |
+| RF-1.1.7 | Unir varios archivos seguidos en una sola pista | P0 | En el orden indicado, sin huecos ni repeticiones. Una selección puede ir de un archivo al siguiente |
 
 #### 5.1.2 RF-1.2 — Visualización de Waveform
 

@@ -4,6 +4,10 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.14.0: `engine.addTrackFromFiles(files)` une varios archivos seguidos en una sola pista, en el orden en que se pasan. Un corte puede ir de un archivo al siguiente, y el hueco se cierra. Si uno no se puede cargar, no se añade nada. Para que no se oiga la unión, el engine tiene que usar la misma frecuencia de muestreo que los archivos (opción `sampleRate`).
+- `@kropp-audio/core` 0.14.0: `Clip.join(clips)` une clips sin copiar su audio, y cada trozo de un clip indica de qué audio sale (`source`).
+- `@kropp-audio/core` 0.14.0: `UnsupportedFormatError` incluye el nombre del archivo que no se puede decodificar (`fileName`).
+- Demo: al abrir varios archivos a la vez, se unen en una pista ordenados por nombre.
 - `@kropp-audio/core` 0.13.0: `engine.cutSelections()` corta las regiones seleccionadas de todas las pistas en un solo paso de deshacer, y devuelve las pistas que cambian.
 - `@kropp-audio/renderer-canvas` 0.4.0: edición con el teclado cuando el editor tiene el foco. Espacio reproduce y pausa, Supr corta las regiones seleccionadas, Escape limpia la selección, Ctrl+Z y Ctrl+Mayús+Z deshacen y rehacen, y las flechas desplazan el timeline. Tab recorre las regiones y después sale del editor.
 - `@kropp-audio/renderer-canvas` 0.4.0: los lectores de pantalla describen las pistas del editor y anuncian los cortes, recortes, divisiones, deshacer, rehacer, las pistas que se añaden o quitan y el final de la exportación. Los textos están en inglés.

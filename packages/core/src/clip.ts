@@ -1,31 +1,57 @@
+import { getSegmentSamples } from './segment-samples';
 import type { TimeRange } from './types';
 
-/** A stretch of the source audio, in samples. `endSample` is exclusive. */
-export interface ClipSegment {
+/** A stretch of audio, in samples. `endSample` is exclusive. */
+export interface SampleRange {
   readonly startSample: number;
   readonly endSample: number;
 }
 
+/** A stretch of the source audio. */
+export interface ClipSegment extends SampleRange {
+  readonly source: AudioBuffer;
+}
+
 /**
- * Audio placed on a track. The source buffer is never modified: a clip is the ordered list of
- * source segments it keeps, and every edit returns another clip that shares the same source.
+ * Audio placed on a track. The source audio is never modified: a clip is the ordered list of
+ * source segments it keeps, and every edit returns another clip that shares the same sources.
  */
 export class Clip {
   readonly id: string;
   readonly segments: readonly ClipSegment[];
   readonly numberOfSamples: number;
+  /** The first source of a joined clip. Each segment has its own `source`. */
   readonly sourceBuffer: AudioBuffer;
   private offsetMs: number;
 
   constructor(
     sourceBuffer: AudioBuffer,
-    options?: { offsetMs?: number; id?: string; segments?: readonly ClipSegment[] },
+    options?: {
+      offsetMs?: number;
+      id?: string;
+      /** Without `source`, they belong to `sourceBuffer`. */
+      segments?: readonly (SampleRange & Partial<ClipSegment>)[];
+    },
   ) {
     this.sourceBuffer = sourceBuffer;
     this.offsetMs = options?.offsetMs ?? 0;
     this.id = options?.id ?? crypto.randomUUID();
-    this.segments = options?.segments ?? [{ startSample: 0, endSample: sourceBuffer.length }];
+    const segments = options?.segments ?? [{ startSample: 0, endSample: sourceBuffer.length }];
+    this.segments = segments.map((segment) => ({ source: sourceBuffer, ...segment }));
     this.numberOfSamples = this.segments.reduce((sum, s) => sum + s.endSample - s.startSample, 0);
+  }
+
+  /** Places the clips one after another, at the offset of the first one. Does not copy their audio. */
+  static join(clips: readonly Clip[]): Clip {
+    const [first] = clips;
+    if (!first) throw new Error('No clips to join');
+    if (clips.some((clip) => clip.sampleRate !== first.sampleRate)) {
+      throw new Error('Clips with different sample rates cannot be joined');
+    }
+    return new Clip(first.sourceBuffer, {
+      offsetMs: first.offsetMs,
+      segments: clips.flatMap((clip) => clip.segments),
+    });
   }
 
   get durationMs(): number {
@@ -37,18 +63,22 @@ export class Clip {
   }
 
   get channels(): number {
-    return this.sourceBuffer.numberOfChannels;
+    return this.segments.reduce(
+      (max, { source }) => Math.max(max, source.numberOfChannels),
+      this.sourceBuffer.numberOfChannels,
+    );
   }
 
   get isEmpty(): boolean {
     return this.numberOfSamples === 0;
   }
 
-  /** Joins the segments on every call when the clip has cuts. Throws if the clip is empty. */
+  /** Joins the segments on every call when the clip has more than one. Throws if the clip is empty. */
   getAudioBuffer(): AudioBuffer {
-    const isUncut = this.segments.length === 1 && this.numberOfSamples === this.sourceBuffer.length;
-    if (isUncut) return this.sourceBuffer;
     if (this.isEmpty) throw new Error('Clip is empty');
+    const [{ source }] = this.segments;
+    const isUncut = this.segments.length === 1 && this.numberOfSamples === source.length;
+    if (isUncut) return source;
 
     const buffer = new AudioBuffer({
       length: this.numberOfSamples,
@@ -56,11 +86,10 @@ export class Clip {
       numberOfChannels: this.channels,
     });
     for (let ch = 0; ch < this.channels; ch++) {
-      const source = this.sourceBuffer.getChannelData(ch);
       let position = 0;
-      for (const { startSample, endSample } of this.segments) {
-        buffer.copyToChannel(source.subarray(startSample, endSample), ch, position);
-        position += endSample - startSample;
+      for (const segment of this.segments) {
+        buffer.copyToChannel(getSegmentSamples(segment, ch), ch, position);
+        position += segment.endSample - segment.startSample;
       }
     }
     return buffer;
@@ -82,7 +111,7 @@ export class Clip {
 
   /** Ranges are in clip time. Overlapping ranges count once and are limited to the clip. */
   removeRanges(ranges: readonly TimeRange[]): Clip {
-    const kept: ClipSegment[] = [];
+    const kept: SampleRange[] = [];
     let position = 0;
     for (const { startSample, endSample } of this.toSampleRanges(ranges)) {
       kept.push({ startSample: position, endSample: startSample });
@@ -93,7 +122,7 @@ export class Clip {
   }
 
   /** Converts to sorted, disjoint sample ranges within the clip. */
-  private toSampleRanges(ranges: readonly TimeRange[]): ClipSegment[] {
+  private toSampleRanges(ranges: readonly TimeRange[]): SampleRange[] {
     const toSample = (ms: number) =>
       Math.max(0, Math.min(Math.round((ms / 1000) * this.sampleRate), this.numberOfSamples));
 
@@ -102,7 +131,7 @@ export class Clip {
       .filter((r) => r.endSample > r.startSample)
       .sort((a, b) => a.startSample - b.startSample);
 
-    const merged: ClipSegment[] = [];
+    const merged: SampleRange[] = [];
     for (const range of sorted) {
       const last = merged.at(-1);
       if (last && range.startSample <= last.endSample) {
@@ -117,8 +146,8 @@ export class Clip {
     return merged;
   }
 
-  /** Maps sample ranges of this clip to segments of the source. */
-  private withSampleRanges(ranges: readonly ClipSegment[]): Clip {
+  /** Maps sample ranges of this clip to segments of its sources. */
+  private withSampleRanges(ranges: readonly SampleRange[]): Clip {
     const segments: ClipSegment[] = [];
     for (const range of ranges) {
       let position = 0;
@@ -126,7 +155,9 @@ export class Clip {
         const toSource = segment.startSample - position;
         const startSample = Math.max(range.startSample + toSource, segment.startSample);
         const endSample = Math.min(range.endSample + toSource, segment.endSample);
-        if (endSample > startSample) segments.push({ startSample, endSample });
+        if (endSample > startSample) {
+          segments.push({ source: segment.source, startSample, endSample });
+        }
         position += segment.endSample - segment.startSample;
       }
     }

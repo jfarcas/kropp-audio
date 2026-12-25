@@ -149,15 +149,32 @@ export class KroppAudioEngine {
   }
 
   async addTrackFromFile(file: File, options?: TrackOptions): Promise<Track> {
+    return this.addTrackFromFiles([file], options);
+  }
+
+  /**
+   * Joins the files in one track, one after another in the given order, so a cut can go from one to
+   * the next. If one of them cannot be loaded, no track is added.
+   *
+   * Create the engine with the `sampleRate` of the files. With another one, the browser converts
+   * each file on its own, which can leave a small click where two of them join.
+   */
+  async addTrackFromFiles(files: readonly File[], options?: TrackOptions): Promise<Track> {
     const trackId = crypto.randomUUID();
     this.eventBus.emit('decode:start', { trackId });
 
     try {
-      const decoded = await this.decoder.decodeFile(file, (percent) => {
-        this.eventBus.emit('decode:progress', { trackId, percent });
-      });
+      // One at a time: the bytes of each file are released before reading the next one.
+      const clips: Clip[] = [];
+      for (const file of files) {
+        const { audioBuffer } = await this.decoder.decodeFile(file, (filePercent) => {
+          const percent = Math.round((clips.length * 100 + filePercent) / files.length);
+          this.eventBus.emit('decode:progress', { trackId, percent });
+        });
+        clips.push(new Clip(audioBuffer));
+      }
 
-      return this.addDecodedTrack(trackId, decoded.audioBuffer, options);
+      return this.addDecodedTrack(trackId, Clip.join(clips), options);
     } catch (error) {
       this.eventBus.emit('decode:error', { trackId, error: error as Error });
       throw error;
@@ -173,7 +190,7 @@ export class KroppAudioEngine {
         this.eventBus.emit('decode:progress', { trackId, percent });
       });
 
-      return this.addDecodedTrack(trackId, decoded.audioBuffer, options);
+      return this.addDecodedTrack(trackId, new Clip(decoded.audioBuffer), options);
     } catch (error) {
       this.eventBus.emit('decode:error', { trackId, error: error as Error });
       throw error;
@@ -275,12 +292,8 @@ export class KroppAudioEngine {
     return track;
   }
 
-  private addDecodedTrack(
-    trackId: string,
-    audioBuffer: AudioBuffer,
-    options?: TrackOptions,
-  ): Track {
-    const track = this.createTrack(trackId, new Clip(audioBuffer), options);
+  private addDecodedTrack(trackId: string, clip: Clip, options?: TrackOptions): Track {
+    const track = this.createTrack(trackId, clip, options);
     const index = this.trackOrder.length;
     this.recordEdit(
       'add-track',
@@ -289,7 +302,7 @@ export class KroppAudioEngine {
     );
     this.insertTrack(track, index);
 
-    this.eventBus.emit('decode:complete', { trackId, duration: audioBuffer.duration });
+    this.eventBus.emit('decode:complete', { trackId, duration: clip.durationMs / 1000 });
     this.eventBus.emit('track:added', { track, index });
     return track;
   }

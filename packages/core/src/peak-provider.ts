@@ -8,6 +8,10 @@ export interface PeakData {
   channels: number;
 }
 
+function getDefaultSamplesPerPeak(sampleRate: number): number {
+  return Math.max(1, Math.floor(sampleRate / (44100 / 128)));
+}
+
 export class PeakProvider {
   private cache: Map<string, PeakData> = new Map();
   private maxCacheSize: number;
@@ -19,7 +23,7 @@ export class PeakProvider {
   }
 
   computePeaks(audioBuffer: AudioBuffer, samplesPerPeak?: number): PeakData {
-    const spp = samplesPerPeak ?? Math.max(1, Math.floor(audioBuffer.sampleRate / (44100 / 128)));
+    const spp = samplesPerPeak ?? getDefaultSamplesPerPeak(audioBuffer.sampleRate);
     const channels = audioBuffer.numberOfChannels;
     const numPeaks = Math.ceil(audioBuffer.length / spp);
     const peaks: Float32Array[] = [];
@@ -58,7 +62,7 @@ export class PeakProvider {
   getClipPeaks(clip: Clip): PeakData {
     let peakData = this.clipPeaks.get(clip);
     if (!peakData) {
-      peakData = this.joinSegmentPeaks(clip, this.getSourcePeaks(clip.sourceBuffer));
+      peakData = this.joinSegmentPeaks(clip);
       this.clipPeaks.set(clip, peakData);
     }
     return peakData;
@@ -73,14 +77,18 @@ export class PeakProvider {
     return peakData;
   }
 
-  private joinSegmentPeaks(clip: Clip, source: PeakData): PeakData {
-    const { samplesPerPeak } = source;
+  private joinSegmentPeaks(clip: Clip): PeakData {
+    const { sampleRate, channels, durationMs } = clip;
+    const samplesPerPeak = getDefaultSamplesPerPeak(sampleRate);
     const numPeaks = Math.ceil(clip.numberOfSamples / samplesPerPeak);
 
-    const peaks = source.peaks.map((sourcePeaks) => {
+    const peaks = Array.from({ length: channels }, (_, channel) => {
       const joined = new Float32Array(numPeaks);
       let position = 0;
-      for (const { startSample, endSample } of clip.segments) {
+      for (const { source, startSample, endSample } of clip.segments) {
+        const sourcePeaks = this.getSourcePeaks(source).peaks;
+        // A mono source has the same peaks in all the channels of the clip.
+        const channelPeaks = sourcePeaks[Math.min(channel, sourcePeaks.length - 1)];
         const toSource = startSample - position;
         const segmentEnd = position + endSample - startSample;
         while (position < segmentEnd) {
@@ -89,7 +97,7 @@ export class PeakProvider {
           const firstPeak = Math.floor((position + toSource) / samplesPerPeak);
           const endPeak = Math.ceil((end + toSource) / samplesPerPeak);
           for (let i = firstPeak; i < endPeak; i++) {
-            joined[index] = Math.max(joined[index], sourcePeaks[i]);
+            joined[index] = Math.max(joined[index], channelPeaks[i]);
           }
           position = end;
         }
@@ -97,7 +105,7 @@ export class PeakProvider {
       return joined;
     });
 
-    return { ...source, peaks, durationMs: clip.durationMs };
+    return { peaks, samplesPerPeak, durationMs, sampleRate, channels };
   }
 
   getPeaksForRange(

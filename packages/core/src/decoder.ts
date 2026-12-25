@@ -10,13 +10,16 @@ export class UnsupportedFormatError extends Error {
   readonly name = 'UnsupportedFormatError';
   /** Formats that load in most browsers. Each browser can support others. */
   readonly supportedFormats = Decoder.getSupportedFormats();
+  readonly fileName?: string;
 
   constructor(
     /** Format according to the file name, or `unknown`. */
     readonly format: string,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; fileName?: string },
   ) {
-    super(`The browser cannot decode this audio (format: ${format})`, options);
+    const audio = options?.fileName ?? 'this audio';
+    super(`The browser cannot decode ${audio} (format: ${format})`, options);
+    this.fileName = options?.fileName;
   }
 }
 
@@ -34,13 +37,17 @@ export class Decoder {
     return this.audioContext;
   }
 
-  private async decode(buffer: ArrayBuffer, format: string): Promise<AudioBuffer> {
+  private async decode(
+    buffer: ArrayBuffer,
+    format: string,
+    fileName?: string,
+  ): Promise<AudioBuffer> {
     const ctx = this.getAudioContext();
     try {
       return await ctx.decodeAudioData(buffer);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'EncodingError') {
-        throw new UnsupportedFormatError(format, { cause: error });
+        throw new UnsupportedFormatError(format, { cause: error, fileName });
       }
       throw error;
     }
@@ -50,7 +57,7 @@ export class Decoder {
     const format = Decoder.detectFormat(file);
     onProgress?.(0);
     const arrayBuffer = await file.arrayBuffer();
-    const audioBuffer = await this.decode(arrayBuffer, format);
+    const audioBuffer = await this.decode(arrayBuffer, format, file.name);
     onProgress?.(100);
     return {
       audioBuffer,
