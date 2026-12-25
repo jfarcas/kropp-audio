@@ -1,5 +1,5 @@
 import { Automation } from './automation';
-import { Clip } from './clip';
+import type { Clip } from './clip';
 import type { Effect, EffectType } from './effects';
 import { EffectsChain } from './effects-chain';
 import type { IEventBus } from './event-bus';
@@ -99,6 +99,11 @@ export class Track {
     return this.clip !== null;
   }
 
+  /** False when there is no clip or everything in it has been cut. */
+  hasAudio(): boolean {
+    return this.clip !== null && !this.clip.isEmpty;
+  }
+
   get durationMs(): number {
     return this.clip?.durationMs ?? 0;
   }
@@ -154,36 +159,12 @@ export class Track {
   cut(): Clip[] {
     if (!this.clip) return [];
 
-    const selectedRegions = this.regionManager.getSelectedRegions();
-    if (selectedRegions.length === 0) return [];
-
-    const buffer = this.clip.getAudioBuffer();
-    const sortedRegions = [...selectedRegions].sort((a, b) => a.startMs - b.startMs);
-
-    const pieces: AudioBuffer[] = [];
-    let lastEndMs = 0;
-
-    for (const region of sortedRegions) {
-      if (region.startMs > lastEndMs) {
-        pieces.push(this.clip.extractRegion(lastEndMs, region.startMs));
-      }
-      lastEndMs = region.endMs;
-    }
-
-    const totalDurationMs = this.clip.durationMs;
-    if (lastEndMs < totalDurationMs) {
-      pieces.push(this.clip.extractRegion(lastEndMs, totalDurationMs));
-    }
+    const edited = this.clip.removeRanges(this.regionManager.getSelectedRegions());
+    if (edited.numberOfSamples === this.clip.numberOfSamples) return [];
 
     this.regionManager.clearSelections();
-
-    if (pieces.length === 0) return [];
-
-    const combined = Clip.concat(pieces, buffer.sampleRate);
-    const newClip = new Clip(combined, { offsetMs: this.clip.getOffsetMs() });
-    this.clip = newClip;
-
-    return [newClip];
+    this.clip = edited;
+    return [edited];
   }
 
   trim(): Clip {
@@ -192,31 +173,23 @@ export class Track {
     const selectedRegions = this.regionManager.getSelectedRegions();
     if (selectedRegions.length === 0) throw new Error('No selection');
 
-    const sortedRegions = [...selectedRegions].sort((a, b) => a.startMs - b.startMs);
-
-    const pieces: AudioBuffer[] = [];
-    for (const region of sortedRegions) {
-      pieces.push(this.clip.extractRegion(region.startMs, region.endMs));
-    }
+    const edited = this.clip.keepRanges(selectedRegions);
+    if (edited.isEmpty) throw new Error('Selection contains no audio');
 
     this.regionManager.clearSelections();
-
-    const combined = Clip.concat(pieces, this.clip.getAudioBuffer().sampleRate);
-    const newClip = new Clip(combined, { offsetMs: this.clip.getOffsetMs() });
-    this.clip = newClip;
-    return newClip;
+    this.clip = edited;
+    return edited;
   }
 
   split(timeMs: number): [Clip, Clip] {
     if (!this.clip) throw new Error('No clip loaded');
 
-    const before = this.clip.extractRegion(0, timeMs);
-    const after = this.clip.extractRegion(timeMs, this.clip.durationMs);
+    const before = this.clip.keepRanges([{ startMs: 0, endMs: timeMs }]);
+    const after = this.clip.keepRanges([{ startMs: timeMs, endMs: this.clip.durationMs }]);
+    if (before.isEmpty || after.isEmpty) throw new Error('Split point is outside the clip');
 
-    const clip1 = new Clip(before, { offsetMs: this.clip.getOffsetMs() });
-    const clip2 = new Clip(after, { offsetMs: this.clip.getOffsetMs() + timeMs });
-
-    return [clip1, clip2];
+    after.setOffsetMs(this.clip.getOffsetMs() + before.durationMs);
+    return [before, after];
   }
 
   setFadeIn(durationMs: number, curve: FadeCurve = 'linear'): void {

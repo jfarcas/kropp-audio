@@ -2,7 +2,7 @@
 
 > **Fecha:** 25 de diciembre de 2026
 > **Objetivo:** que cargar, cortar, deshacer, reproducir y exportar funcione de verdad en un navegador, y que la demo lo muestre bien.
-> **Alcance comprometido:** M0, M1 y M2. El resto se decide después de M2.
+> **Alcance comprometido:** M0, M1, M2 y M3. El resto se decide después de M2.
 > **Referencia:** [PRD.md](PRD.md)
 
 ## Punto de partida
@@ -66,7 +66,7 @@ Con D1, cortar es editar una lista y no necesita ningún procesador. `ProcessorA
 
 > **Cambio en el PRD:** RF-1.7.4 exigía que también los cortes pasaran por el adaptador, en contra de §4.6, que dice que la edición siempre se ejecuta en el cliente. Se ha actualizado para seguir §4.6.
 
-Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así que no se pueden implementar tal como están. Se rediseñan solo si se aprueba el procesamiento remoto (M3). Hasta entonces, la opción `processor` consta como no implementada.
+Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así que no se pueden implementar tal como están. Se rediseñan en M3. Hasta entonces, la opción `processor` consta como no implementada.
 
 ---
 
@@ -97,12 +97,12 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 ## M1 — Core que funciona en el navegador
 
 ### 1.1 Cortes como lista de trozos (D1)
-- [ ] `Clip` guarda el audio original y sus trozos; `durationMs` se calcula a partir de ellos.
-- [ ] `getAudioBuffer()` y la exportación de una región crean `AudioBuffer` reales con `new AudioBuffer(...)`.
-- [ ] `cut()` y `trim()` unen primero las regiones solapadas y las limitan a la duración del clip.
-- [ ] Cortar el 100 % deja la pista con un clip vacío.
-- [ ] La copia de `effects-chain.ts` también usa un `AudioBuffer` real.
-- [ ] Eliminar `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`, que dejan de usarse.
+- [x] `Clip` guarda el audio original y sus trozos; `durationMs` se calcula a partir de ellos.
+- [x] `getAudioBuffer()` y la exportación de una región crean `AudioBuffer` reales con `new AudioBuffer(...)`.
+- [x] `cut()` y `trim()` unen primero las regiones solapadas y las limitan a la duración del clip.
+- [x] Cortar el 100 % deja la pista con un clip vacío.
+- [x] La copia de `effects-chain.ts` también usa un `AudioBuffer` real.
+- [x] Eliminar `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`, que dejan de usarse.
 
 ### 1.2 Deshacer y eventos
 - [ ] Guardar en el historial `cut`, `trim`, `split`, `addTrack`, `removeTrack` y `reorderTracks`. Un corte de varias regiones es un solo paso.
@@ -166,11 +166,11 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 
 ## Parada: decidir si se continúa
 
-Después de M2 se revisa el resultado. M3–M6 no están comprometidos: cada uno necesita un uso real que lo justifique.
+Después de M2 se revisa el resultado. M3 está confirmado. M4–M6 no están comprometidos: cada uno necesita un uso real que lo justifique.
 
 | Hito | Contenido | Condición para hacerlo |
 |---|---|---|
-| **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Hay un backend que lo va a usar |
+| **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Confirmado. Antes de diseñarlo hay que concretar qué backend lo va a usar |
 | **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Alguien necesita efectos además de cortar y mezclar |
 | **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Hay una aplicación que lo va a integrar |
 | **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
@@ -190,4 +190,5 @@ Después de M2 se revisa el resultado. M3–M6 no están comprometidos: cada uno
 2. **`test.mp3` queda fuera de git**, en `.gitignore`.
 3. **Repositorio remoto privado en GitHub:** `jfarcas/kropp-audio`.
 4. **Se eliminan `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`** en el bloque 1.1.
-5. **Se conservan los cambios de `apps/demo`.** El control de pan ya sirve, aunque solo se aplica al empezar a reproducir (1.3). Dividir y el panel de efectos servirán cuando se corrija el `AudioBuffer` (1.1): hoy la reproducción falla después de usarlos. Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
+5. **Se conservan los cambios de `apps/demo`.** El control de pan ya sirve, aunque solo se aplica al empezar a reproducir (1.3). Dividir y el panel de efectos funcionan desde que se corrigió el `AudioBuffer` (1.1): la reproducción fallaba después de usarlos. Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
+6. **El procesamiento remoto (M3) se hará** después de M2. Los detalles del backend se concretan al llegar a ese hito.

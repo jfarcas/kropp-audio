@@ -148,7 +148,7 @@ describe('Track', () => {
       const result = track.trim();
       expect(result).toBeDefined();
       const expectedLength = Math.floor(0.5 * 44100);
-      expect(result.getAudioBuffer().length).toBe(expectedLength);
+      expect(result.numberOfSamples).toBe(expectedLength);
     });
 
     it('should throw when trimming with no clip', () => {
@@ -167,8 +167,61 @@ describe('Track', () => {
       const buffer = createMockAudioBuffer({ length: 44100, sampleRate: 44100, fill: 0.5 });
       track.setClip(new Clip(buffer));
       const [clip1, clip2] = track.split(500);
-      expect(clip1.getAudioBuffer().length).toBe(Math.floor(0.5 * 44100));
-      expect(clip2.getAudioBuffer().length).toBe(44100 - Math.floor(0.5 * 44100));
+      expect(clip1.numberOfSamples).toBe(Math.floor(0.5 * 44100));
+      expect(clip2.numberOfSamples).toBe(44100 - Math.floor(0.5 * 44100));
+    });
+
+    it('should place the second half where the first one ends', () => {
+      const track = createTrack();
+      track.setClip(new Clip(createMockAudioBuffer({ length: 44100 }), { offsetMs: 2000 }));
+      const [first, second] = track.split(500);
+      expect(first.getOffsetMs()).toBe(2000);
+      expect(second.getOffsetMs()).toBe(2500);
+    });
+
+    it('should throw when the split point leaves an empty half', () => {
+      const track = createTrack();
+      track.setClip(new Clip(createMockAudioBuffer({ length: 44100 })));
+      expect(() => track.split(0)).toThrow('Split point is outside the clip');
+      expect(() => track.split(1000)).toThrow('Split point is outside the clip');
+    });
+
+    it('should cut overlapping selections once', () => {
+      const track = createTrack();
+      track.setClip(new Clip(createMockAudioBuffer({ length: 4 * 44100 })));
+      track.addSelection(0, 3000);
+      track.addSelection(1000, 2000);
+      track.cut();
+      expect(track.durationMs).toBe(1000);
+    });
+
+    it('should trim overlapping selections once', () => {
+      const track = createTrack();
+      track.setClip(new Clip(createMockAudioBuffer({ length: 4 * 44100 })));
+      track.addSelection(0, 2000);
+      track.addSelection(1000, 3000);
+      track.trim();
+      expect(track.durationMs).toBe(3000);
+    });
+
+    it('should leave an empty clip when cutting everything', () => {
+      const track = createTrack();
+      track.setClip(new Clip(createMockAudioBuffer({ length: 44100 })));
+      track.setSelection(0, 1000);
+      const [clip] = track.cut();
+      expect(clip.isEmpty).toBe(true);
+      expect(track.getClip()).toBe(clip);
+      expect(track.getSelectedRegions()).toHaveLength(0);
+    });
+
+    it('should not edit the clip when the selection contains no audio', () => {
+      const track = createTrack();
+      const clip = new Clip(createMockAudioBuffer({ length: 44100 }));
+      track.setClip(clip);
+      track.setSelection(5000, 6000);
+      expect(track.cut()).toEqual([]);
+      expect(() => track.trim()).toThrow('Selection contains no audio');
+      expect(track.getClip()).toBe(clip);
     });
 
     it('should throw when splitting with no clip', () => {

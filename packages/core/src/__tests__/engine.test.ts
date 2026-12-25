@@ -106,16 +106,6 @@ describe('KroppAudioEngine', () => {
     await expect(engine.exportWAV()).rejects.toThrow('No tracks to export');
   });
 
-  it('should export specific region', async () => {
-    const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
-    const buffer = createMockAudioBuffer({ length: 44100, sampleRate: 44100, channels: 1 });
-    engine.addTrack(new Clip(buffer));
-    const blob = await engine.exportWAV({
-      region: { startMs: 250, endMs: 750 },
-    });
-    expect(blob).toBeInstanceOf(Blob);
-  });
-
   it('should support undo/redo', () => {
     const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
     expect(engine.canUndo()).toBe(false);

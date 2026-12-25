@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
 import { encodeWAV } from '../local-processor';
+import { createRampAudioBuffer, readMonoFloatWAV } from './browser-test-utils';
 
 const SAMPLE_RATE = 44100;
 const DURATION_SECONDS = 0.25;
-const WAV_HEADER_BYTES = 44;
 
 function createTone(): AudioBuffer {
   const buffer = new AudioBuffer({
@@ -17,19 +18,6 @@ function createTone(): AudioBuffer {
     samples[i] = 0.5 * Math.sin((2 * Math.PI * 440 * i) / SAMPLE_RATE);
   }
   return buffer;
-}
-
-interface FloatWAV {
-  sampleRate: number;
-  samples: Float32Array;
-}
-
-async function readMonoFloatWAV(blob: Blob): Promise<FloatWAV> {
-  const bytes = await blob.arrayBuffer();
-  return {
-    sampleRate: new DataView(bytes).getUint32(24, true),
-    samples: new Float32Array(bytes, WAV_HEADER_BYTES),
-  };
 }
 
 describe('KroppAudioEngine in a real browser', () => {
@@ -73,5 +61,111 @@ describe('KroppAudioEngine in a real browser', () => {
     expect(exported.sampleRate).toBe(source.sampleRate);
     expect(exported.samples).toEqual(source.getChannelData(0));
     expect(Math.max(...exported.samples)).toBeCloseTo(0.5, 2);
+  });
+
+  it('plays a track after cutting it', async () => {
+    const [track] = engine.getAllTracks();
+    track.setSelection(50, 200);
+    track.cut();
+    const ended = new Promise<void>((resolve) => engine.on('playback:ended', () => resolve()));
+
+    await engine.play();
+    await ended;
+  });
+
+  it('plays a track with an active effect', async () => {
+    const [track] = engine.getAllTracks();
+    track.addEffect('gain', { amount: 0.5 });
+    const ended = new Promise<void>((resolve) => engine.on('playback:ended', () => resolve()));
+
+    await engine.play();
+    await ended;
+  });
+});
+
+describe('KroppAudioEngine export in a real browser', () => {
+  const RAMP = { length: SAMPLE_RATE, sampleRate: SAMPLE_RATE };
+  let engine: KroppAudioEngine;
+
+  beforeEach(() => {
+    engine = new KroppAudioEngine();
+  });
+
+  afterEach(() => engine.destroy());
+
+  it('exports only the audio kept after a cut', async () => {
+    const source = createRampAudioBuffer(RAMP);
+    const track = engine.addTrack(new Clip(source));
+    track.setSelection(100, 900);
+    track.cut();
+
+    const { samples } = await readMonoFloatWAV(await engine.exportWAV({ bitDepth: 32 }));
+
+    const original = source.getChannelData(0);
+    expect([...samples]).toEqual([...original.subarray(0, 4410), ...original.subarray(39690)]);
+  });
+
+  it('exports a region with the samples it covers', async () => {
+    const source = createRampAudioBuffer(RAMP);
+    engine.addTrack(new Clip(source));
+
+    const { samples } = await readMonoFloatWAV(
+      await engine.exportWAV({ bitDepth: 32, region: { startMs: 250, endMs: 750 } }),
+    );
+
+    expect(samples).toEqual(source.getChannelData(0).slice(11025, 33075));
+  });
+
+  it('rejects a region that contains no audio', async () => {
+    engine.addTrack(new Clip(createRampAudioBuffer(RAMP)));
+
+    await expect(engine.exportWAV({ region: { startMs: 5000, endMs: 6000 } })).rejects.toThrow(
+      'Export region contains no audio',
+    );
+  });
+
+  it('mixes tracks after cutting one of them', async () => {
+    engine.addTrack(new Clip(createRampAudioBuffer(RAMP)));
+    const track = engine.addTrack(new Clip(createRampAudioBuffer(RAMP)));
+    track.setSelection(0, 500);
+    track.cut();
+    let durationMs = 0;
+    engine.on('export:complete', ({ duration }) => {
+      durationMs = duration;
+    });
+
+    await engine.exportWAV();
+
+    expect(durationMs).toBe(1000);
+  });
+
+  it('skips a track that was cut completely', async () => {
+    const source = createRampAudioBuffer(RAMP);
+    const emptied = engine.addTrack(new Clip(createRampAudioBuffer(RAMP)));
+    engine.addTrack(new Clip(source));
+    emptied.setSelection(0, 1000);
+    emptied.cut();
+    const ended = new Promise<void>((resolve) => engine.on('playback:ended', () => resolve()));
+
+    const { samples } = await readMonoFloatWAV(await engine.exportWAV({ bitDepth: 32 }));
+    await engine.play();
+    await ended;
+
+    expect(samples).toEqual(source.getChannelData(0));
+  });
+
+  it('has nothing to play or export when its only track was cut completely', async () => {
+    const track = engine.addTrack(new Clip(createRampAudioBuffer(RAMP)));
+    track.setSelection(0, 1000);
+    track.cut();
+    let started = false;
+    engine.on('playback:started', () => {
+      started = true;
+    });
+
+    await engine.play();
+
+    expect(started).toBe(false);
+    await expect(engine.exportWAV()).rejects.toThrow('No audible tracks to export');
   });
 });

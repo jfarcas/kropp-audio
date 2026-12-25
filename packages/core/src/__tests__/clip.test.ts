@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Clip } from '../clip';
-import { createMockAudioBuffer, createSineMockAudioBuffer } from './test-utils';
+import { createMockAudioBuffer } from './test-utils';
 
 describe('Clip', () => {
   it('should create a clip from AudioBuffer', () => {
@@ -45,68 +45,96 @@ describe('Clip', () => {
     expect(clip.getOffsetMs()).toBe(0);
   });
 
-  it('should extractRegion', () => {
-    const buffer = createSineMockAudioBuffer(440, 44100, 44100, 1);
-    const clip = new Clip(buffer);
-    const extracted = clip.extractRegion(500, 1000);
-    expect(extracted.sampleRate).toBe(44100);
-    expect(extracted.numberOfChannels).toBe(1);
-    const expectedLength = Math.floor(0.5 * 44100);
-    expect(extracted.length).toBe(expectedLength);
-  });
+  describe('segments', () => {
+    const SECOND = 1000;
 
-  it('should throw on invalid extractRegion', () => {
-    const buffer = createMockAudioBuffer({ length: 44100 });
-    const clip = new Clip(buffer);
-    expect(() => clip.extractRegion(1000, 500)).toThrow('Invalid region');
-  });
+    function createSeconds(seconds: number): Clip {
+      return new Clip(createMockAudioBuffer({ length: seconds * SECOND, sampleRate: SECOND }));
+    }
 
-  it('should removeRegion and return two buffers', () => {
-    const buffer = createMockAudioBuffer({ length: 44100, fill: 0.5 });
-    const clip = new Clip(buffer);
-    const result = clip.removeRegion(250, 750);
-    expect(result).not.toBeNull();
-    const [before, after] = result as [import('../clip').Clip, import('../clip').Clip];
-    const beforeExpected = Math.floor(0.25 * 44100);
-    const afterExpected = Math.floor(0.25 * 44100);
-    expect(before.length).toBe(beforeExpected);
-    expect(after.length).toBe(afterExpected);
-  });
+    function segmentsOf(clip: Clip): [number, number][] {
+      return clip.segments.map((s) => [s.startSample, s.endSample]);
+    }
 
-  it('should return null when removing entire buffer', () => {
-    const buffer = createMockAudioBuffer({ length: 100 });
-    const clip = new Clip(buffer);
-    const result = clip.removeRegion(0, (100 / 44100) * 1000);
-    // When both before and after lengths are 0, returns null
-    expect(result).toBeNull();
-  });
+    it('should keep the whole source by default', () => {
+      expect(segmentsOf(createSeconds(4))).toEqual([[0, 4000]]);
+    });
 
-  it('should return null when region is outside buffer', () => {
-    const buffer = createMockAudioBuffer({ length: 100, sampleRate: 44100 });
-    const clip = new Clip(buffer);
-    const result = clip.removeRegion(5000, 6000);
-    expect(result).toBeNull();
-  });
+    it('should remove a range from the middle', () => {
+      const clip = createSeconds(4).removeRanges([{ startMs: 1000, endMs: 3000 }]);
+      expect(segmentsOf(clip)).toEqual([
+        [0, 1000],
+        [3000, 4000],
+      ]);
+      expect(clip.durationMs).toBe(2000);
+      expect(clip.numberOfSamples).toBe(2000);
+    });
 
-  it('should concat multiple buffers', () => {
-    const buf1 = createMockAudioBuffer({ length: 100, fill: 0.1 });
-    const buf2 = createMockAudioBuffer({ length: 200, fill: 0.2 });
-    const result = Clip.concat([buf1, buf2], 44100);
-    expect(result.length).toBe(300);
-    expect(result.numberOfChannels).toBe(1);
-    expect(result.getChannelData(0)[0]).toBeCloseTo(0.1);
-    expect(result.getChannelData(0)[100]).toBeCloseTo(0.2);
-  });
+    it('should merge overlapping ranges when removing', () => {
+      const clip = createSeconds(4).removeRanges([
+        { startMs: 0, endMs: 3000 },
+        { startMs: 1000, endMs: 2000 },
+      ]);
+      expect(segmentsOf(clip)).toEqual([[3000, 4000]]);
+    });
 
-  it('should concat stereo buffers', () => {
-    const buf1 = createMockAudioBuffer({ length: 100, channels: 2, fill: 0.5 });
-    const buf2 = createMockAudioBuffer({ length: 100, channels: 2, fill: 0.8 });
-    const result = Clip.concat([buf1, buf2], 44100);
-    expect(result.length).toBe(200);
-    expect(result.numberOfChannels).toBe(2);
-  });
+    it('should merge overlapping ranges when keeping', () => {
+      const clip = createSeconds(4).keepRanges([
+        { startMs: 1000, endMs: 3000 },
+        { startMs: 0, endMs: 2000 },
+      ]);
+      expect(segmentsOf(clip)).toEqual([[0, 3000]]);
+    });
 
-  it('should throw on empty concat', () => {
-    expect(() => Clip.concat([], 44100)).toThrow('Cannot concat zero buffers');
+    it('should limit ranges to the clip', () => {
+      const clip = createSeconds(4);
+      expect(segmentsOf(clip.keepRanges([{ startMs: -500, endMs: 9000 }]))).toEqual([[0, 4000]]);
+      expect(segmentsOf(clip.removeRanges([{ startMs: 3000, endMs: 9000 }]))).toEqual([[0, 3000]]);
+      expect(segmentsOf(clip.removeRanges([{ startMs: 5000, endMs: 9000 }]))).toEqual([[0, 4000]]);
+    });
+
+    it('should ignore ranges that end before they start', () => {
+      const clip = createSeconds(4);
+      expect(clip.keepRanges([{ startMs: 3000, endMs: 1000 }]).isEmpty).toBe(true);
+      expect(clip.removeRanges([{ startMs: 3000, endMs: 1000 }]).durationMs).toBe(4000);
+    });
+
+    it('should be empty after removing everything', () => {
+      const clip = createSeconds(4).removeRanges([{ startMs: 0, endMs: 4000 }]);
+      expect(clip.isEmpty).toBe(true);
+      expect(clip.durationMs).toBe(0);
+      expect(segmentsOf(clip)).toEqual([]);
+      expect(() => clip.getAudioBuffer()).toThrow('Clip is empty');
+    });
+
+    it('should resolve ranges against the already edited clip', () => {
+      const clip = createSeconds(6)
+        .removeRanges([{ startMs: 1000, endMs: 3000 }])
+        .removeRanges([{ startMs: 500, endMs: 1500 }]);
+      expect(segmentsOf(clip)).toEqual([
+        [0, 500],
+        [3500, 6000],
+      ]);
+    });
+
+    it('should keep the original clip and share its source', () => {
+      const clip = createSeconds(4);
+      clip.setOffsetMs(700);
+      const edited = clip.removeRanges([{ startMs: 0, endMs: 1000 }]);
+      expect(clip.durationMs).toBe(4000);
+      expect(edited.getOffsetMs()).toBe(700);
+      expect(edited.keepRanges([]).isEmpty).toBe(true);
+      expect(clip.keepRanges([{ startMs: 0, endMs: 4000 }]).getAudioBuffer()).toBe(
+        clip.getAudioBuffer(),
+      );
+    });
+
+    it('should not lose samples to millisecond rounding', () => {
+      const clip = new Clip(createMockAudioBuffer({ length: 44101, sampleRate: 44100 }));
+      const splitMs = 333.333;
+      const before = clip.keepRanges([{ startMs: 0, endMs: splitMs }]);
+      const after = clip.keepRanges([{ startMs: splitMs, endMs: clip.durationMs }]);
+      expect(before.numberOfSamples + after.numberOfSamples).toBe(44101);
+    });
   });
 });

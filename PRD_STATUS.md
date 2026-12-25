@@ -4,7 +4,7 @@
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
-El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, reproducir y exportar un audio **sin editar** funciona. Después de cortarlo, reproducirlo falla.
+El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, reproducir y exportar un audio funciona. Deshacer todavía no, y el renderer solo dibuja bien la primera pista.
 
 ## Resumen
 
@@ -44,14 +44,14 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.3.7 | P0 | Selección múltiple: agregar regiones adicionales con Ctrl+Click+Drag o via API | 🟡 | La API funciona; la demo usa Shift en lugar de Ctrl |
 | 1.3.8 | P1 | Indicador visual diferenciado para cada región seleccionada en modo multi-región | ❌ |  |
 | 1.3.9 | P0 | Deseleccionar región individual o limpiar toda la selección | 🟡 | API y Escape; el clic sobre una región no la quita |
-| 1.4.1 | P0 | Cortar: eliminar regiones seleccionadas (una o varias) | 🟡 | Falla con regiones solapadas o si se corta todo. Después no se puede reproducir |
-| 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | 🟡 | Duplica audio con regiones solapadas. Después no se puede reproducir |
-| 1.4.3 | P1 | Dividir en el punto del cursor | 🟡 | Solo en la demo. Después no se puede reproducir |
+| 1.4.1 | P0 | Cortar: eliminar regiones seleccionadas (una o varias) | 🟡 | Funciona, pero no se puede deshacer |
+| 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | 🟡 | Funciona, pero no se puede deshacer |
+| 1.4.3 | P1 | Dividir en el punto del cursor | 🟡 | Solo en la demo, y no se puede deshacer |
 | 1.4.4 | P0 | Undo/Redo de operaciones de corte | ❌ | El historial existe, pero nada lo usa |
 | 1.4.5 | P1 | Vista previa de la selección antes de cortar | 🟡 | Sin repetición en bucle |
 | 1.4.6 | P2 | Snap to zero-crossing al cortar | ❌ | Fuera del plan |
 | 1.4.7 | P0 | Undo/Redo de operaciones multi-región como acción atómica | ❌ |  |
-| 1.5.1 | P0 | Play/Pause toggle | 🟡 | Falla después de editar o con efectos, y no empieza en el cursor |
+| 1.5.1 | P0 | Play/Pause toggle | 🟡 | No empieza en el cursor |
 | 1.5.2 | P0 | Stop (volver al inicio) | ✅ |  |
 | 1.5.3 | P0 | Reproducir solo selección | 🟡 | Sin repetición en bucle |
 | 1.5.4 | P0 | Seek (saltar a posición) | ❌ | Mover el cursor no cambia el punto de inicio |
@@ -60,7 +60,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.6.1 | P0 | Exportar como WAV 16-bit PCM | ✅ |  |
 | 1.6.2 | P1 | Exportar como WAV 24-bit PCM | ✅ |  |
 | 1.6.3 | P0 | Exportar región seleccionada | ✅ |  |
-| 1.6.4 | P0 | Exportar todo el proyecto | 🟡 | Con una sola pista ignora volumen, pan y offset. La mezcla falla después de editar |
+| 1.6.4 | P0 | Exportar todo el proyecto | 🟡 | Con una sola pista ignora volumen, pan y offset |
 | 1.6.5 | P1 | Reportar progreso de exportación | 🟡 | Solo avisa en tres puntos fijos |
 | 1.6.6 | P0 | Generar `Blob` o `ArrayBuffer` como output | ✅ | Devuelve `Blob` |
 | 1.6.7 | P0 | Usar `OfflineAudioContext` para render offline | 🟡 | Solo al mezclar varias pistas |
@@ -84,8 +84,8 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.2.3 | P1 | Pan (left/right) por pista | 🟡 | No cambia durante la reproducción ni al exportar una sola pista |
 | 2.2.4 | P0 | Offset temporal por pista | 🟡 | No se dibuja, y falla al reproducir desde la mitad |
 | 2.2.5 | P2 | Indicador visual de nivel (VU meter) | ❌ | Fuera del plan |
-| 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | 🟡 | Falla después de editar o con efectos |
-| 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | 🟡 | Falla después de editar o con efectos |
+| 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | 🟡 | Una pista mono centrada pierde 3 dB |
+| 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | 🟡 | Una pista mono centrada pierde 3 dB |
 | 2.3.3 | P0 | Mixdown respeta volumen, pan, mute/solo | 🟡 | Ignora la automatización y los fades |
 | 2.3.4 | P1 | Crossfade automático en solapes | ➖ | Se descarta: contradice lo que hace una mezcla |
 | 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | 🟡 | No se recalcula después de cortar o recortar |
@@ -109,7 +109,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | RF | Prioridad | Requisito | Estado | Detalle |
 |---|---|---|---|---|
-| 3.1.1 | P0 | Arquitectura de effects chain por pista | 🟡 | La cadena existe, pero reproducir con un efecto activo falla |
+| 3.1.1 | P0 | Arquitectura de effects chain por pista | 🟡 | La cadena funciona, pero los cambios no se oyen hasta volver a reproducir |
 | 3.1.2 | P0 | Efectos built-in: Gain, Pan, Fade In/Out | 🟡 | El efecto de pan no hace nada |
 | 3.1.3 | P1 | Efecto built-in: 3-band EQ (low, mid, high) | ❌ | Cambia el volumen por tramos de tiempo, no por frecuencia |
 | 3.1.4 | P1 | Efecto built-in: Compressor | 🟡 | Ignora `attack` y `release` |

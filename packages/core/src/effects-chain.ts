@@ -80,11 +80,7 @@ export class EffectsChain {
     const activeEffects = this.getAllEffects().filter((fx) => !fx.bypassed);
     if (activeEffects.length === 0) return audioBuffer;
 
-    const sampleRate = audioBuffer.sampleRate;
-    const numChannels = audioBuffer.numberOfChannels;
-    const length = audioBuffer.length;
-
-    const result = createAudioBufferCopy(audioBuffer, numChannels, length, sampleRate);
+    const result = copyAudioBuffer(audioBuffer);
 
     for (const effect of activeEffects) {
       this.applyEffect(result, effect);
@@ -213,29 +209,14 @@ export class EffectsChain {
   }
 }
 
-function createAudioBufferCopy(
-  source: AudioBuffer,
-  numChannels: number,
-  length: number,
-  sampleRate: number,
-): AudioBuffer {
-  const channelData: Float32Array[] = [];
-  for (let ch = 0; ch < numChannels; ch++) {
-    const data = new Float32Array(length);
-    data.set(source.getChannelData(ch));
-    channelData.push(data);
+function copyAudioBuffer(source: AudioBuffer): AudioBuffer {
+  const copy = new AudioBuffer({
+    length: source.length,
+    sampleRate: source.sampleRate,
+    numberOfChannels: source.numberOfChannels,
+  });
+  for (let ch = 0; ch < source.numberOfChannels; ch++) {
+    copy.copyToChannel(source.getChannelData(ch), ch);
   }
-  return {
-    length,
-    sampleRate,
-    numberOfChannels: numChannels,
-    duration: length / sampleRate,
-    getChannelData: (ch: number) => channelData[ch],
-    copyFromChannel: (dest: Float32Array, ch: number, start?: number) => {
-      dest.set(channelData[ch].subarray(start ?? 0, (start ?? 0) + dest.length));
-    },
-    copyToChannel: (source: Float32Array, ch: number, start?: number) => {
-      channelData[ch].set(source, start ?? 0);
-    },
-  } as AudioBuffer;
+  return copy;
 }

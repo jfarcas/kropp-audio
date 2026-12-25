@@ -193,7 +193,7 @@ export class KroppAudioEngine {
       await this.audioContext.resume();
     }
 
-    const allTracks = this.getAllTracks().filter((t) => t.hasClip());
+    const allTracks = this.getAllTracks().filter((t) => t.hasAudio());
     if (allTracks.length === 0) return;
 
     const anySoloed = allTracks.some((t) => t.solo);
@@ -330,7 +330,7 @@ export class KroppAudioEngine {
 
       const anySoloed = tracks.some((t) => t.solo);
       const audibleTracks = tracks.filter((t) => {
-        if (!t.hasClip()) return false;
+        if (!t.hasAudio()) return false;
         if (anySoloed) return t.solo;
         return !t.muted;
       });
@@ -344,12 +344,12 @@ export class KroppAudioEngine {
       if (options?.mixdown !== false && audibleTracks.length > 1) {
         const firstClip = audibleTracks[0].getClip();
         if (!firstClip) throw new Error('Track has no clip');
-        const sampleRate = firstClip.getAudioBuffer().sampleRate;
+        const sampleRate = firstClip.sampleRate;
         let maxDurationSec = 0;
         for (const track of audibleTracks) {
           const clip = track.getClip();
           if (!clip) continue;
-          const dur = clip.getAudioBuffer().duration + clip.getOffsetMs() / 1000;
+          const dur = (clip.durationMs + clip.getOffsetMs()) / 1000;
           if (dur > maxDurationSec) maxDurationSec = dur;
         }
 
@@ -387,34 +387,9 @@ export class KroppAudioEngine {
       }
 
       if (options?.region) {
-        const sr = bufferToEncode.sampleRate;
-        const startSample = Math.floor((options.region.startMs / 1000) * sr);
-        const endSample = Math.min(
-          Math.floor((options.region.endMs / 1000) * sr),
-          bufferToEncode.length,
-        );
-        const length = endSample - startSample;
-        const channels = bufferToEncode.numberOfChannels;
-
-        const channelData: Float32Array[] = [];
-        for (let ch = 0; ch < channels; ch++) {
-          const source = bufferToEncode.getChannelData(ch);
-          const dest = new Float32Array(length);
-          for (let i = 0; i < length; i++) {
-            dest[i] = source[startSample + i];
-          }
-          channelData.push(dest);
-        }
-
-        bufferToEncode = {
-          length,
-          sampleRate: sr,
-          numberOfChannels: channels,
-          duration: length / sr,
-          getChannelData: (ch: number) => channelData[ch],
-          copyFromChannel: () => {},
-          copyToChannel: () => {},
-        } as AudioBuffer;
+        const exported = new Clip(bufferToEncode).keepRanges([options.region]);
+        if (exported.isEmpty) throw new Error('Export region contains no audio');
+        bufferToEncode = exported.getAudioBuffer();
       }
 
       this.eventBus.emit('export:progress', { percent: 50 });
