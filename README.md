@@ -18,6 +18,12 @@ bun run build
 bun run test
 ```
 
+Some tests run in a real browser. Install Chromium once before running them:
+
+```bash
+cd packages/core && bunx playwright install chromium
+```
+
 ## Development
 
 ```bash

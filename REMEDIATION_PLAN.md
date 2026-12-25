@@ -25,7 +25,7 @@ Comprobado el 25/12/2026 ejecutando el core y el renderer en Chrome:
 | `addTrackFromUrl('/audio/a.wav')` | `TypeError: Invalid URL` |
 | Dibujar dos pistas | La onda de la segunda no se ve |
 
-Los 257 tests pasan porque usan una imitación de la Web Audio API que acepta lo que el navegador rechaza. `bun run lint` falla con 9 errores: 3 en el código confirmado y 6 en los cambios de la demo sin confirmar.
+Los 259 tests pasan porque usan una imitación de la Web Audio API que acepta lo que el navegador rechaza. `bun run lint` falla con 9 errores: 3 en el código confirmado y 6 en los cambios de la demo sin confirmar.
 
 ---
 
@@ -83,7 +83,7 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 
 - [x] **0.1 Cambios de `apps/demo` sin confirmar.** Conservados en su propio PR.
 - [x] **0.2 Lint en verde.** Quitar los `any` de `effects-chain.ts`, `track.ts` y `apps/demo/src/main.ts`, y el `!` de `effects-chain.ts:49`. Formatear con `bun run lint:fix`.
-- [ ] **0.3 Tests en navegador.**
+- [x] **0.3 Tests en navegador.**
   - Añadir `@vitest/browser-playwright` con la **misma versión** que el `vitest` instalado (4.1.5). La última publicada es la 5.1.2, y `latest` instalaría esa.
   - Separar en `packages/core` y `packages/renderer-canvas` los tests de Node y los de navegador.
   - Instalar Chromium en `ci.yml`.
