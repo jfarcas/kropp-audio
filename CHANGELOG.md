@@ -38,6 +38,7 @@
 
 ### Corregido
 
+- `@kropp-audio/renderer-canvas` 0.0.3: las etiquetas de la regla de tiempo ya no se pisan. El intervalo entre ellas se adapta al zoom, de 100 ms a 1 hora.
 - `@kropp-audio/core` 0.7.0: `addTrackFromUrl()` acepta rutas relativas.
 - `@kropp-audio/core` 0.7.0: `Decoder.decodeUrl()` detecta el formato igual que `decodeFile()`: `aac` para `.m4a` y `unknown` para una extensión desconocida.
 - `@kropp-audio/core` 0.6.1: una pista mono con pan mantiene su nivel en el lado hacia el que se mueve. Antes sonaba y se exportaba hasta al doble (+6 dB) y podía saturar.

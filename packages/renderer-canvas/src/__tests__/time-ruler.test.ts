@@ -26,28 +26,27 @@ describe('TimeRuler', () => {
   });
 
   describe('calculateTickInterval', () => {
-    it('should return major 10s at very low zoom', () => {
-      const result = TimeRuler.calculateTickInterval(0.001);
-      expect(result.majorMs).toBe(10000);
-      expect(result.minorMs).toBe(1000);
+    it.each([
+      { pixelsPerSecond: 0.3, majorMs: 300000 },
+      { pixelsPerSecond: 1, majorMs: 120000 },
+      { pixelsPerSecond: 9, majorMs: 10000 },
+      { pixelsPerSecond: 20, majorMs: 5000 },
+      { pixelsPerSecond: 100, majorMs: 1000 },
+      { pixelsPerSecond: 216, majorMs: 500 },
+      { pixelsPerSecond: 1000, majorMs: 100 },
+    ])('should label every $majorMs ms at $pixelsPerSecond px/s', ({
+      pixelsPerSecond,
+      majorMs,
+    }) => {
+      const result = TimeRuler.calculateTickInterval(pixelsPerSecond / 1000);
+      expect(result).toEqual({ majorMs, minorMs: majorMs / 10 });
     });
 
-    it('should return major 1s at medium zoom', () => {
-      const result = TimeRuler.calculateTickInterval(0.02);
-      expect(result.majorMs).toBe(1000);
-      expect(result.minorMs).toBe(100);
-    });
-
-    it('should return major 500ms at moderate zoom', () => {
-      const result = TimeRuler.calculateTickInterval(0.1);
-      expect(result.majorMs).toBe(500);
-      expect(result.minorMs).toBe(100);
-    });
-
-    it('should return major 100ms at high zoom', () => {
-      const result = TimeRuler.calculateTickInterval(0.3);
-      expect(result.majorMs).toBe(100);
-      expect(result.minorMs).toBe(10);
+    it('should leave room for the labels at any zoom that fits up to an hour', () => {
+      for (let pixelsPerSecond = 0.25; pixelsPerSecond <= 1000; pixelsPerSecond *= 1.1) {
+        const { majorMs } = TimeRuler.calculateTickInterval(pixelsPerSecond / 1000);
+        expect((majorMs * pixelsPerSecond) / 1000).toBeGreaterThanOrEqual(80);
+      }
     });
   });
 

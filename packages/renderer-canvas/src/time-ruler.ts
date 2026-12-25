@@ -18,6 +18,12 @@ const DEFAULT_OPTIONS: TimeRulerOptions = {
   minorTickHeight: 6,
 };
 
+const MIN_LABEL_SPACING_PX = 80;
+
+const LABEL_INTERVALS_MS = [
+  100, 200, 500, 1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000, 600000, 1800000, 3600000,
+];
+
 export class TimeRuler {
   private options: TimeRulerOptions;
 
@@ -92,20 +98,9 @@ export class TimeRuler {
   }
 
   static calculateTickInterval(pixelsPerMs: number): { majorMs: number; minorMs: number } {
-    const pixelsPerSecond = pixelsPerMs * 1000;
-
-    if (pixelsPerSecond < 5) {
-      return { majorMs: 10000, minorMs: 1000 };
-    }
-    if (pixelsPerSecond < 50) {
-      return { majorMs: 1000, minorMs: 100 };
-    }
-    if (pixelsPerSecond < 200) {
-      return { majorMs: 500, minorMs: 100 };
-    }
-    if (pixelsPerSecond < 500) {
-      return { majorMs: 100, minorMs: 10 };
-    }
-    return { majorMs: 100, minorMs: 10 };
+    const majorMs =
+      LABEL_INTERVALS_MS.find((ms) => ms * pixelsPerMs >= MIN_LABEL_SPACING_PX) ??
+      LABEL_INTERVALS_MS[LABEL_INTERVALS_MS.length - 1];
+    return { majorMs, minorMs: majorMs / 10 };
   }
 }

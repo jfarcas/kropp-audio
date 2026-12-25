@@ -1,6 +1,6 @@
 {
   "name": "@kropp-audio/renderer-canvas",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "KroppAudio Canvas 2D renderer for audio waveforms",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
