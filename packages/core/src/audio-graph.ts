@@ -9,6 +9,21 @@ export interface TrackSchedule {
   loop?: boolean;
 }
 
+export interface ScheduledTrack {
+  track: Track;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  panner: StereoPannerNode;
+}
+
+/** Time constant of the changes made while sounding. An instant change would click. */
+const SMOOTHING_SECONDS = 0.01;
+
+/** A track is silenced by its mute, or by the solo of another track. */
+export function isAudible(track: Track, tracks: readonly Track[]): boolean {
+  return tracks.some((t) => t.solo) ? track.solo : !track.muted;
+}
+
 /**
  * Connects the audio of each track to `destination`, with its effects, volume and pan. Works the
  * same for playback and for offline rendering, so what is heard is what is exported.
@@ -17,9 +32,8 @@ export function scheduleTracks(
   tracks: readonly Track[],
   destination: AudioNode,
   { range, startTime, loop = false }: TrackSchedule,
-): AudioBufferSourceNode[] {
-  const { context } = destination;
-  const sources: AudioBufferSourceNode[] = [];
+): ScheduledTrack[] {
+  const scheduled: ScheduledTrack[] = [];
 
   for (const track of tracks) {
     const clip = track.getClip();
@@ -30,8 +44,8 @@ export function scheduleTracks(
     if (clipEndMs <= range.startMs || clipStartMs >= range.endMs) continue;
 
     const buffer = track.effects.applyEffects(clip.getAudioBuffer());
-    const source = context.createBufferSource();
-    connectTrack(source, track, destination);
+    const nodes = connectTrack(track, isAudible(track, tracks), destination);
+    const { source } = nodes;
 
     if (loop) {
       source.buffer = copyRange(buffer, range, clipStartMs);
@@ -48,23 +62,38 @@ export function scheduleTracks(
         source.stop(startTime + (range.endMs - range.startMs) / 1000);
       }
     }
-    sources.push(source);
+    scheduled.push(nodes);
   }
 
-  return sources;
+  return scheduled;
 }
 
-function connectTrack(source: AudioNode, track: Track, destination: AudioNode): void {
-  const gain = destination.context.createGain();
-  gain.gain.value = track.volume;
+/** Applies the current volume, pan, mute and solo of the tracks to what is already sounding. */
+export function updateMix(scheduled: readonly ScheduledTrack[], tracks: readonly Track[]): void {
+  for (const { track, gain, panner } of scheduled) {
+    changeSmoothly(gain, gain.gain, isAudible(track, tracks) ? track.volume : 0);
+    changeSmoothly(panner, panner.pan, track.pan);
+  }
+}
 
-  const panner = destination.context.createStereoPanner();
+export function changeSmoothly(node: AudioNode, param: AudioParam, value: number): void {
+  param.setTargetAtTime(value, node.context.currentTime, SMOOTHING_SECONDS);
+}
+
+function connectTrack(track: Track, audible: boolean, destination: AudioNode): ScheduledTrack {
+  const { context } = destination;
+  const source = context.createBufferSource();
+  const gain = context.createGain();
+  gain.gain.value = audible ? track.volume : 0;
+
+  const panner = context.createStereoPanner();
   // With the default configuration, a centred mono track loses 3 dB.
   panner.channelCount = 2;
   panner.channelCountMode = 'explicit';
   panner.pan.value = track.pan;
 
   source.connect(gain).connect(panner).connect(destination);
+  return { track, source, gain, panner };
 }
 
 /**

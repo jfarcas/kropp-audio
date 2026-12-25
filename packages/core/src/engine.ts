@@ -1,4 +1,10 @@
-import { scheduleTracks } from './audio-graph';
+import {
+  changeSmoothly,
+  isAudible,
+  type ScheduledTrack,
+  scheduleTracks,
+  updateMix,
+} from './audio-graph';
 import { Clip } from './clip';
 import { Decoder } from './decoder';
 import type { Effect } from './effects';
@@ -17,6 +23,8 @@ import type {
   TrackOptions,
 } from './types';
 import { UndoStack } from './undo-stack';
+
+const DEFAULT_SAMPLE_RATE = 44100;
 
 const TRACK_COLORS = [
   '#4a90d9',
@@ -70,7 +78,7 @@ interface Playback {
   /** Time of the audio context at which the range started. */
   startTime: number;
   output: GainNode;
-  sources: AudioBufferSourceNode[];
+  scheduledTracks: ScheduledTrack[];
   timer: ReturnType<typeof setInterval>;
 }
 
@@ -83,29 +91,50 @@ export class KroppAudioEngine {
   private eventBus: EventBus<EventBusMap>;
   private undoStack: UndoStack;
   private audioContext: AudioContext | null = null;
+  private readonly sampleRate: number;
+  private _masterVolume = 1;
   private playback: Playback | null = null;
   private trackOwner: TrackOwner = {
     applyEdit: (description, execute, undo) => this.applyEdit(description, execute, undo),
     clipChanged: () => this.updateTimelineDuration(),
+    mixChanged: () => {
+      if (this.playback) updateMix(this.playback.scheduledTracks, this.getAllTracks());
+    },
   };
 
   constructor(options?: KroppAudioEngineOptions) {
     this.eventBus = new EventBus<EventBusMap>();
     this.timeline = new Timeline();
-    this.decoder = new Decoder();
+    this.sampleRate = options?.sampleRate ?? DEFAULT_SAMPLE_RATE;
+    this.decoder = new Decoder(() => this.getAudioContext());
     this.peakProvider = new PeakProvider(options?.peakCacheSize);
     this.undoStack = new UndoStack(options?.maxUndoLevels);
 
-    if (options?.autoCreateAudioContext !== false) {
-      try {
-        this.audioContext = new AudioContext();
-      } catch {
-        // SSR or environment without AudioContext
-      }
+    const isAvailable = typeof AudioContext !== 'undefined';
+    if (isAvailable && options?.autoCreateAudioContext !== false) {
+      this.getAudioContext();
     }
 
     // Deferred so that listeners added right after creating the engine receive it.
     queueMicrotask(() => this.eventBus.emit('engine:ready', undefined as never));
+  }
+
+  private getAudioContext(): AudioContext {
+    this.audioContext ??= new AudioContext({ sampleRate: this.sampleRate });
+    return this.audioContext;
+  }
+
+  /** Listening volume, from 0 to 1. It does not affect the export. */
+  get masterVolume(): number {
+    return this._masterVolume;
+  }
+
+  set masterVolume(value: number) {
+    this._masterVolume = Math.max(0, Math.min(1, value));
+    if (this.playback) {
+      const { output } = this.playback;
+      changeSmoothly(output, output.gain, this._masterVolume);
+    }
   }
 
   async addTrackFromFile(file: File, options?: TrackOptions): Promise<Track> {
@@ -266,15 +295,18 @@ export class KroppAudioEngine {
       .filter((t): t is Track => t !== undefined);
   }
 
-  /** Tracks with audio that are not silenced by mute or by the solo of another track. */
   private getAudibleTracks(): Track[] {
     const tracks = this.getAllTracks();
-    const anySoloed = tracks.some((t) => t.solo);
-    return tracks.filter((t) => t.hasAudio() && (anySoloed ? t.solo : !t.muted));
+    return tracks.filter((t) => t.hasAudio() && isAudible(t, tracks));
   }
 
-  /** Plays from the playhead, or from the beginning if the playhead is at the end. */
+  /**
+   * Plays from the playhead, or from the beginning if the playhead is at the end. Muted tracks
+   * also run, in silence, so they can be brought in at any moment.
+   */
   async play(): Promise<void> {
+    if (!this.hasAudio()) return;
+
     await this.resumeAudioContext();
     if (this.playback) return;
 
@@ -330,9 +362,14 @@ export class KroppAudioEngine {
     this.eventBus.emit('playback:stopped', undefined as never);
   }
 
+  private hasAudio(): boolean {
+    return this.getAllTracks().some((t) => t.hasAudio());
+  }
+
   private async resumeAudioContext(): Promise<void> {
-    if (this.audioContext?.state === 'suspended') {
-      await this.audioContext.resume();
+    const context = this.getAudioContext();
+    if (context.state === 'suspended') {
+      await context.resume();
     }
   }
 
@@ -342,24 +379,25 @@ export class KroppAudioEngine {
   }
 
   private startPlayback(range: TimeRange, loop = false): void {
-    if (!this.audioContext || this.getAudibleTracks().length === 0) return;
+    // The tracks may have been removed while the audio context was resuming.
+    if (!this.hasAudio()) return;
 
     this.schedulePlayback(range, loop);
     this.eventBus.emit('playback:started', undefined as never);
   }
 
   private schedulePlayback(range: TimeRange, loop = false): void {
-    if (!this.audioContext) return;
-
-    const output = this.audioContext.createGain();
-    output.connect(this.audioContext.destination);
-    const startTime = this.audioContext.currentTime;
+    const context = this.getAudioContext();
+    const output = context.createGain();
+    output.gain.value = this._masterVolume;
+    output.connect(context.destination);
+    const startTime = context.currentTime;
     this.playback = {
       range,
       loop,
       startTime,
       output,
-      sources: scheduleTracks(this.getAudibleTracks(), output, { range, startTime, loop }),
+      scheduledTracks: scheduleTracks(this.getAllTracks(), output, { range, startTime, loop }),
       timer: setInterval(() => this.updatePlayback(), 16),
     };
   }
@@ -387,7 +425,7 @@ export class KroppAudioEngine {
     if (!this.playback) return;
 
     clearInterval(this.playback.timer);
-    for (const source of this.playback.sources) {
+    for (const { source } of this.playback.scheduledTracks) {
       source.stop();
     }
     this.playback.output.disconnect();

@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.4.0: `engine.masterVolume`, de 0 a 1, cambia el volumen de escucha sin afectar a la exportación.
+- Demo: control del volumen de escucha.
 - `@kropp-audio/core` 0.3.0: `engine.seek(ms)` mueve el cursor, también durante la reproducción, y `playSelection({ loop: true })` repite la selección sin cortes hasta que se detiene.
 - Demo: Mayús + clic en «Play Sel.» repite la selección, y un clic en la onda salta a ese punto durante la reproducción.
 - `@kropp-audio/core` 0.2.0: deshacer y rehacer cortes, recortes, divisiones y añadir, quitar o reordenar pistas. Un corte de varias regiones es un solo paso.
@@ -14,6 +16,9 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.4.0: los cambios de volumen, pan, mute y solo se oyen al momento durante la reproducción. Las pistas silenciadas también avanzan, así que `play()` empieza aunque todas lo estén.
+- `@kropp-audio/core` 0.4.0: el engine decodifica y reproduce a `sampleRate`, 44100 Hz por defecto. Antes ignoraba la opción y usaba la frecuencia de la tarjeta de sonido. Si el navegador no admite el valor, el constructor lanza un error.
+- `@kropp-audio/core` 0.4.0: con `autoCreateAudioContext: false`, el `AudioContext` se crea la primera vez que se carga o reproduce audio.
 - `@kropp-audio/core` 0.3.0: `play()` empieza en el cursor, o en el principio si el cursor está al final.
 - `@kropp-audio/core` 0.3.0: `playSelection()` sustituye a la reproducción en curso y no hace nada si la selección no contiene audio.
 - `@kropp-audio/core` 0.1.0: cortar, recortar y dividir ya no copian audio. Cada `Clip` guarda la lista de trozos que conserva del original (`segments`) y se edita con `keepRanges()` y `removeRanges()`.
@@ -26,6 +31,7 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.4.0: el engine y su `Decoder` comparten un único `AudioContext`.
 - `@kropp-audio/core` 0.3.0: una pista con offset suena en su sitio al empezar desde la mitad o al reproducir la selección.
 - `@kropp-audio/core` 0.3.0: las pistas mono centradas ya no pierden 3 dB al reproducir y al exportar la mezcla.
 - `@kropp-audio/core` 0.3.0: llamar dos veces seguidas a `play()` ya no reproduce el audio dos veces.

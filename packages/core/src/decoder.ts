@@ -8,7 +8,11 @@ export interface DecodedAudio {
 export class Decoder {
   private audioContext: AudioContext | null = null;
 
+  /** Without `getSharedContext`, the decoder creates its own context and closes it on `destroy`. */
+  constructor(private getSharedContext?: () => AudioContext) {}
+
   private getAudioContext(): AudioContext {
+    if (this.getSharedContext) return this.getSharedContext();
     if (!this.audioContext) {
       this.audioContext = new AudioContext();
     }

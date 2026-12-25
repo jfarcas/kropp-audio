@@ -11,6 +11,7 @@ const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnPlaySelection = document.getElementById('btn-play-selection') as HTMLButtonElement;
 const btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
 const btnStop = document.getElementById('btn-stop') as HTMLButtonElement;
+const masterVolumeSlider = document.getElementById('master-volume') as HTMLInputElement;
 const btnCut = document.getElementById('btn-cut') as HTMLButtonElement;
 const btnTrim = document.getElementById('btn-trim') as HTMLButtonElement;
 const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
@@ -347,6 +348,7 @@ function recomputePeaks() {
 
 function initEngine() {
   engine = new KroppAudioEngine();
+  engine.masterVolume = masterVolumeSlider.valueAsNumber / 100;
 
   renderer = new Canvas2DRenderer(container, {
     waveColor: '#4a90d9',
@@ -517,6 +519,9 @@ btnPlay.addEventListener('click', () => engine?.play());
 btnPlaySelection.addEventListener('click', (e) => engine?.playSelection({ loop: e.shiftKey }));
 btnPause.addEventListener('click', () => engine?.pause());
 btnStop.addEventListener('click', () => engine?.stop());
+masterVolumeSlider.addEventListener('input', () => {
+  if (engine) engine.masterVolume = masterVolumeSlider.valueAsNumber / 100;
+});
 
 btnCut.addEventListener('click', () => {
   if (!engine || !activeTrackId) return;

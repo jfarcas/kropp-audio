@@ -14,6 +14,8 @@ export interface TrackOwner {
   /** Applies an edit and adds it to the history. */
   applyEdit(description: string, execute: () => void, undo: () => void): void;
   clipChanged(): void;
+  /** Volume, pan, mute or solo changed. */
+  mixChanged(): void;
 }
 
 export class Track {
@@ -69,6 +71,7 @@ export class Track {
 
   set volume(value: number) {
     this.config.volume = Math.max(0, Math.min(2, value));
+    this.owner?.mixChanged();
   }
 
   get pan(): number {
@@ -77,6 +80,7 @@ export class Track {
 
   set pan(value: number) {
     this.config.pan = Math.max(-1, Math.min(1, value));
+    this.owner?.mixChanged();
   }
 
   get muted(): boolean {
@@ -85,6 +89,7 @@ export class Track {
 
   set muted(value: boolean) {
     this.config.muted = value;
+    this.owner?.mixChanged();
   }
 
   get solo(): boolean {
@@ -93,6 +98,7 @@ export class Track {
 
   set solo(value: boolean) {
     this.config.solo = value;
+    this.owner?.mixChanged();
   }
 
   get color(): string | undefined {

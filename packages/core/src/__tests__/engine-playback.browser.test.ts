@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
+import { encodeWAV } from '../local-processor';
 import type { Track } from '../track';
-import { createConstantAudioBuffer, createRampAudioBuffer } from './browser-test-utils';
+import {
+  createConstantAudioBuffer,
+  createRampAudioBuffer,
+  readMonoFloatWAV,
+} from './browser-test-utils';
 
 const TOLERANCE_MS = 60;
 
@@ -15,17 +20,20 @@ interface Sound {
 describe('KroppAudioEngine playback in a real browser', () => {
   let engine: KroppAudioEngine;
   let output: AnalyserNode;
+  let createdContexts: number;
 
   beforeEach(() => {
+    createdContexts = 0;
     vi.stubGlobal(
       'AudioContext',
       class extends AudioContext {
         private monitor = this.createAnalyser();
 
-        constructor() {
-          super();
+        constructor(options?: AudioContextOptions) {
+          super(options);
           this.monitor.connect(super.destination);
           output = this.monitor;
+          createdContexts++;
         }
 
         override get destination() {
@@ -133,16 +141,20 @@ describe('KroppAudioEngine playback in a real browser', () => {
     expectClose(first.playheadMs, pausedMs);
   });
 
-  describe('with several tracks', () => {
-    function addConstant(value: number): Track {
-      const source = createConstantAudioBuffer({ length: 44100, sampleRate: 44100, value });
-      return engine.addTrack(new Clip(source));
-    }
+  function addConstant(value: number): Track {
+    const source = createConstantAudioBuffer({ length: 44100, sampleRate: 44100, value });
+    return engine.addTrack(new Clip(source));
+  }
 
+  async function levelAfter(durationMs: number): Promise<number> {
+    await new Promise((resolve) => setTimeout(resolve, durationMs));
+    return currentSourceMs() / 1000;
+  }
+
+  describe('with several tracks', () => {
     async function playedLevel(): Promise<number> {
       await engine.play();
-      const last = (await listen(100)).at(-1);
-      return (last?.sourceMs ?? 0) / 1000;
+      return levelAfter(100);
     }
 
     it('plays all of them together', async () => {
@@ -164,6 +176,154 @@ describe('KroppAudioEngine playback in a real browser', () => {
       addConstant(0.25);
 
       expect(await playedLevel()).toBeCloseTo(0.25, 3);
+    });
+  });
+
+  describe('changes during playback', () => {
+    it('applies volume', async () => {
+      const track = addConstant(0.5);
+      await engine.play();
+      await listen(50);
+
+      track.volume = 0.5;
+
+      expect(await levelAfter(200)).toBeCloseTo(0.25, 3);
+    });
+
+    it('applies pan', async () => {
+      const track = addConstant(0.25);
+      await engine.play();
+      const right = new AnalyserNode(output.context);
+      const splitter = new ChannelSplitterNode(output.context, { numberOfOutputs: 2 });
+      output.connect(splitter).connect(right, 1);
+      await listen(50);
+
+      track.pan = 1;
+      await listen(200);
+
+      const samples = new Float32Array(right.fftSize);
+      right.getFloatTimeDomainData(samples);
+      expect(samples.at(-1)).toBeCloseTo(0.5, 3);
+    });
+
+    it('silences and restores a track with mute', async () => {
+      const track = addConstant(0.5);
+      await engine.play();
+      await listen(50);
+
+      track.muted = true;
+      expect(await levelAfter(200)).toBeCloseTo(0, 3);
+
+      track.muted = false;
+      expect(await levelAfter(200)).toBeCloseTo(0.5, 3);
+    });
+
+    it('brings in a track that was muted when playback started', async () => {
+      const track = addConstant(0.5);
+      track.muted = true;
+      await engine.play();
+      await listen(50);
+
+      track.muted = false;
+
+      expect(await levelAfter(200)).toBeCloseTo(0.5, 3);
+    });
+
+    it('leaves only the soloed track', async () => {
+      addConstant(0.125);
+      const track = addConstant(0.25);
+      await engine.play();
+      await listen(50);
+
+      track.solo = true;
+      expect(await levelAfter(200)).toBeCloseTo(0.25, 3);
+
+      track.solo = false;
+      expect(await levelAfter(200)).toBeCloseTo(0.375, 3);
+    });
+  });
+
+  describe('master volume', () => {
+    it('is 1 by default and stays between 0 and 1', () => {
+      expect(engine.masterVolume).toBe(1);
+
+      engine.masterVolume = 3;
+      expect(engine.masterVolume).toBe(1);
+
+      engine.masterVolume = -1;
+      expect(engine.masterVolume).toBe(0);
+    });
+
+    it('applies to the playback in progress and to the next one', async () => {
+      addConstant(0.5);
+      await engine.play();
+      await listen(50);
+
+      engine.masterVolume = 0.5;
+      expect(await levelAfter(200)).toBeCloseTo(0.25, 3);
+
+      engine.stop();
+      await engine.play();
+      expect(await levelAfter(100)).toBeCloseTo(0.25, 3);
+    });
+
+    it('does not affect the export', async () => {
+      addConstant(0.125);
+      addConstant(0.25);
+      engine.masterVolume = 0;
+
+      const { samples } = await readMonoFloatWAV(await engine.exportWAV({ bitDepth: 32 }));
+
+      expect(samples[1000]).toBeCloseTo(0.375, 5);
+    });
+  });
+
+  describe('audio context', () => {
+    const file = () =>
+      new File(
+        [encodeWAV(createConstantAudioBuffer({ length: 48000, sampleRate: 48000 }))],
+        'constant.wav',
+      );
+
+    it('is shared by decoding and playback', async () => {
+      await engine.addTrackFromFile(file());
+      await engine.play();
+
+      expect(createdContexts).toBe(1);
+    });
+
+    it('works at 44100 Hz by default', async () => {
+      const track = await engine.addTrackFromFile(file());
+
+      expect(track.getClip()?.sampleRate).toBe(44100);
+      expect(output.context.sampleRate).toBe(44100);
+    });
+
+    it('works at the sample rate of the engine', async () => {
+      engine.destroy();
+      engine = new KroppAudioEngine({ sampleRate: 22050 });
+
+      const track = await engine.addTrackFromFile(file());
+
+      expect(track.getClip()?.sampleRate).toBe(22050);
+      expect(output.context.sampleRate).toBe(22050);
+    });
+
+    it('rejects a sample rate that the browser does not support', () => {
+      expect(() => new KroppAudioEngine({ sampleRate: 1 })).toThrow();
+    });
+
+    it('is created on first use when it is not created with the engine', async () => {
+      engine.destroy();
+      createdContexts = 0;
+      engine = new KroppAudioEngine({ autoCreateAudioContext: false });
+      expect(createdContexts).toBe(0);
+
+      addConstant(0.5);
+      await engine.play();
+
+      expect(await levelAfter(100)).toBeCloseTo(0.5, 3);
+      expect(createdContexts).toBe(1);
     });
   });
 
