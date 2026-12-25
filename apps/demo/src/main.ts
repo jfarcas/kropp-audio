@@ -309,24 +309,27 @@ function renderFrame() {
   const timeline = engine.getTimeline();
   const peakProvider = engine.getPeakProvider();
 
-  const trackLaneData = tracks.map((track) => ({
-    trackId: track.id,
-    trackName: track.name,
-    peaks: track.hasAudio() ? peakProvider.getCached(track.id)?.peaks : undefined,
-    durationMs: track.durationMs,
-    offsetMs: clipOffsetMs(track),
-    regions: track.regions.getAllRegions().map((r) => ({
-      id: r.id,
-      startMs: r.startMs,
-      endMs: r.endMs,
-      isSelected: track.regions.getSelectedRegionIds().has(r.id),
-      type: r.type,
-    })),
-    volume: track.volume,
-    muted: track.muted,
-    solo: track.solo,
-    color: track.color,
-  }));
+  const trackLaneData = tracks.map((track) => {
+    const clip = track.getClip();
+    return {
+      trackId: track.id,
+      trackName: track.name,
+      peaks: clip ? peakProvider.getClipPeaks(clip).peaks : undefined,
+      durationMs: track.durationMs,
+      offsetMs: clipOffsetMs(track),
+      regions: track.regions.getAllRegions().map((r) => ({
+        id: r.id,
+        startMs: r.startMs,
+        endMs: r.endMs,
+        isSelected: track.regions.getSelectedRegionIds().has(r.id),
+        type: r.type,
+      })),
+      volume: track.volume,
+      muted: track.muted,
+      solo: track.solo,
+      color: track.color,
+    };
+  });
 
   renderer.setData({
     tracks: trackLaneData,
@@ -345,18 +348,6 @@ function handleResize() {
   renderer.resize(rect.width, rect.height);
 }
 
-function recomputePeaks() {
-  if (!engine) return;
-  for (const track of engine.getAllTracks()) {
-    const clip = track.getClip();
-    if (!clip || clip.isEmpty) continue;
-    const peaks = engine.getPeakProvider().computePeaks(clip.getAudioBuffer());
-    engine.getPeakProvider().setCached(track.id, peaks);
-  }
-
-  fitTimeline();
-}
-
 function initEngine() {
   engine = new KroppAudioEngine();
   engine.masterVolume = masterVolumeSlider.valueAsNumber / 100;
@@ -373,18 +364,6 @@ function initEngine() {
 
   engine.on('decode:complete', ({ trackId, duration }) => {
     const durationMs = duration * 1000;
-
-    const track = engine?.getTrack(trackId);
-    if (track) {
-      const clip = track.getClip();
-      if (clip) {
-        const peakProvider = engine?.getPeakProvider();
-        if (peakProvider) {
-          const peaks = peakProvider.computePeaks(clip.getAudioBuffer());
-          peakProvider.setCached(trackId, peaks);
-        }
-      }
-    }
 
     fitTimeline();
     updateTrackHeaders();
@@ -447,35 +426,35 @@ function initEngine() {
 
   engine.on('edit:cut', () => {
     infoStatus.textContent = 'Cut applied';
-    recomputePeaks();
+    fitTimeline();
     renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:trim', () => {
     infoStatus.textContent = 'Trim applied';
-    recomputePeaks();
+    fitTimeline();
     renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:split', () => {
     infoStatus.textContent = 'Track split successfully';
-    recomputePeaks();
+    fitTimeline();
     renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:undo', () => {
     infoStatus.textContent = 'Undo';
-    recomputePeaks();
+    fitTimeline();
     renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:redo', () => {
     infoStatus.textContent = 'Redo';
-    recomputePeaks();
+    fitTimeline();
     renderFrame();
     updateInfoBar();
   });

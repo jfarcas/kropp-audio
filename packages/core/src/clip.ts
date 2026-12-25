@@ -14,7 +14,7 @@ export class Clip {
   readonly id: string;
   readonly segments: readonly ClipSegment[];
   readonly numberOfSamples: number;
-  private sourceBuffer: AudioBuffer;
+  readonly sourceBuffer: AudioBuffer;
   private offsetMs: number;
 
   constructor(

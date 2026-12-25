@@ -117,8 +117,12 @@ export class WaveformDrawer {
       const px = x + i * step;
       if (px >= x + width) break;
 
-      const dataIndex = Math.floor((i / totalSteps) * channelData.length);
-      const amplitude = Math.abs(channelData[dataIndex] ?? 0);
+      const firstIndex = Math.floor((i / totalSteps) * channelData.length);
+      const endIndex = Math.floor(((i + 1) / totalSteps) * channelData.length);
+      let amplitude = Math.abs(channelData[firstIndex]);
+      for (let index = firstIndex + 1; index < endIndex; index++) {
+        amplitude = Math.max(amplitude, Math.abs(channelData[index]));
+      }
       const barHeight = Math.max(1, amplitude * maxBarHeight);
 
       if (px < playedX) {

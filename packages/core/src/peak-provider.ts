@@ -1,3 +1,5 @@
+import type { Clip } from './clip';
+
 export interface PeakData {
   peaks: Float32Array[];
   samplesPerPeak: number;
@@ -9,6 +11,8 @@ export interface PeakData {
 export class PeakProvider {
   private cache: Map<string, PeakData> = new Map();
   private maxCacheSize: number;
+  private sourcePeaks = new WeakMap<AudioBuffer, PeakData>();
+  private clipPeaks = new WeakMap<Clip, PeakData>();
 
   constructor(maxCacheSize = 100) {
     this.maxCacheSize = maxCacheSize;
@@ -45,6 +49,55 @@ export class PeakProvider {
       sampleRate: audioBuffer.sampleRate,
       channels,
     };
+  }
+
+  /**
+   * Peaks of the audio a clip keeps. The source audio is read only the first time, so the peak
+   * next to a cut can include up to one peak of the removed audio.
+   */
+  getClipPeaks(clip: Clip): PeakData {
+    let peakData = this.clipPeaks.get(clip);
+    if (!peakData) {
+      peakData = this.joinSegmentPeaks(clip, this.getSourcePeaks(clip.sourceBuffer));
+      this.clipPeaks.set(clip, peakData);
+    }
+    return peakData;
+  }
+
+  private getSourcePeaks(sourceBuffer: AudioBuffer): PeakData {
+    let peakData = this.sourcePeaks.get(sourceBuffer);
+    if (!peakData) {
+      peakData = this.computePeaks(sourceBuffer);
+      this.sourcePeaks.set(sourceBuffer, peakData);
+    }
+    return peakData;
+  }
+
+  private joinSegmentPeaks(clip: Clip, source: PeakData): PeakData {
+    const { samplesPerPeak } = source;
+    const numPeaks = Math.ceil(clip.numberOfSamples / samplesPerPeak);
+
+    const peaks = source.peaks.map((sourcePeaks) => {
+      const joined = new Float32Array(numPeaks);
+      let position = 0;
+      for (const { startSample, endSample } of clip.segments) {
+        const toSource = startSample - position;
+        const segmentEnd = position + endSample - startSample;
+        while (position < segmentEnd) {
+          const index = Math.floor(position / samplesPerPeak);
+          const end = Math.min((index + 1) * samplesPerPeak, segmentEnd);
+          const firstPeak = Math.floor((position + toSource) / samplesPerPeak);
+          const endPeak = Math.ceil((end + toSource) / samplesPerPeak);
+          for (let i = firstPeak; i < endPeak; i++) {
+            joined[index] = Math.max(joined[index], sourcePeaks[i]);
+          }
+          position = end;
+        }
+      }
+      return joined;
+    });
+
+    return { ...source, peaks, durationMs: clip.durationMs };
   }
 
   getPeaksForRange(
@@ -100,6 +153,8 @@ export class PeakProvider {
 
   clearCache(): void {
     this.cache.clear();
+    this.sourcePeaks = new WeakMap();
+    this.clipPeaks = new WeakMap();
   }
 
   setPreComputedPeaks(key: string, peaks: Float32Array[], audioBuffer: AudioBuffer): void {

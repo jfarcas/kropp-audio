@@ -147,7 +147,7 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Una sola unidad de zoom: **píxeles por segundo**, en `Timeline` y en el renderer. Se hace antes de 2.1, que dibuja los clips con su duración real.
 - [x] Subir el límite de 100 a 1000, el valor del PRD: ajustar un clip de 5 s a 1000 px necesita 200.
 - [x] Dibujar solo la parte visible.
-- [ ] Los picos se calculan una vez sobre el audio original y se leen según los trozos.
+- [x] Los picos se calculan una vez sobre el audio original y se leen según los trozos.
 
 ### 2.3 Interacción y accesibilidad
 - [ ] Conectar el renderer al engine para que se actualice solo (PRD §7.4).

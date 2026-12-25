@@ -81,6 +81,17 @@ describe('WaveformDrawer', () => {
     expect(fills.length).toBeGreaterThan(0);
   });
 
+  it('should draw the highest peak of each pixel', () => {
+    const drawer = new WaveformDrawer();
+    const ctx = createMockCanvasContext();
+    const peaks = makePeaks(1000, 0);
+    peaks[57] = 1;
+    drawer.draw(ctx, [peaks], 100, 200);
+    const [, ...bars] = findCalls(ctx, 'fillRect');
+    const tallBars = bars.filter((bar) => bar.args[3] === 200);
+    expect(tallBars.map((bar) => bar.args[0])).toEqual([5]);
+  });
+
   it('should draw only the visible range', () => {
     const drawer = new WaveformDrawer();
     const ctx = createMockCanvasContext();

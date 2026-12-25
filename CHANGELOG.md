@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.9.0: `PeakProvider.getClipPeaks(clip)` devuelve los picos de un clip a partir de los del audio original, que se calculan una sola vez. Cortar, dividir o deshacer ya no obliga a recorrer el audio.
+- `@kropp-audio/core` 0.9.0: `Clip.sourceBuffer`, el audio original de un clip, es público y de solo lectura.
 - `@kropp-audio/renderer-canvas` 0.1.0: opción `headerWidth`, el ancho de las cabeceras de pista. Con 0 no se dibujan, para páginas que ya tienen las suyas.
 - `@kropp-audio/renderer-canvas` 0.1.0: `offsetMs` en los datos de cada pista, para dibujar el clip y sus regiones en su sitio del timeline.
 - `@kropp-audio/renderer-canvas` 0.1.0: los marcadores se dibujan, y varias selecciones a la vez tienen un borde distinto al de una sola.
@@ -43,6 +45,7 @@
 
 ### Corregido
 
+- `@kropp-audio/renderer-canvas` 0.1.1: cada píxel de la onda muestra el pico más alto de su tramo. Antes mostraba uno cualquiera, y con poco zoom se perdían los sonidos cortos.
 - `@kropp-audio/renderer-canvas` 0.1.0: cada onda y sus regiones se dibujan en su pista. Antes solo se veía la onda de la primera.
 - `@kropp-audio/renderer-canvas` 0.1.0: la regla, el cursor, la onda y las regiones están alineados. Antes la onda se dibujaba 150 px desplazada.
 - `@kropp-audio/renderer-canvas` 0.1.0: se aplican `waveColor`, `backgroundColor`, `selectionColor` y el color de cada pista, que tiene prioridad sobre `waveColor`.

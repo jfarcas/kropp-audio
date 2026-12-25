@@ -31,7 +31,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.2.1 | P0 | Dibujar waveform de una pista usando Canvas 2D | ✅ |  |
 | 1.2.2 | P0 | Zoom horizontal (más detalle / menos detalle) | 🟡 | La onda sigue el zoom; la rueda solo funciona en la demo |
 | 1.2.3 | P0 | Scroll horizontal cuando el audio excede el viewport | 🟡 | La onda sigue el desplazamiento; las flechas solo funcionan en la demo |
-| 1.2.4 | P1 | Cálculo de peaks lazy y progresivo | 🟡 | Hay caché, pero se calculan todos los picos de una vez |
+| 1.2.4 | P1 | Cálculo de peaks lazy y progresivo | 🟡 | Se calculan una vez por audio y se guardan, pero no solo los de la parte visible |
 | 1.2.5 | P1 | Regla de tiempo (time ruler) | ✅ |  |
 | 1.2.6 | P2 | Color de waveform configurable | 🟡 | Onda y fondo; falta la línea central |
 | 1.2.7 | P2 | Pre-decoded peaks aceptados como input | ✅ | El renderer recibe los picos ya calculados |
