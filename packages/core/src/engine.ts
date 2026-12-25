@@ -202,6 +202,32 @@ export class KroppAudioEngine {
     );
   }
 
+  /** Cuts the selected regions of all the tracks as one edit, and returns the tracks it changes. */
+  cutSelections(): Track[] {
+    const cuts = this.getAllTracks().flatMap((track) => {
+      const original = track.getClip();
+      const edited = track.getClipWithoutSelections();
+      if (!original || !edited) return [];
+      return [{ track, original, edited, regions: track.getSelectedRegions() }];
+    });
+    if (cuts.length === 0) return [];
+
+    this.applyEdit(
+      'cut',
+      () => {
+        for (const { track, edited } of cuts) track.replaceClip(edited);
+      },
+      () => {
+        for (const { track, original } of cuts) track.replaceClip(original);
+      },
+    );
+    for (const { track, regions } of cuts) {
+      track.clearSelections();
+      this.eventBus.emit('edit:cut', { trackId: track.id, regions });
+    }
+    return cuts.map(({ track }) => track);
+  }
+
   /**
    * Splits a track where the playhead is. The track keeps the first half, and the second one goes
    * to another track with the same volume, pan, mute, solo, colour and effects.

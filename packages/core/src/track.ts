@@ -206,12 +206,18 @@ export class Track {
     return this.regionManager.getSelectedRegions();
   }
 
+  /** The clip without the selected regions, or null if they contain no audio. */
+  getClipWithoutSelections(): Clip | null {
+    if (!this.clip) return null;
+    const edited = this.clip.removeRanges(this.regionManager.getSelectedRegions());
+    return edited.numberOfSamples === this.clip.numberOfSamples ? null : edited;
+  }
+
   cut(): Clip[] {
-    if (!this.clip) return [];
+    const edited = this.getClipWithoutSelections();
+    if (!this.clip || !edited) return [];
 
     const regions = this.regionManager.getSelectedRegions();
-    const edited = this.clip.removeRanges(regions);
-    if (edited.numberOfSamples === this.clip.numberOfSamples) return [];
 
     this.applyEdit('cut', this.clip, edited);
     this.regionManager.clearSelections();

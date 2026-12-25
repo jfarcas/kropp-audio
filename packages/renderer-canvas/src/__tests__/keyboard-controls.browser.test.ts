@@ -98,6 +98,18 @@ describe('keyboard controls', () => {
     expect(announcement()).toBe('Cut 3 regions in Voice, Music');
   });
 
+  it('undoes and redoes a cut in several tracks with one key press', () => {
+    first.setSelection(500, 1_000);
+    second.setSelection(0, 1_000);
+    pressKey('Delete');
+
+    pressKey('z', { ctrlKey: true });
+    expect([first.durationMs, second.durationMs]).toEqual([2_000, 2_000]);
+
+    pressKey('Z', { ctrlKey: true, shiftKey: true });
+    expect([first.durationMs, second.durationMs]).toEqual([1_500, 1_000]);
+  });
+
   it('cuts nothing without a selection', () => {
     pressKey('Delete');
 

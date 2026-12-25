@@ -4,6 +4,7 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.13.0: `engine.cutSelections()` corta las regiones seleccionadas de todas las pistas en un solo paso de deshacer, y devuelve las pistas que cambian.
 - `@kropp-audio/renderer-canvas` 0.4.0: edición con el teclado cuando el editor tiene el foco. Espacio reproduce y pausa, Supr corta las regiones seleccionadas, Escape limpia la selección, Ctrl+Z y Ctrl+Mayús+Z deshacen y rehacen, y las flechas desplazan el timeline. Tab recorre las regiones y después sale del editor.
 - `@kropp-audio/renderer-canvas` 0.4.0: los lectores de pantalla describen las pistas del editor y anuncian los cortes, recortes, divisiones, deshacer, rehacer, las pistas que se añaden o quitan y el final de la exportación. Los textos están en inglés.
 - `@kropp-audio/core` 0.12.0: `engine.isPlaying`.
@@ -59,6 +60,7 @@
 
 ### Corregido
 
+- `@kropp-audio/renderer-canvas` 0.4.1: Supr con regiones en varias pistas se deshace y se rehace con una sola pulsación. Antes hacía falta una por pista.
 - Demo: escribir en un campo ya no corta audio con Supr o Retroceso.
 - Demo: un clic en la onda ya no deja una selección vacía, que activaba «Cut» y «Export Selection».
 - Demo: las regiones no se salen del clip al crearlas, ajustarlas o moverlas.

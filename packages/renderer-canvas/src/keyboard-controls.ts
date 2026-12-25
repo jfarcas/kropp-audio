@@ -112,9 +112,8 @@ export class KeyboardControls {
   }
 
   private cutSelections(): void {
-    const tracks = this.getTracksWithSelection();
-    const regions = tracks.flatMap((track) => track.getSelectedRegions());
-    const cutTracks = tracks.filter((track) => track.cut().length > 0);
+    const regions = this.engine.getAllTracks().flatMap((track) => track.getSelectedRegions());
+    const cutTracks = this.engine.cutSelections();
     if (cutTracks.length > 1) {
       // Each track announces its own cut, and only the last one would be heard.
       const names = cutTracks.map(({ name }) => name).join(', ');

@@ -59,6 +59,64 @@ describe('KroppAudioEngine history', () => {
     expect([track.durationMs, music.durationMs]).toEqual([10000, 20000]);
   });
 
+  describe('cutSelections', () => {
+    let music: Track;
+
+    beforeEach(() => {
+      music = engine.addTrack(createClip(20));
+    });
+
+    const durations = () => [track.durationMs, music.durationMs];
+
+    it('cuts the selected regions of every track as one step', () => {
+      track.addSelection(0, 1000);
+      track.addSelection(2000, 3000);
+      music.setSelection(0, 5000);
+
+      expect(engine.cutSelections()).toEqual([track, music]);
+      expect(durations()).toEqual([8000, 15000]);
+
+      engine.undo();
+      expect(durations()).toEqual([10000, 20000]);
+      engine.redo();
+      expect(durations()).toEqual([8000, 15000]);
+    });
+
+    it('clears the selections and emits edit:cut for each track when everything is cut', () => {
+      engine.reorderTracks([music.id, track.id]);
+      engine.undo();
+      track.setSelection(0, 1000);
+      music.setSelection(0, 5000);
+      const expected = [track, music].map((t) => ({
+        trackId: t.id,
+        regions: t.getSelectedRegions(),
+      }));
+      const cuts: unknown[] = [];
+      engine.on('edit:cut', (payload) => {
+        cuts.push({ payload, durations: durations(), canRedo: engine.canRedo() });
+      });
+
+      engine.cutSelections();
+
+      expect(cuts).toEqual(
+        expected.map((payload) => ({ payload, durations: [9000, 15000], canRedo: false })),
+      );
+      expect([...track.getSelectedRegions(), ...music.getSelectedRegions()]).toEqual([]);
+    });
+
+    it('leaves out the tracks whose selection contains no audio', () => {
+      track.setSelection(50000, 60000);
+      expect(engine.cutSelections()).toEqual([]);
+      music.setSelection(0, 5000);
+      expect(engine.cutSelections()).toEqual([music]);
+
+      engine.undo();
+      expect(durations()).toEqual([10000, 20000]);
+      engine.undo();
+      expect(trackIds()).toEqual([track.id]);
+    });
+  });
+
   it('does not record an edit that changes nothing', () => {
     track.setSelection(50000, 60000);
     track.cut();
