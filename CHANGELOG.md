@@ -4,6 +4,7 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.7.0: `UnsupportedFormatError` cuando el navegador no puede decodificar el audio, con el formato detectado (`format`) y los formatos habituales (`supportedFormats`). La extensión del archivo no impide cargarlo.
 - `@kropp-audio/core` 0.6.0: `exportWAV({ trackId })` exporta solo esa pista, aunque esté silenciada.
 - `@kropp-audio/core` 0.4.0: `engine.masterVolume`, de 0 a 1, cambia el volumen de escucha sin afectar a la exportación.
 - Demo: control del volumen de escucha.
@@ -35,6 +36,8 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.7.0: `addTrackFromUrl()` acepta rutas relativas.
+- `@kropp-audio/core` 0.7.0: `Decoder.decodeUrl()` detecta el formato igual que `decodeFile()`: `aac` para `.m4a` y `unknown` para una extensión desconocida.
 - `@kropp-audio/core` 0.6.1: una pista mono con pan mantiene su nivel en el lado hacia el que se mueve. Antes sonaba y se exportaba hasta al doble (+6 dB) y podía saturar.
 - `@kropp-audio/core` 0.6.0: exportar una sola pista respeta su volumen, pan y offset.
 - `@kropp-audio/core` 0.6.0: `exportWAV({ sampleRate })` convierte el audio a esa frecuencia. Antes se ignoraba.

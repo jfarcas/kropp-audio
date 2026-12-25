@@ -12,21 +12,21 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 18 | 18 | 10 | 0 |
+| Fase 1 — Corte mono-track | 19 | 18 | 9 | 0 |
 | Fase 2 — Multi-track | 9 | 10 | 11 | 1 |
 | Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **30** | **40** | **37** | **1** |
+| **Total** | **31** | **40** | **36** | **1** |
 
 ## Fase 1 — Corte mono-track
 
 | RF | Prioridad | Requisito | Estado | Detalle |
 |---|---|---|---|---|
 | 1.1.1 | P0 | Cargar audio desde `File` (input del usuario) | 🟡 | Carga desde archivo. FLAC depende del navegador |
-| 1.1.2 | P0 | Cargar audio desde URL | 🟡 | Carga desde URL. Falla con rutas relativas y no decodifica por partes |
+| 1.1.2 | P0 | Cargar audio desde URL | 🟡 | Carga desde URL, también con rutas relativas. No decodifica por partes |
 | 1.1.3 | P1 | Cargar audio desde `ArrayBuffer` / `AudioBuffer` | 🟡 | `addTrack` acepta un `AudioBuffer` dentro de un `Clip`; desde `ArrayBuffer` solo con `Decoder` |
 | 1.1.4 | P1 | Reportar progreso de decodificación | 🟡 | Avisa al 0 % y al 100 % en archivos; en URL, durante la descarga |
-| 1.1.5 | P0 | Manejar errores de formato no soportado | ❌ | No existe `UnsupportedFormatError` |
+| 1.1.5 | P0 | Manejar errores de formato no soportado | ✅ | `UnsupportedFormatError` si falla la decodificación |
 | 1.1.6 | P0 | Detectar automáticamente sample rate, canales, duración | 🟡 | Los datos están disponibles solo al terminar de decodificar |
 | 1.2.1 | P0 | Dibujar waveform de una pista usando Canvas 2D | 🟡 | Solo se ve la onda de la primera pista, y desplazada |
 | 1.2.2 | P0 | Zoom horizontal (más detalle / menos detalle) | ❌ | El zoom no cambia la onda, siempre ocupa todo el ancho |

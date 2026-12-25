@@ -126,8 +126,8 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Permitir elegir la pista con `trackId` y obtener `Blob` o `ArrayBuffer`. `exportWAV()` devuelve un `Blob`; el `ArrayBuffer` se obtiene con `await blob.arrayBuffer()`, sin una opción propia.
 
 ### 1.5 Carga
-- [ ] `addTrackFromUrl` acepta rutas relativas.
-- [ ] `UnsupportedFormatError` cuando **falla la decodificación**, no según la extensión: el navegador puede abrir formatos que no están en nuestra lista, como FLAC o AAC.
+- [x] `addTrackFromUrl` acepta rutas relativas.
+- [x] `UnsupportedFormatError` cuando **falla la decodificación**, no según la extensión: el navegador puede abrir formatos que no están en nuestra lista, como FLAC o AAC.
 
 **Terminado cuando:** un test en Chromium hace cargar → cortar → deshacer → rehacer → reproducir → exportar y comprueba las muestras del WAV. Todas las filas del core en «Punto de partida» tienen su test.
 
