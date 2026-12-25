@@ -17,10 +17,10 @@
     "clean": "turbo run clean"
   },
   "devDependencies": {
-    "@biomejs/biome": "latest",
-    "turbo": "latest",
+    "@biomejs/biome": "2.4.12",
+    "turbo": "2.9.6",
     "typescript": "^5.7.0",
-    "tsup": "latest",
-    "vitest": "latest"
+    "tsup": "8.5.1",
+    "vitest": "4.1.5"
   }
 }

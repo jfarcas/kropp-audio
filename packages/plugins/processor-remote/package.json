@@ -24,8 +24,8 @@
   },
   "devDependencies": {
     "@kropp-audio/core": "workspace:*",
-    "tsup": "latest",
+    "tsup": "8.5.1",
     "typescript": "^5.7.0",
-    "vitest": "latest"
+    "vitest": "4.1.5"
   }
 }

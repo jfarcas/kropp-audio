@@ -29,8 +29,8 @@
     "@kropp-audio/core": "workspace:*",
     "@kropp-audio/renderer-canvas": "workspace:*",
     "@types/react": "^19.2.14",
-    "tsup": "latest",
+    "tsup": "8.5.1",
     "typescript": "^5.7.0",
-    "vitest": "latest"
+    "vitest": "4.1.5"
   }
 }
