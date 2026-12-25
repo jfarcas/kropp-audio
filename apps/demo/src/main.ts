@@ -28,6 +28,17 @@ const infoDuration = document.getElementById('info-duration') as HTMLSpanElement
 const infoSelection = document.getElementById('info-selection') as HTMLSpanElement;
 const infoStatus = document.getElementById('info-status') as HTMLSpanElement;
 
+const TRACK_COLORS = [
+  '#4a90d9',
+  '#d94a90',
+  '#90d94a',
+  '#d9904a',
+  '#4ad9d9',
+  '#d94a4a',
+  '#4a4ad9',
+  '#d9d9d9',
+];
+
 let engine: KroppAudioEngine | null = null;
 let renderer: Canvas2DRenderer | null = null;
 let activeTrackId: string | null = null;
@@ -432,7 +443,8 @@ fileInput.addEventListener('change', async (e) => {
   infoStatus.textContent = 'Decoding...';
 
   try {
-    const track = await engine.addTrackFromFile(file);
+    const color = TRACK_COLORS[engine.getAllTracks().length % TRACK_COLORS.length];
+    const track = await engine.addTrackFromFile(file, { color });
     fileName.textContent = file.name;
     updateTrackHeaders();
     setActiveTrack(track.id);

@@ -5,6 +5,7 @@ import type { RendererOptions } from '../types';
 
 const BACKGROUND = [16, 32, 48];
 const PLAYHEAD = [255, 0, 0];
+const WAVE = [0, 200, 0];
 const FIRST_TRACK = [200, 200, 0];
 const SECOND_TRACK = [0, 200, 200];
 const SELECTION = [0, 0, 200];
@@ -182,6 +183,14 @@ describe('Canvas2DRenderer in a real browser', () => {
       expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
       expect(pixelAtTime(1_000, SECOND_LANE_Y)).toEqual(SECOND_TRACK);
       expect(pixelAtTime(1_000, SECOND_LANE_Y + TRACK_HEIGHT)).toEqual(BACKGROUND);
+    });
+
+    it('uses waveColor for a track without its own colour', () => {
+      createRenderer({ waveColor: rgb(WAVE) });
+      engine.addTrack(createClip());
+      renderer.render();
+
+      expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(WAVE);
     });
 
     it('draws a clip from its offset until its end', () => {

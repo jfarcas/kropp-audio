@@ -121,20 +121,23 @@ describe('KroppAudioEngine', () => {
     expect(tracks[1].id).toBe(t3.id);
   });
 
-  it('should auto-assign track colors', () => {
+  it('should leave a track without color when none is given', () => {
     const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
-    const t1 = engine.addTrack(new Clip(createMockAudioBuffer({})));
-    const t2 = engine.addTrack(new Clip(createMockAudioBuffer({})));
-    const t3 = engine.addTrack(new Clip(createMockAudioBuffer({})));
-    expect(t1.color).toBe('#4a90d9');
-    expect(t2.color).toBe('#d94a90');
-    expect(t3.color).toBe('#90d94a');
+    const track = engine.addTrack(new Clip(createMockAudioBuffer({})));
+    expect(track.color).toBeUndefined();
   });
 
-  it('should allow overriding auto-assigned color', () => {
+  it('should keep the given track color', () => {
     const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
     const track = engine.addTrack(new Clip(createMockAudioBuffer({})), { color: '#ff0000' });
     expect(track.color).toBe('#ff0000');
+  });
+
+  it('should give the second half of a split the color of its track', () => {
+    const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
+    const track = engine.addTrack(new Clip(createMockAudioBuffer({})), { color: '#ff0000' });
+    engine.getTimeline().playheadMs = 500;
+    expect(engine.splitAtPlayhead(track.id).color).toBe('#ff0000');
   });
 
   it('should emit track:reordered event on reorderTracks', () => {

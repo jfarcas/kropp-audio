@@ -24,6 +24,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.11.0: el engine ya no asigna un color a cada pista. Las que no tienen `color` se dibujan con el `waveColor` del renderer. Al dividir una pista, la segunda mitad conserva su color.
+- Demo: asigna un color distinto a cada audio que se carga.
 - `@kropp-audio/renderer-canvas` 0.2.0: el renderer recibe el engine, `new Canvas2DRenderer(engine, container, options)`, y se redibuja solo cuando algo cambia, como mucho una vez por fotograma.
 - `@kropp-audio/react` y `@kropp-audio/angular` 0.0.2: el editor dibuja las pistas. Antes solo creaba el canvas.
 - `@kropp-audio/renderer-canvas` 0.1.0: `getTimeFromX()` y `getXFromTime()` cuentan el ancho de la cabecera, así que el tiempo 0 está en `headerWidth` (150 px por defecto) y no en 0.

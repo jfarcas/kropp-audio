@@ -33,17 +33,6 @@ const DEFAULT_SAMPLE_RATE = 44100;
 /** Margin for all the tracks to start, or to replace the previous ones, at the same instant. */
 const START_MARGIN_SECONDS = 0.02;
 
-const TRACK_COLORS = [
-  '#4a90d9',
-  '#d94a90',
-  '#90d94a',
-  '#d9904a',
-  '#4ad9d9',
-  '#d94a4a',
-  '#4a4ad9',
-  '#d9d9d9',
-];
-
 export interface KroppAudioEvents {
   'engine:ready': undefined;
   'engine:destroy': undefined;
@@ -215,7 +204,7 @@ export class KroppAudioEngine {
 
   /**
    * Splits a track where the playhead is. The track keeps the first half, and the second one goes
-   * to another track with the same volume, pan, mute, solo and effects.
+   * to another track with the same volume, pan, mute, solo, colour and effects.
    */
   splitAtPlayhead(trackId: string): Track {
     const track = this.tracks.get(trackId);
@@ -225,13 +214,14 @@ export class KroppAudioEngine {
 
     const timeMs = this.timeline.playheadMs;
     const [firstHalf, secondHalf] = track.split(timeMs - original.getOffsetMs());
-    const { name, volume, pan, muted, solo } = track;
+    const { name, volume, pan, muted, solo, color } = track;
     const splitTrack = this.createTrack(crypto.randomUUID(), secondHalf, {
       name: `${name} (Split)`,
       volume,
       pan,
       muted,
       solo,
+      color,
     });
     splitTrack.effects.copyFrom(track.effects);
 
@@ -253,8 +243,7 @@ export class KroppAudioEngine {
 
   private createTrack(trackId: string, clip: Clip, options?: TrackOptions): Track {
     const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
-    const color = options?.color ?? TRACK_COLORS[this.trackOrder.length % TRACK_COLORS.length];
-    const track = new Track(trackId, bus, { ...options, color }, this.trackOwner);
+    const track = new Track(trackId, bus, options, this.trackOwner);
     track.setClip(clip);
     return track;
   }
