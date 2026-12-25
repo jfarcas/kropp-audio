@@ -1,14 +1,14 @@
 import type { Effect, EffectType } from './effects';
 import { DEFAULT_EFFECT_PARAMS } from './effects';
-import type { EventBus } from './event-bus';
+import type { IEventBus } from './event-bus';
 
 export class EffectsChain {
   private effects: Map<string, Effect> = new Map();
   private order: string[] = [];
-  private eventBus: EventBus<any>;
+  private eventBus: IEventBus<Record<string, unknown>>;
   private trackId: string;
 
-  constructor(trackId: string, eventBus: EventBus<any>) {
+  constructor(trackId: string, eventBus: IEventBus<Record<string, unknown>>) {
     this.trackId = trackId;
     this.eventBus = eventBus;
   }
@@ -46,7 +46,9 @@ export class EffectsChain {
   }
 
   getAllEffects(): Effect[] {
-    return this.order.map((id) => this.effects.get(id)!).filter(Boolean);
+    return this.order
+      .map((id) => this.effects.get(id))
+      .filter((effect): effect is Effect => effect !== undefined);
   }
 
   updateEffectParams(effectId: string, params: Partial<Record<string, number>>): void {

@@ -25,7 +25,7 @@ export class Track {
   constructor(id: string, eventBus: IEventBus<Record<string, unknown>>, options?: TrackOptions) {
     this.id = id;
     this.regionManager = new RegionManager();
-    this.effectsChain = new EffectsChain(id, eventBus as any);
+    this.effectsChain = new EffectsChain(id, eventBus);
     this.volumeAutomation = new Automation();
     this.panAutomation = new Automation();
     this.config = {
