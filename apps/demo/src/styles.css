@@ -370,3 +370,122 @@ body {
 #info-status {
   margin-left: auto;
 }
+
+/* --- New styles for Effects and Pan --- */
+
+.track-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #2a2a44;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slider-row span:first-child {
+  font-size: 10px;
+  color: #888;
+  width: 20px;
+}
+
+.pan-slider {
+  width: 60px;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #2a2a44;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.pan-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  background: #d9904a;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.pan-label {
+  font-size: 10px;
+  color: #666;
+  min-width: 30px;
+  text-align: right;
+}
+
+.track-effects {
+  margin-top: 8px;
+  background: #10101f;
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.effects-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: #888;
+  margin-bottom: 6px;
+}
+
+.add-effect-select {
+  background: #22223a;
+  color: #c8c8d4;
+  border: 1px solid #3a3a5c;
+  border-radius: 3px;
+  font-size: 10px;
+  padding: 2px 4px;
+  outline: none;
+}
+
+.effects-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.effect-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #1a1a2e;
+  padding: 4px 6px;
+  border-radius: 3px;
+  border: 1px solid #2a2a44;
+}
+
+.eff-name {
+  font-size: 11px;
+  color: #c8c8d4;
+  text-transform: capitalize;
+}
+
+.eff-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.eff-bypass {
+  font-size: 8px;
+  padding: 1px 4px;
+  min-width: 16px;
+}
+
+.eff-bypass.active {
+  background: #4a4a6a;
+  color: #aaa;
+}
+
+.eff-remove {
+  font-size: 12px;
+}

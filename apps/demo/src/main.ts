@@ -1,4 +1,4 @@
-import { KroppAudioEngine } from '@kropp-audio/core';
+import { type EffectType, KroppAudioEngine, type Track } from '@kropp-audio/core';
 
 import { Canvas2DRenderer } from '@kropp-audio/renderer-canvas';
 
@@ -13,6 +13,10 @@ const btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
 const btnStop = document.getElementById('btn-stop') as HTMLButtonElement;
 const btnCut = document.getElementById('btn-cut') as HTMLButtonElement;
 const btnTrim = document.getElementById('btn-trim') as HTMLButtonElement;
+const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
+const btnFadeIn = document.getElementById('btn-fade-in') as HTMLButtonElement;
+const btnFadeOut = document.getElementById('btn-fade-out') as HTMLButtonElement;
+const btnVolDrop = document.getElementById('btn-vol-drop') as HTMLButtonElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const btnExport = document.getElementById('btn-export') as HTMLButtonElement;
@@ -50,6 +54,10 @@ function enableToolbar() {
   btnPlaySelection.disabled = false;
   btnPause.disabled = false;
   btnStop.disabled = false;
+  btnSplit.disabled = false;
+  btnFadeIn.disabled = false;
+  btnFadeOut.disabled = false;
+  btnVolDrop.disabled = false;
   btnExport.disabled = false;
   btnExportMix?.removeAttribute('disabled');
   updateUndoButtons();
@@ -101,14 +109,47 @@ function updateInfoBar() {
   updateUndoButtons();
 }
 
-function createTrackHeader(
-  trackId: string,
-  track: { name: string; color?: string; volume: number; muted: boolean; solo: boolean },
-): HTMLDivElement {
+function renderEffectsList(container: HTMLDivElement, track: Track) {
+  container.innerHTML = '';
+  const effects = track.effects.getAllEffects();
+  const countSpan = container.parentElement?.querySelector('.effects-header span');
+  if (countSpan) countSpan.textContent = `Effects (${effects.length})`;
+
+  effects.forEach((eff) => {
+    const el = document.createElement('div');
+    el.className = 'effect-item';
+    el.innerHTML = `
+      <span class="eff-name">${eff.type}</span>
+      <div class="eff-actions">
+        <button class="btn btn-small eff-bypass ${eff.bypassed ? 'active' : ''}" title="Bypass">B</button>
+        <button class="btn-remove-track eff-remove" title="Remove">\u00d7</button>
+      </div>
+    `;
+
+    el.querySelector('.eff-bypass')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.effects.setBypassed(eff.id, !eff.bypassed);
+      renderEffectsList(container, track);
+    });
+
+    el.querySelector('.eff-remove')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.removeEffect(eff.id);
+      renderEffectsList(container, track);
+    });
+
+    container.appendChild(el);
+  });
+}
+
+function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   const header = document.createElement('div');
   header.className = 'track-header';
   header.dataset.trackId = trackId;
   if (track.color) header.style.borderLeftColor = track.color;
+
+  const engineTrack = engine?.getTrack(trackId);
+  const effectsCount = engineTrack ? engineTrack.effects.getAllEffects().length : 0;
 
   header.innerHTML = `
     <div class="track-name">
@@ -118,8 +159,30 @@ function createTrackHeader(
     <div class="track-controls">
       <button class="btn btn-small btn-mute" data-action="mute">M</button>
       <button class="btn btn-small btn-solo" data-action="solo">S</button>
-      <input type="range" class="volume-slider" min="0" max="200" value="${Math.round(track.volume * 100)}" data-field="volume" />
-      <span class="volume-label">${Math.round(track.volume * 100)}%</span>
+    </div>
+    <div class="track-sliders">
+      <div class="slider-row">
+        <span>Vol</span>
+        <input type="range" class="volume-slider" min="0" max="200" value="${Math.round(track.volume * 100)}" data-field="volume" />
+        <span class="volume-label">${Math.round(track.volume * 100)}%</span>
+      </div>
+      <div class="slider-row">
+        <span>Pan</span>
+        <input type="range" class="pan-slider" min="-100" max="100" value="${Math.round((track.pan || 0) * 100)}" data-field="pan" />
+        <span class="pan-label">${Math.round((track.pan || 0) * 100)}%</span>
+      </div>
+    </div>
+    <div class="track-effects">
+      <div class="effects-header">
+        <span>Effects (${effectsCount})</span>
+        <select class="add-effect-select" data-field="add-effect">
+          <option value="">+ Add...</option>
+          <option value="gain">Gain</option>
+          <option value="eq">EQ</option>
+          <option value="compressor">Compressor</option>
+        </select>
+      </div>
+      <div class="effects-list"></div>
     </div>
   `;
 
@@ -169,11 +232,31 @@ function createTrackHeader(
     volumeLabel.textContent = `${volumeSlider.value}%`;
   });
 
+  const panSlider = header.querySelector('[data-field="pan"]') as HTMLInputElement;
+  const panLabel = header.querySelector('.pan-label') as HTMLSpanElement;
+  panSlider.addEventListener('input', () => {
+    const t = engine?.getTrack(trackId);
+    if (!t) return;
+    t.pan = parseInt(panSlider.value, 10) / 100;
+    panLabel.textContent = `${panSlider.value}%`;
+  });
+
+  const effectSelect = header.querySelector('[data-field="add-effect"]') as HTMLSelectElement;
+  effectSelect.addEventListener('change', () => {
+    const t = engine?.getTrack(trackId);
+    if (!t || !effectSelect.value) return;
+    t.addEffect(effectSelect.value as EffectType);
+    effectSelect.value = '';
+    renderEffectsList(header.querySelector('.effects-list') as HTMLDivElement, t);
+  });
+
+  if (engineTrack) {
+    renderEffectsList(header.querySelector('.effects-list') as HTMLDivElement, engineTrack);
+  }
+
   header.addEventListener('click', (e) => {
-    if (
-      (e.target as HTMLElement).tagName === 'INPUT' ||
-      (e.target as HTMLElement).tagName === 'BUTTON'
-    )
+    const target = e.target as HTMLElement;
+    if (target.tagName === 'INPUT' || target.tagName === 'BUTTON' || target.tagName === 'SELECT')
       return;
     setActiveTrack(trackId);
   });
@@ -407,6 +490,7 @@ function initEngine() {
     renderFrame();
   });
   engine.on('track:reordered', () => updateTrackHeaders());
+  (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine = engine;
 }
 
 fileInput.addEventListener('change', async (e) => {
@@ -447,6 +531,63 @@ btnTrim.addEventListener('click', () => {
   const track = engine.getTrack(activeTrackId);
   if (track && track.getSelectedRegions().length > 0) {
     track.trim();
+  }
+});
+
+btnSplit.addEventListener('click', () => {
+  if (!engine || !activeTrackId) return;
+  const track = engine.getTrack(activeTrackId);
+  if (track) {
+    try {
+      const [clip1, clip2] = track.split(engine.getTimeline().playheadMs);
+      track.setClip(clip1);
+
+      const newTrack = engine.addTrack(clip2, { name: `${track.name} (Split)` });
+
+      const peakProvider = engine.getPeakProvider();
+      peakProvider.setCached(track.id, peakProvider.computePeaks(clip1.getAudioBuffer()));
+      peakProvider.setCached(newTrack.id, peakProvider.computePeaks(clip2.getAudioBuffer()));
+
+      renderFrame();
+      updateInfoBar();
+      infoStatus.textContent = 'Track split successfully';
+    } catch (err) {
+      infoStatus.textContent = `Split error: ${(err as Error).message}`;
+    }
+  }
+});
+
+btnFadeIn.addEventListener('click', () => {
+  if (!engine || !activeTrackId) return;
+  const track = engine.getTrack(activeTrackId);
+  if (track) {
+    track.setFadeIn(2000, 'linear');
+    renderFrame();
+    infoStatus.textContent = 'Fade In applied';
+  }
+});
+
+btnFadeOut.addEventListener('click', () => {
+  if (!engine || !activeTrackId) return;
+  const track = engine.getTrack(activeTrackId);
+  if (track) {
+    track.setFadeOut(2000, 'linear');
+    renderFrame();
+    infoStatus.textContent = 'Fade Out applied';
+  }
+});
+
+btnVolDrop.addEventListener('click', () => {
+  if (!engine || !activeTrackId) return;
+  const track = engine.getTrack(activeTrackId);
+  if (track) {
+    const start = engine.getTimeline().playheadMs;
+    // Simple ducking automation example
+    track.addVolumePoint(start, track.volume);
+    track.addVolumePoint(start + 500, track.volume * 0.2);
+    track.addVolumePoint(start + 2500, track.volume * 0.2);
+    track.addVolumePoint(start + 3000, track.volume);
+    infoStatus.textContent = 'Volume drop automation added';
   }
 });
 

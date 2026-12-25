@@ -2,6 +2,10 @@
 
 ## [Sin publicar]
 
+### Añadido
+
+- Demo: botones para dividir, fade y bajada de volumen, control de pan y panel de efectos. Fade y bajada de volumen todavía no cambian el sonido.
+
 ### Corregido
 
 - `@kropp-audio/core` 0.0.2: errores de lint y tipos `any` en `EffectsChain` y `Track`.

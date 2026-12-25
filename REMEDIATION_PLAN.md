@@ -81,8 +81,8 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 
 ## M0 — Base fiable
 
-- [ ] **0.1 Cambios de `apps/demo` sin confirmar.** Decidir qué se hace con ellos (ver «Decisión pendiente»).
-- [ ] **0.2 Lint en verde.** Quitar los `any` de `effects-chain.ts`, `track.ts` y `apps/demo/src/main.ts`, y el `!` de `effects-chain.ts:49`. Formatear con `bun run lint:fix`.
+- [x] **0.1 Cambios de `apps/demo` sin confirmar.** Conservados en su propio PR.
+- [x] **0.2 Lint en verde.** Quitar los `any` de `effects-chain.ts`, `track.ts` y `apps/demo/src/main.ts`, y el `!` de `effects-chain.ts:49`. Formatear con `bun run lint:fix`.
 - [ ] **0.3 Tests en navegador.**
   - Añadir `@vitest/browser-playwright` con la **misma versión** que el `vitest` instalado (4.1.5). La última publicada es la 5.1.2, y `latest` instalaría esa.
   - Separar en `packages/core` y `packages/renderer-canvas` los tests de Node y los de navegador.
@@ -190,7 +190,4 @@ Después de M2 se revisa el resultado. M3–M6 no están comprometidos: cada uno
 2. **`test.mp3` queda fuera de git**, en `.gitignore`.
 3. **Repositorio remoto privado en GitHub:** `jfarcas/kropp-audio`.
 4. **Se eliminan `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`** en el bloque 1.1.
-
-## Decisión pendiente
-
-- **Cambios sin confirmar en `apps/demo`.** Propuesta: conservarlos. El control de pan ya sirve, aunque solo se aplica al empezar a reproducir (1.3). Dividir y el panel de efectos servirán cuando se corrija el `AudioBuffer` (1.1): hoy la reproducción falla después de usarlos. Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
+5. **Se conservan los cambios de `apps/demo`.** El control de pan ya sirve, aunque solo se aplica al empezar a reproducir (1.3). Dividir y el panel de efectos servirán cuando se corrija el `AudioBuffer` (1.1): hoy la reproducción falla después de usarlos. Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
