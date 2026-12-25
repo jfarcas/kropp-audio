@@ -50,6 +50,11 @@ export interface TrackOptions {
   color?: string;
 }
 
+export interface PlaySelectionOptions {
+  /** Repeats the selection until playback is stopped. */
+  loop?: boolean;
+}
+
 export interface ExportOptions {
   bitDepth?: 16 | 24 | 32;
   sampleRate?: number;

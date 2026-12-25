@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
 import { encodeWAV } from '../local-processor';
-import { createRampAudioBuffer, readMonoFloatWAV } from './browser-test-utils';
+import {
+  createConstantAudioBuffer,
+  createRampAudioBuffer,
+  readMonoFloatWAV,
+} from './browser-test-utils';
 
 const SAMPLE_RATE = 44100;
 const DURATION_SECONDS = 0.25;
@@ -163,6 +167,16 @@ describe('KroppAudioEngine export in a real browser', () => {
     await engine.exportWAV();
 
     expect(durationMs).toBe(1000);
+  });
+
+  it('mixes centred mono tracks at their original level', async () => {
+    for (let i = 0; i < 2; i++) {
+      engine.addTrack(new Clip(createConstantAudioBuffer({ ...RAMP, value: 0.25 })));
+    }
+
+    const { samples } = await readMonoFloatWAV(await engine.exportWAV({ bitDepth: 32 }));
+
+    expect(samples[1000]).toBeCloseTo(0.5, 5);
   });
 
   it('skips a track that was cut completely', async () => {

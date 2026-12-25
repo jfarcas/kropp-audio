@@ -112,11 +112,11 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] `splitAtPlayhead()`: la segunda mitad pasa a una pista nueva, como hace hoy la demo, y se deshace en un solo paso.
 
 ### 1.3 Reproducción (D2)
-- [ ] Extraer el grafo de audio compartido.
-- [ ] Corregir el inicio cuando la pista tiene offset y se reproduce desde la mitad.
-- [ ] Añadir `seek(timeMs)`, y que `play()` empiece donde está el cursor.
+- [x] Extraer el grafo de audio compartido.
+- [x] Corregir el inicio cuando la pista tiene offset y se reproduce desde la mitad.
+- [x] Añadir `seek(timeMs)`, y que `play()` empiece donde está el cursor.
 - [ ] Aplicar al momento los cambios de volumen, pan, mute y solo.
-- [ ] `playSelection({ loop })` suma el offset de la pista: las regiones están en tiempo del clip y el cursor en tiempo del timeline.
+- [x] `playSelection({ loop })` suma el offset de la pista: las regiones están en tiempo del clip y el cursor en tiempo del timeline.
 - [ ] `setMasterVolume()` solo afecta a la escucha, no a la exportación (RF-1.5.5).
 - [ ] Respetar `sampleRate` del engine, y compartir un único `AudioContext` con el `Decoder`.
 

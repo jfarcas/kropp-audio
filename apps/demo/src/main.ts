@@ -514,7 +514,7 @@ fileInput.addEventListener('change', async (e) => {
 });
 
 btnPlay.addEventListener('click', () => engine?.play());
-btnPlaySelection.addEventListener('click', () => engine?.playSelection());
+btnPlaySelection.addEventListener('click', (e) => engine?.playSelection({ loop: e.shiftKey }));
 btnPause.addEventListener('click', () => engine?.pause());
 btnStop.addEventListener('click', () => engine?.stop());
 
@@ -784,13 +784,7 @@ function setupCanvasInteraction() {
     const dragDistance = Math.abs(x - dragStartPx);
 
     if (dragDistance < 3 && currentDragMode === 'create') {
-      const timeMs = renderer.getTimeFromX(x);
-      const timeline = engine.getTimeline();
-      const track = engine.getTrack(activeTrackId);
-      const maxMs = track?.durationMs ?? 0;
-      timeline.playheadMs = Math.max(0, Math.min(timeMs, maxMs));
-      infoTime.textContent = formatTime(timeline.playheadMs);
-      renderFrame();
+      engine.seek(renderer.getTimeFromX(x));
     }
 
     isDragging = false;

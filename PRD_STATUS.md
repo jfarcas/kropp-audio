@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 12 | 22 | 12 | 0 |
+| Fase 1 — Corte mono-track | 15 | 20 | 11 | 0 |
 | Fase 2 — Multi-track | 3 | 16 | 11 | 1 |
 | Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **18** | **50** | **39** | **1** |
+| **Total** | **21** | **48** | **38** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -51,10 +51,10 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.4.5 | P1 | Vista previa de la selección antes de cortar | 🟡 | Sin repetición en bucle |
 | 1.4.6 | P2 | Snap to zero-crossing al cortar | ❌ | Fuera del plan |
 | 1.4.7 | P0 | Undo/Redo de operaciones multi-región como acción atómica | ✅ |  |
-| 1.5.1 | P0 | Play/Pause toggle | 🟡 | No empieza en el cursor |
+| 1.5.1 | P0 | Play/Pause toggle | ✅ |  |
 | 1.5.2 | P0 | Stop (volver al inicio) | ✅ |  |
-| 1.5.3 | P0 | Reproducir solo selección | 🟡 | Sin repetición en bucle |
-| 1.5.4 | P0 | Seek (saltar a posición) | ❌ | Mover el cursor no cambia el punto de inicio |
+| 1.5.3 | P0 | Reproducir solo selección | ✅ | Repetición opcional con `loop` |
+| 1.5.4 | P0 | Seek (saltar a posición) | ✅ |  |
 | 1.5.5 | P1 | Control de volumen de reproducción | ❌ |  |
 | 1.5.6 | P0 | Indicador visual de playhead en movimiento | 🟡 | Se mueve, pero desplazado 150 px respecto a la onda |
 | 1.6.1 | P0 | Exportar como WAV 16-bit PCM | ✅ |  |
@@ -84,8 +84,8 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.2.3 | P1 | Pan (left/right) por pista | 🟡 | No cambia durante la reproducción ni al exportar una sola pista |
 | 2.2.4 | P0 | Offset temporal por pista | 🟡 | No se dibuja, y falla al reproducir desde la mitad |
 | 2.2.5 | P2 | Indicador visual de nivel (VU meter) | ❌ | Fuera del plan |
-| 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | 🟡 | Una pista mono centrada pierde 3 dB |
-| 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | 🟡 | Una pista mono centrada pierde 3 dB |
+| 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | 🟡 | Los cambios de volumen, pan, mute y solo no se oyen hasta volver a reproducir |
+| 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | 🟡 | Con una sola pista audible ignora volumen, pan y offset |
 | 2.3.3 | P0 | Mixdown respeta volumen, pan, mute/solo | 🟡 | Ignora la automatización y los fades |
 | 2.3.4 | P1 | Crossfade automático en solapes | ➖ | Se descarta: contradice lo que hace una mezcla |
 | 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | ✅ |  |

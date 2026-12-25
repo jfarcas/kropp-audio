@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { scheduleTracks, type TrackSchedule } from '../audio-graph';
+import { Clip } from '../clip';
+import { EventBus } from '../event-bus';
+import { Track } from '../track';
+import type { TrackOptions } from '../types';
+import { createConstantAudioBuffer, createRampAudioBuffer } from './browser-test-utils';
+
+const SAMPLE_RATE = 8000;
+const samplesIn = (ms: number) => (ms / 1000) * SAMPLE_RATE;
+
+const ramp = createRampAudioBuffer({ length: samplesIn(1000), sampleRate: SAMPLE_RATE });
+const rampSamples = ramp.getChannelData(0);
+const constant = createConstantAudioBuffer({ length: samplesIn(1000), sampleRate: SAMPLE_RATE });
+
+function createTrack(source: AudioBuffer, offsetMs = 0, options?: TrackOptions): Track {
+  const track = new Track('track', new EventBus(), options);
+  track.setClip(new Clip(source, { offsetMs }));
+  return track;
+}
+
+async function render(
+  tracks: Track[],
+  durationMs: number,
+  schedule: TrackSchedule,
+): Promise<AudioBuffer> {
+  const context = new OfflineAudioContext(2, samplesIn(durationMs), SAMPLE_RATE);
+  scheduleTracks(tracks, context.destination, schedule);
+  return context.startRendering();
+}
+
+function expectSamples(actual: Float32Array, expected: Float32Array): void {
+  expect(actual.length).toBe(expected.length);
+  const difference = actual.reduce((max, v, i) => Math.max(max, Math.abs(v - expected[i])), 0);
+  expect(difference).toBeLessThan(1e-6);
+}
+
+describe('scheduleTracks', () => {
+  it('places a track at its offset, with silence before it', async () => {
+    const result = await render([createTrack(ramp, 250)], 1250, {
+      range: { startMs: 0, endMs: 1250 },
+      startTime: 0,
+    });
+
+    const expected = new Float32Array(samplesIn(1250));
+    expected.set(rampSamples, samplesIn(250));
+    expectSamples(result.getChannelData(0), expected);
+  });
+
+  it('leaves out the part of a track before the start of the timeline', async () => {
+    const result = await render([createTrack(ramp, -250)], 750, {
+      range: { startMs: 0, endMs: 750 },
+      startTime: 0,
+    });
+
+    expectSamples(result.getChannelData(0), rampSamples.subarray(samplesIn(250)));
+  });
+
+  it('plays only the range', async () => {
+    const result = await render([createTrack(ramp)], 500, {
+      range: { startMs: 250, endMs: 500 },
+      startTime: 0,
+    });
+
+    const expected = new Float32Array(samplesIn(500));
+    expected.set(rampSamples.subarray(samplesIn(250), samplesIn(500)));
+    expectSamples(result.getChannelData(0), expected);
+  });
+
+  it('schedules nothing for tracks outside the range', () => {
+    const context = new OfflineAudioContext(2, 1, SAMPLE_RATE);
+
+    const sources = scheduleTracks([createTrack(ramp, 2000)], context.destination, {
+      range: { startMs: 0, endMs: 1000 },
+      startTime: 0,
+    });
+
+    expect(sources).toEqual([]);
+  });
+
+  it('repeats the range without gaps and keeps the tracks in sync', async () => {
+    const late = createTrack(ramp, 375);
+    const early = createTrack(constant, -625);
+
+    const result = await render([late, early], 750, {
+      range: { startMs: 250, endMs: 500 },
+      startTime: 0,
+      loop: true,
+    });
+
+    const pass = new Float32Array(samplesIn(250));
+    pass.fill(1, 0, samplesIn(125));
+    pass.set(rampSamples.subarray(0, samplesIn(125)), samplesIn(125));
+    const expected = new Float32Array(samplesIn(750));
+    for (let i = 0; i < 3; i++) expected.set(pass, i * pass.length);
+    expectSamples(result.getChannelData(0), expected);
+  });
+
+  it('applies volume and pan', async () => {
+    const result = await render([createTrack(constant, 0, { volume: 0.5, pan: 1 })], 10, {
+      range: { startMs: 0, endMs: 1000 },
+      startTime: 0,
+    });
+
+    expect(result.getChannelData(0)[0]).toBeCloseTo(0, 5);
+    expect(result.getChannelData(1)[0]).toBeCloseTo(1, 5);
+  });
+});

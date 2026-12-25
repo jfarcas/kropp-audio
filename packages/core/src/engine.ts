@@ -1,3 +1,4 @@
+import { scheduleTracks } from './audio-graph';
 import { Clip } from './clip';
 import { Decoder } from './decoder';
 import type { Effect } from './effects';
@@ -8,7 +9,13 @@ import { PeakProvider } from './peak-provider';
 import type { Region } from './region';
 import { Timeline } from './timeline';
 import { Track, type TrackOwner } from './track';
-import type { ExportOptions, KroppAudioEngineOptions, TrackOptions } from './types';
+import type {
+  ExportOptions,
+  KroppAudioEngineOptions,
+  PlaySelectionOptions,
+  TimeRange,
+  TrackOptions,
+} from './types';
 import { UndoStack } from './undo-stack';
 
 const TRACK_COLORS = [
@@ -57,6 +64,16 @@ export interface KroppAudioEvents {
 
 type EventBusMap = KroppAudioEvents & Record<string, unknown>;
 
+interface Playback {
+  range: TimeRange;
+  loop: boolean;
+  /** Time of the audio context at which the range started. */
+  startTime: number;
+  output: GainNode;
+  sources: AudioBufferSourceNode[];
+  timer: ReturnType<typeof setInterval>;
+}
+
 export class KroppAudioEngine {
   private tracks: Map<string, Track> = new Map();
   private trackOrder: string[] = [];
@@ -66,13 +83,7 @@ export class KroppAudioEngine {
   private eventBus: EventBus<EventBusMap>;
   private undoStack: UndoStack;
   private audioContext: AudioContext | null = null;
-  private isPlaying = false;
-  private playbackStartTime = 0;
-  private playbackOffsetMs = 0;
-  private playbackEndMs: number | null = null;
-  private playbackTimer: ReturnType<typeof setInterval> | null = null;
-  private currentSources: AudioBufferSourceNode[] = [];
-  private masterGainNode: GainNode | null = null;
+  private playback: Playback | null = null;
   private trackOwner: TrackOwner = {
     applyEdit: (description, execute, undo) => this.applyEdit(description, execute, undo),
     clipChanged: () => this.updateTimelineDuration(),
@@ -255,127 +266,132 @@ export class KroppAudioEngine {
       .filter((t): t is Track => t !== undefined);
   }
 
+  /** Tracks with audio that are not silenced by mute or by the solo of another track. */
+  private getAudibleTracks(): Track[] {
+    const tracks = this.getAllTracks();
+    const anySoloed = tracks.some((t) => t.solo);
+    return tracks.filter((t) => t.hasAudio() && (anySoloed ? t.solo : !t.muted));
+  }
+
+  /** Plays from the playhead, or from the beginning if the playhead is at the end. */
   async play(): Promise<void> {
-    if (this.isPlaying) return;
-    if (!this.audioContext) return;
+    await this.resumeAudioContext();
+    if (this.playback) return;
 
-    if (this.audioContext.state === 'suspended') {
-      await this.audioContext.resume();
+    this.startPlayback(this.getRangeFrom(this.timeline.playheadMs));
+  }
+
+  /** Plays from the start of the first selected region to the end of the last one. */
+  async playSelection(options?: PlaySelectionOptions): Promise<void> {
+    const track = this.getAllTracks().find((t) => t.getSelectedRegions().length > 0);
+    const clip = track?.getClip();
+    if (!track || !clip) return;
+
+    const regions = track.getSelectedRegions();
+    const offsetMs = clip.getOffsetMs();
+    const startMs = offsetMs + Math.min(...regions.map((r) => r.startMs));
+    const endMs = offsetMs + Math.max(...regions.map((r) => r.endMs));
+    const range = {
+      startMs: Math.max(0, startMs),
+      endMs: Math.min(endMs, offsetMs + clip.durationMs),
+    };
+    if (range.endMs <= range.startMs) return;
+
+    await this.resumeAudioContext();
+    this.stopPlayback();
+    this.startPlayback(range, options?.loop);
+  }
+
+  /**
+   * Moves the playhead. During playback, the sound continues from the new position to the end of
+   * the timeline, even if only the selection was playing.
+   */
+  seek(timeMs: number): void {
+    this.timeline.playheadMs = timeMs;
+    const { playheadMs } = this.timeline;
+    if (this.playback) {
+      this.stopPlayback();
+      this.schedulePlayback({ startMs: playheadMs, endMs: this.timeline.durationMs });
     }
-
-    const allTracks = this.getAllTracks().filter((t) => t.hasAudio());
-    if (allTracks.length === 0) return;
-
-    const anySoloed = allTracks.some((t) => t.solo);
-    const activeTracks = allTracks.filter((t) => {
-      if (anySoloed) return t.solo;
-      return !t.muted;
-    });
-    if (activeTracks.length === 0) return;
-
-    const timelineDuration = this.timeline.durationMs;
-
-    const masterGain = this.audioContext.createGain();
-    masterGain.connect(this.audioContext.destination);
-    this.masterGainNode = masterGain;
-
-    this.currentSources = [];
-
-    for (const track of activeTracks) {
-      const clip = track.getClip();
-      if (!clip) continue;
-      let buffer = clip.getAudioBuffer();
-      buffer = track.effects.applyEffects(buffer);
-      const source = this.audioContext.createBufferSource();
-      source.buffer = buffer;
-
-      const gain = this.audioContext.createGain();
-      gain.gain.value = track.volume;
-
-      const panner = this.audioContext.createStereoPanner();
-      panner.pan.value = track.pan;
-
-      source.connect(gain);
-      gain.connect(panner);
-      panner.connect(masterGain);
-
-      const offsetSeconds = this.playbackOffsetMs / 1000;
-      const trackOffsetMs = clip.getOffsetMs() ?? 0;
-      const startDelay = trackOffsetMs / 1000;
-
-      source.start(this.audioContext.currentTime + startDelay, offsetSeconds);
-      this.currentSources.push(source);
-    }
-
-    this.isPlaying = true;
-    this.playbackStartTime = this.audioContext.currentTime - this.playbackOffsetMs / 1000;
-    this.eventBus.emit('playback:started', undefined as never);
-
-    this.playbackTimer = setInterval(() => {
-      if (!this.audioContext || !this.isPlaying) return;
-      const elapsed = (this.audioContext.currentTime - this.playbackStartTime) * 1000;
-      this.timeline.playheadMs = elapsed;
-      this.eventBus.emit('playback:time', { timeMs: elapsed });
-
-      const endTime = this.playbackEndMs ?? timelineDuration;
-      if (elapsed >= endTime) {
-        this.stop();
-        this.eventBus.emit('playback:ended', undefined as never);
-      }
-    }, 16);
+    this.eventBus.emit('playback:time', { timeMs: playheadMs });
   }
 
   pause(): void {
-    if (!this.isPlaying) return;
+    if (!this.playback) return;
 
-    if (this.audioContext) {
-      this.playbackOffsetMs = (this.audioContext.currentTime - this.playbackStartTime) * 1000;
-    }
-
+    this.timeline.playheadMs = this.getPlaybackPosition(this.playback);
     this.stopPlayback();
-    this.eventBus.emit('playback:paused', { timeMs: this.playbackOffsetMs });
+    this.eventBus.emit('playback:paused', { timeMs: this.timeline.playheadMs });
   }
 
   stop(): void {
-    this.playbackOffsetMs = 0;
-    this.timeline.playheadMs = 0;
     this.stopPlayback();
+    this.timeline.playheadMs = 0;
     this.eventBus.emit('playback:stopped', undefined as never);
   }
 
-  private stopPlayback(): void {
-    this.isPlaying = false;
-    this.playbackEndMs = null;
-    if (this.playbackTimer) {
-      clearInterval(this.playbackTimer);
-      this.playbackTimer = null;
-    }
-    for (const source of this.currentSources) {
-      try {
-        source.stop();
-      } catch {
-        // source may already be stopped
-      }
-    }
-    this.currentSources = [];
-    if (this.masterGainNode) {
-      this.masterGainNode.disconnect();
-      this.masterGainNode = null;
+  private async resumeAudioContext(): Promise<void> {
+    if (this.audioContext?.state === 'suspended') {
+      await this.audioContext.resume();
     }
   }
 
-  async playSelection(): Promise<void> {
-    const tracks = this.getAllTracks();
-    const trackWithSelection = tracks.find((t) => t.getSelectedRegions().length > 0);
-    if (!trackWithSelection) return;
+  private getRangeFrom(timeMs: number): TimeRange {
+    const endMs = this.timeline.durationMs;
+    return { startMs: timeMs < endMs ? timeMs : 0, endMs };
+  }
 
-    const regions = trackWithSelection.getSelectedRegions();
-    const startMs = Math.min(...regions.map((r) => r.startMs));
-    const endMs = Math.max(...regions.map((r) => r.endMs));
+  private startPlayback(range: TimeRange, loop = false): void {
+    if (!this.audioContext || this.getAudibleTracks().length === 0) return;
 
-    this.playbackOffsetMs = startMs;
-    this.playbackEndMs = endMs;
-    await this.play();
+    this.schedulePlayback(range, loop);
+    this.eventBus.emit('playback:started', undefined as never);
+  }
+
+  private schedulePlayback(range: TimeRange, loop = false): void {
+    if (!this.audioContext) return;
+
+    const output = this.audioContext.createGain();
+    output.connect(this.audioContext.destination);
+    const startTime = this.audioContext.currentTime;
+    this.playback = {
+      range,
+      loop,
+      startTime,
+      output,
+      sources: scheduleTracks(this.getAudibleTracks(), output, { range, startTime, loop }),
+      timer: setInterval(() => this.updatePlayback(), 16),
+    };
+  }
+
+  private updatePlayback(): void {
+    if (!this.playback) return;
+
+    const { range, loop } = this.playback;
+    const timeMs = this.getPlaybackPosition(this.playback);
+    this.timeline.playheadMs = timeMs;
+    this.eventBus.emit('playback:time', { timeMs });
+
+    if (!loop && timeMs >= range.endMs) {
+      this.stop();
+      this.eventBus.emit('playback:ended', undefined as never);
+    }
+  }
+
+  private getPlaybackPosition({ range, loop, startTime }: Playback): number {
+    const elapsedMs = ((this.audioContext?.currentTime ?? startTime) - startTime) * 1000;
+    return range.startMs + (loop ? elapsedMs % (range.endMs - range.startMs) : elapsedMs);
+  }
+
+  private stopPlayback(): void {
+    if (!this.playback) return;
+
+    clearInterval(this.playback.timer);
+    for (const source of this.playback.sources) {
+      source.stop();
+    }
+    this.playback.output.disconnect();
+    this.playback = null;
   }
 
   getTimeline(): Timeline {
@@ -393,18 +409,11 @@ export class KroppAudioEngine {
     this.eventBus.emit('export:start', { format });
 
     try {
-      const tracks = this.getAllTracks();
-      if (tracks.length === 0) {
+      if (this.tracks.size === 0) {
         throw new Error('No tracks to export');
       }
 
-      const anySoloed = tracks.some((t) => t.solo);
-      const audibleTracks = tracks.filter((t) => {
-        if (!t.hasAudio()) return false;
-        if (anySoloed) return t.solo;
-        return !t.muted;
-      });
-
+      const audibleTracks = this.getAudibleTracks();
       if (audibleTracks.length === 0) {
         throw new Error('No audible tracks to export');
       }
@@ -426,26 +435,10 @@ export class KroppAudioEngine {
         const totalSamples = Math.ceil(maxDurationSec * sampleRate);
         const offlineCtx = new OfflineAudioContext(2, totalSamples, sampleRate);
 
-        for (const track of audibleTracks) {
-          const clip = track.getClip();
-          if (!clip) continue;
-          const buffer = track.effects.applyEffects(clip.getAudioBuffer());
-          const source = offlineCtx.createBufferSource();
-          source.buffer = buffer;
-
-          const gain = offlineCtx.createGain();
-          gain.gain.value = track.volume;
-
-          const panner = offlineCtx.createStereoPanner();
-          panner.pan.value = track.pan;
-
-          source.connect(gain);
-          gain.connect(panner);
-          panner.connect(offlineCtx.destination);
-
-          const startDelay = clip.getOffsetMs() / 1000;
-          source.start(startDelay);
-        }
+        scheduleTracks(audibleTracks, offlineCtx.destination, {
+          range: { startMs: 0, endMs: maxDurationSec * 1000 },
+          startTime: 0,
+        });
 
         this.eventBus.emit('export:progress', { percent: 25 });
         bufferToEncode = await offlineCtx.startRendering();

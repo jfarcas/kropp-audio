@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.3.0: `engine.seek(ms)` mueve el cursor, también durante la reproducción, y `playSelection({ loop: true })` repite la selección sin cortes hasta que se detiene.
+- Demo: Mayús + clic en «Play Sel.» repite la selección, y un clic en la onda salta a ese punto durante la reproducción.
 - `@kropp-audio/core` 0.2.0: deshacer y rehacer cortes, recortes, divisiones y añadir, quitar o reordenar pistas. Un corte de varias regiones es un solo paso.
 - `@kropp-audio/core` 0.2.0: eventos `edit:cut`, `edit:trim`, `edit:split`, `selection:changed`, `selections:changed`, `selections:cleared` y `engine:ready`, y métodos `once()` y `off()` del engine.
 - `@kropp-audio/core` 0.2.0: `engine.splitAtPlayhead(trackId)`, que pasa la segunda mitad a otra pista con el mismo volumen, pan, mute, solo y efectos, y `Track.setOffset(ms)`.
@@ -12,6 +14,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.3.0: `play()` empieza en el cursor, o en el principio si el cursor está al final.
+- `@kropp-audio/core` 0.3.0: `playSelection()` sustituye a la reproducción en curso y no hace nada si la selección no contiene audio.
 - `@kropp-audio/core` 0.1.0: cortar, recortar y dividir ya no copian audio. Cada `Clip` guarda la lista de trozos que conserva del original (`segments`) y se edita con `keepRanges()` y `removeRanges()`.
 - Cortar una pista entera deja un clip vacío (`Clip.isEmpty`), que se omite al reproducir y exportar. `getAudioBuffer()` lanza un error en un clip vacío.
 - `Track.cut()` devuelve `[]` y no cambia nada si la selección no contiene audio.
@@ -22,6 +26,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.3.0: una pista con offset suena en su sitio al empezar desde la mitad o al reproducir la selección.
+- `@kropp-audio/core` 0.3.0: las pistas mono centradas ya no pierden 3 dB al reproducir y al exportar la mezcla.
+- `@kropp-audio/core` 0.3.0: llamar dos veces seguidas a `play()` ya no reproduce el audio dos veces.
 - `@kropp-audio/core` 0.2.0: la duración del timeline se actualiza después de editar, deshacer, rehacer o mover un clip con `Track.setOffset()`, y el cursor no queda fuera de ella.
 - `@kropp-audio/core` 0.2.0: `engine:destroy` llega a los listeners.
 - Demo: la onda, la duración y las cabeceras de las pistas se actualizan después de cortar, dividir, deshacer y rehacer.
