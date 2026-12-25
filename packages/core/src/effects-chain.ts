@@ -85,8 +85,16 @@ export class EffectsChain {
     this.order.splice(Math.min(newIndex, this.order.length), 0, effectId);
   }
 
+  get hasActiveEffects(): boolean {
+    return this.getActiveEffects().length > 0;
+  }
+
+  private getActiveEffects(): Effect[] {
+    return this.getAllEffects().filter((fx) => !fx.bypassed);
+  }
+
   applyEffects(audioBuffer: AudioBuffer): AudioBuffer {
-    const activeEffects = this.getAllEffects().filter((fx) => !fx.bypassed);
+    const activeEffects = this.getActiveEffects();
     if (activeEffects.length === 0) return audioBuffer;
 
     const result = copyAudioBuffer(audioBuffer);

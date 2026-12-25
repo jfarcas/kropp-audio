@@ -63,6 +63,7 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.13.1: reproducir, saltar a otro punto o cortar durante la reproducción ya no bloquea la página ni copia todo el audio cuando la pista tiene cortes. Con 60 minutos en estéreo tardaba medio segundo y ocupaba 1,2 GB cada vez. Las pistas con efectos activos se siguen copiando.
 - `@kropp-audio/renderer-canvas` 0.4.1: Supr con regiones en varias pistas se deshace y se rehace con una sola pulsación. Antes hacía falta una por pista.
 - Demo: escribir en un campo ya no corta audio con Supr o Retroceso.
 - Demo: un clic en la onda ya no deja una selección vacía, que activaba «Cut» y «Export Selection».

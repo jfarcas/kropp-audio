@@ -6,6 +6,7 @@ import {
   resample,
   type ScheduledTrack,
   startTracks,
+  stopTracks,
   type TrackSchedule,
   updateMix,
 } from './audio-graph';
@@ -438,7 +439,11 @@ export class KroppAudioEngine {
     output.gain.value = this._masterVolume;
     output.connect(context.destination);
 
-    const prepared = prepareTracks(this.getAllTracks(), { range, loop });
+    const prepared = prepareTracks(
+      this.getAllTracks(),
+      { range, loop },
+      { sampleRate: this.sampleRate },
+    );
     const startTime = context.currentTime + START_MARGIN_SECONDS;
     this.playback = {
       range,
@@ -460,12 +465,14 @@ export class KroppAudioEngine {
       ? { ...playback.range, endMs: this.timeline.durationMs }
       : playback.range;
 
-    const prepared = prepareTracks(this.getAllTracks(), { range, loop });
+    const prepared = prepareTracks(
+      this.getAllTracks(),
+      { range, loop },
+      { sampleRate: this.sampleRate },
+    );
     const startTime = this.getAudioContext().currentTime + START_MARGIN_SECONDS;
     const fromMs = this.getPlaybackPosition(playback, startTime);
-    for (const { source } of playback.scheduledTracks) {
-      source.stop(startTime);
-    }
+    stopTracks(playback.scheduledTracks, startTime);
     this.playback = {
       ...playback,
       range,
@@ -504,9 +511,7 @@ export class KroppAudioEngine {
     if (!this.playback) return;
 
     clearInterval(this.playback.timer);
-    for (const { source } of this.playback.scheduledTracks) {
-      source.stop();
-    }
+    stopTracks(this.playback.scheduledTracks);
     this.playback.output.disconnect();
     this.playback = null;
   }
