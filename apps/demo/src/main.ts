@@ -23,6 +23,9 @@ const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const btnExport = document.getElementById('btn-export') as HTMLButtonElement;
 const btnExportMix = document.getElementById('btn-export-mix') as HTMLButtonElement;
+const btnZoomIn = document.getElementById('btn-zoom-in') as HTMLButtonElement;
+const btnZoomOut = document.getElementById('btn-zoom-out') as HTMLButtonElement;
+const btnZoomFit = document.getElementById('btn-zoom-fit') as HTMLButtonElement;
 
 const infoTime = document.getElementById('info-time') as HTMLSpanElement;
 const infoDuration = document.getElementById('info-duration') as HTMLSpanElement;
@@ -67,11 +70,11 @@ function enableToolbar() {
   btnPause.disabled = false;
   btnStop.disabled = false;
   btnSplit.disabled = false;
-  btnFadeIn.disabled = false;
-  btnFadeOut.disabled = false;
-  btnVolDrop.disabled = false;
   btnExport.disabled = false;
   btnExportMix?.removeAttribute('disabled');
+  btnZoomIn.disabled = false;
+  btnZoomOut.disabled = false;
+  btnZoomFit.disabled = false;
   updateUndoButtons();
 }
 
@@ -189,8 +192,8 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
         <select class="add-effect-select" data-field="add-effect">
           <option value="">+ Add...</option>
           <option value="gain">Gain</option>
-          <option value="eq">EQ</option>
-          <option value="compressor">Compressor</option>
+          <option value="eq" disabled title="Not available yet">EQ</option>
+          <option value="compressor" disabled title="Not available yet">Compressor</option>
         </select>
       </div>
       <div class="effects-list"></div>
@@ -298,6 +301,7 @@ function fitTimeline() {
   const canvasEl = renderer?.getCanvas();
   if (!engine || !canvasEl) return;
   engine.getTimeline().zoomToFit(canvasEl.width / (window.devicePixelRatio || 1));
+  engine.getTimeline().scrollMs = 0;
 }
 
 function handleResize() {
@@ -557,10 +561,6 @@ btnExportMix?.addEventListener('click', async () => {
   }
 });
 
-const btnZoomIn = document.getElementById('btn-zoom-in') as HTMLButtonElement;
-const btnZoomOut = document.getElementById('btn-zoom-out') as HTMLButtonElement;
-const btnZoomFit = document.getElementById('btn-zoom-fit') as HTMLButtonElement;
-
 function setupCanvasInteraction() {
   const canvasEl = renderer?.getCanvas();
   if (!canvasEl) return;
@@ -584,11 +584,7 @@ function setupCanvasInteraction() {
     engine.getTimeline().zoom /= 1.5;
   });
 
-  btnZoomFit.addEventListener('click', () => {
-    if (!engine) return;
-    fitTimeline();
-    engine.getTimeline().scrollMs = 0;
-  });
+  btnZoomFit.addEventListener('click', fitTimeline);
 }
 
 window.addEventListener('resize', handleResize);

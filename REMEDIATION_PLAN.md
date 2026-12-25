@@ -158,10 +158,10 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Etiquetas ARIA y avisos para lectores de pantalla.
 
 ### 2.4 Demo
-- [ ] Activar los botones de zoom.
+- [x] Activar los botones de zoom.
 - [x] Evitar que Supr y Retroceso corten audio mientras se escribe en un campo.
-- [ ] Desactivar los botones de fade y automatización hasta M4: hoy dicen «aplicado», pero no cambian el sonido.
-- [ ] Desactivar también EQ y compresor: el EQ actual cambia el volumen por tramos de tiempo, no por frecuencia.
+- [x] Desactivar los botones de fade y automatización hasta M4: hoy dicen «aplicado», pero no cambian el sonido.
+- [x] Desactivar también EQ y compresor: el EQ actual cambia el volumen por tramos de tiempo, no por frecuencia.
 
 **Terminado cuando:** el recorrido completo funciona en la demo en Chrome y Firefox, con dos pistas, una de ellas con offset. Hay tests en navegador de la posición de las ondas y de la conversión entre píxel y tiempo.
 

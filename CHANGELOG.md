@@ -35,6 +35,7 @@
 - `@kropp-audio/angular` 0.0.3: los movimientos del ratón sobre el editor no activan la detección de cambios.
 - `@kropp-audio/core` 0.11.0: el engine ya no asigna un color a cada pista. Las que no tienen `color` se dibujan con el `waveColor` del renderer. Al dividir una pista, la segunda mitad conserva su color.
 - Demo: asigna un color distinto a cada audio que se carga.
+- Demo: fade, bajada de volumen, EQ y compresor están desactivados hasta que cambien el sonido como deben.
 - `@kropp-audio/renderer-canvas` 0.2.0: el renderer recibe el engine, `new Canvas2DRenderer(engine, container, options)`, y se redibuja solo cuando algo cambia, como mucho una vez por fotograma.
 - `@kropp-audio/react` y `@kropp-audio/angular` 0.0.2: el editor dibuja las pistas. Antes solo creaba el canvas.
 - `@kropp-audio/renderer-canvas` 0.1.0: `getTimeFromX()` y `getXFromTime()` cuentan el ancho de la cabecera, así que el tiempo 0 está en `headerWidth` (150 px por defecto) y no en 0.
@@ -64,6 +65,8 @@
 - Demo: escribir en un campo ya no corta audio con Supr o Retroceso.
 - Demo: un clic en la onda ya no deja una selección vacía, que activaba «Cut» y «Export Selection».
 - Demo: las regiones no se salen del clip al crearlas, ajustarlas o moverlas.
+- Demo: los botones de zoom funcionan. Antes estaban siempre desactivados.
+- Demo: después de cargar, cortar, recortar, dividir, deshacer o rehacer se ve todo el timeline desde el principio. Antes se ajustaba el zoom, pero no el desplazamiento.
 - `@kropp-audio/renderer-canvas` 0.1.1: cada píxel de la onda muestra el pico más alto de su tramo. Antes mostraba uno cualquiera, y con poco zoom se perdían los sonidos cortos.
 - `@kropp-audio/renderer-canvas` 0.1.0: cada onda y sus regiones se dibujan en su pista. Antes solo se veía la onda de la primera.
 - `@kropp-audio/renderer-canvas` 0.1.0: la regla, el cursor, la onda y las regiones están alineados. Antes la onda se dibujaba 150 px desplazada.
