@@ -4,7 +4,7 @@
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
-El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer dibuja todas las pistas, se actualiza solo y permite editar con el ratón; el teclado solo funciona en la demo.
+El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer dibuja todas las pistas, se actualiza solo y permite editar con el ratón y el teclado.
 
 ## Resumen
 
@@ -30,7 +30,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.1.6 | P0 | Detectar automáticamente sample rate, canales, duración | 🟡 | Los datos están disponibles solo al terminar de decodificar |
 | 1.2.1 | P0 | Dibujar waveform de una pista usando Canvas 2D | ✅ |  |
 | 1.2.2 | P0 | Zoom horizontal (más detalle / menos detalle) | ✅ | Con la rueda, alrededor del puntero |
-| 1.2.3 | P0 | Scroll horizontal cuando el audio excede el viewport | 🟡 | La onda sigue el desplazamiento; las flechas solo funcionan en la demo |
+| 1.2.3 | P0 | Scroll horizontal cuando el audio excede el viewport | ✅ | Con las flechas o `scrollMs` |
 | 1.2.4 | P1 | Cálculo de peaks lazy y progresivo | 🟡 | Se calculan una vez por audio y se guardan, pero no solo los de la parte visible |
 | 1.2.5 | P1 | Regla de tiempo (time ruler) | ✅ |  |
 | 1.2.6 | P2 | Color de waveform configurable | 🟡 | Onda y fondo; falta la línea central |
@@ -43,7 +43,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.3.6 | P2 | Múltiples regiones marcadoras (markers) | 🟡 | Se crean y se dibujan, pero sin su nombre |
 | 1.3.7 | P0 | Selección múltiple: agregar regiones adicionales con Ctrl+Click+Drag o via API | ✅ | También con Cmd en Mac |
 | 1.3.8 | P1 | Indicador visual diferenciado para cada región seleccionada en modo multi-región | ✅ | Borde de otro color |
-| 1.3.9 | P0 | Deseleccionar región individual o limpiar toda la selección | 🟡 | API y clic; Escape solo funciona en la demo |
+| 1.3.9 | P0 | Deseleccionar región individual o limpiar toda la selección | ✅ |  |
 | 1.4.1 | P0 | Cortar: eliminar regiones seleccionadas (una o varias) | ✅ |  |
 | 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | ✅ |  |
 | 1.4.3 | P1 | Dividir en el punto del cursor | ✅ | `engine.splitAtPlayhead(trackId)` |
@@ -139,7 +139,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 4.1.5 | P0 | Compatible con Angular 17+ (signals, control flow) | ❌ | No usa signals |
 | 4.1.6 | P2 | Soporte para SSR/SSG (Angular Universal) | ❌ |  |
 | 4.2.1 | P0 | Hook `useKroppAudio()` | 🟡 | Recrea el engine si las opciones cambian de referencia, y no detecta la pausa |
-| 4.2.2 | P0 | Componente `<KroppAudioEditor>` | 🟡 | Dibuja las pistas y permite editar con el ratón; sin tests |
+| 4.2.2 | P0 | Componente `<KroppAudioEditor>` | 🟡 | Dibuja las pistas y permite editar con el ratón y el teclado; sin tests |
 | 4.2.3 | P1 | Hook `useTrack()` para gestión de pistas | ❌ |  |
 | 4.2.4 | P1 | Compatible con React 18+ (concurrent features) | 🟡 | Limpia al desmontar; sin tests |
 | 4.3.1 | P0 | Composable `useKroppAudio()` | 🟡 | No detecta la pausa |
@@ -152,7 +152,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 |---|---|
 | Rendimiento (6.1) | Sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
 | Navegadores (6.2) | Tests automáticos solo en Chromium |
-| Accesibilidad (6.3) | Atajos de teclado solo en la demo; sin ARIA |
+| Accesibilidad (6.3) | Teclado, etiquetas ARIA y avisos, con textos en inglés. Sin comprobar el contraste ni probar con un lector de pantalla |
 | Seguridad (6.4) | Sin auditoría de dependencias en la CI |
 | Calidad (6.5) | Modo estricto y sin `any`; cobertura sin medir |
 | Experiencia de desarrollo (6.6) | Sin documentación de API ni ejemplos |

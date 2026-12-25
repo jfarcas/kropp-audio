@@ -2,7 +2,7 @@
 
 > Modern TypeScript-first audio cutting and mixing library for the web.
 
-> **Status:** work in progress. Loading, cutting, undoing, playing and exporting works in the core; the renderer draws all the tracks, updates by itself and lets the user edit with the mouse; the keyboard shortcuts are only in the demo. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
+> **Status:** work in progress. Loading, cutting, undoing, playing and exporting works in the core; the renderer draws all the tracks, updates by itself and lets the user edit with the mouse and the keyboard. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
 
 ## Packages
 
@@ -50,6 +50,20 @@ bun run test       # Run tests
 | Click anywhere else | Moves the playhead and clears the selection (Ctrl/Cmd keeps it) |
 | Wheel | Zooms around the pointer |
 | Shift + wheel | Scrolls the tracks up and down |
+
+## Keyboard controls
+
+They work while the canvas has the focus:
+
+| Key | Result |
+|-----|--------|
+| Space | Plays or pauses |
+| Delete or Backspace | Cuts the selected regions of all the tracks |
+| Escape | Clears the selection |
+| Ctrl/Cmd + Z | Undoes |
+| Ctrl/Cmd + Shift + Z, or Ctrl/Cmd + Y | Redoes |
+| Left and right arrows | Scroll the timeline |
+| Tab and Shift + Tab | Go through the regions, and then leave the editor |
 
 ## Demo
 

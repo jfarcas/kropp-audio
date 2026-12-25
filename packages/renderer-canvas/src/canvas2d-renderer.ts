@@ -1,6 +1,8 @@
 import type { KroppAudioEngine, KroppAudioEvents, Track } from '@kropp-audio/core';
+import { KeyboardControls } from './keyboard-controls';
 import { MouseControls } from './mouse-controls';
 import { Playhead } from './playhead';
+import { ScreenReader } from './screen-reader';
 import { TimeRuler } from './time-ruler';
 import { TrackLane, type TrackLaneData } from './track-lane';
 import type { RendererAdapter, RendererOptions } from './types';
@@ -31,7 +33,7 @@ const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
 
 /**
  * Draws the tracks of an engine, draws them again when something in it changes, and lets the user
- * edit them with the mouse.
+ * edit them with the mouse and the keyboard.
  */
 export class Canvas2DRenderer implements RendererAdapter {
   private engine: KroppAudioEngine;
@@ -41,6 +43,8 @@ export class Canvas2DRenderer implements RendererAdapter {
   private trackLane: TrackLane;
   private playhead: Playhead;
   private mouseControls: MouseControls;
+  private keyboardControls: KeyboardControls;
+  private screenReader: ScreenReader;
   private options: Required<RendererOptions>;
   private requestedScrollTop = 0;
   private animationFrameId: number | null = null;
@@ -69,6 +73,14 @@ export class Canvas2DRenderer implements RendererAdapter {
     this.playhead = new Playhead({ color: this.options.playheadColor });
 
     this.mouseControls = new MouseControls(engine, this, this.options);
+    this.screenReader = new ScreenReader(engine, this.canvas, container);
+    this.keyboardControls = new KeyboardControls(
+      engine,
+      this,
+      this.screenReader,
+      this.options,
+      () => this.requestRender(),
+    );
     this.unsubscribers = REDRAW_EVENTS.map((event) => engine.on(event, () => this.requestRender()));
     this.resize(container.clientWidth || 800, container.clientHeight || 400);
   }
@@ -83,6 +95,7 @@ export class Canvas2DRenderer implements RendererAdapter {
 
   /** Draws now. Changes in the engine are drawn by themselves in the next frame. */
   render(): void {
+    this.screenReader.updateDescription();
     const { durationMs, playheadMs, scrollMs, zoom } = this.engine.getTimeline();
     const dpr = window.devicePixelRatio || 1;
     const displayWidth = this.canvas.width / dpr;
@@ -141,6 +154,7 @@ export class Canvas2DRenderer implements RendererAdapter {
         endMs,
         type,
         isSelected: selectedIds.has(id),
+        isFocused: id === this.keyboardControls.focusedRegionId,
       })),
       volume: track.volume,
       muted: track.muted,
@@ -183,6 +197,8 @@ export class Canvas2DRenderer implements RendererAdapter {
 
   destroy(): void {
     this.mouseControls.destroy();
+    this.keyboardControls.destroy();
+    this.screenReader.destroy();
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     if (this.animationFrameId !== null) cancelAnimationFrame(this.animationFrameId);
     if (this.canvas.parentNode) {

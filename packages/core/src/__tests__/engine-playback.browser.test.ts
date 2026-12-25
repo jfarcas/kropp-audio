@@ -78,6 +78,19 @@ describe('KroppAudioEngine playback in a real browser', () => {
     );
   }
 
+  it('knows whether it is playing', async () => {
+    addRamp();
+    expect(engine.isPlaying).toBe(false);
+    await engine.play();
+    expect(engine.isPlaying).toBe(true);
+    engine.pause();
+    expect(engine.isPlaying).toBe(false);
+
+    await engine.play();
+    engine.stop();
+    expect(engine.isPlaying).toBe(false);
+  });
+
   it('starts at the playhead', async () => {
     addRamp();
     engine.getTimeline().playheadMs = 500;

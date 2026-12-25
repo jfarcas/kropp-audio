@@ -154,12 +154,12 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Mover del código de la demo al renderer: crear, ajustar y mover regiones, clic para posicionar y rueda para el zoom.
 - [x] Desplazamiento vertical con `Shift` + rueda: las pistas que no caben en el canvas no se veían ni se podían editar.
 - [x] `Ctrl` + arrastrar añade una región. Un clic sobre una región la quita de la selección.
-- [ ] Teclado: Espacio, Supr, Ctrl+Z, Ctrl+Shift+Z, Escape y Tab. Solo actúa cuando el editor tiene el foco.
-- [ ] Etiquetas ARIA y avisos para lectores de pantalla.
+- [x] Teclado: Espacio, Supr, Ctrl+Z, Ctrl+Shift+Z, Escape y Tab. Solo actúa cuando el editor tiene el foco.
+- [x] Etiquetas ARIA y avisos para lectores de pantalla.
 
 ### 2.4 Demo
 - [ ] Activar los botones de zoom.
-- [ ] Evitar que Supr y Retroceso corten audio mientras se escribe en un campo.
+- [x] Evitar que Supr y Retroceso corten audio mientras se escribe en un campo.
 - [ ] Desactivar los botones de fade y automatización hasta M4: hoy dicen «aplicado», pero no cambian el sonido.
 - [ ] Desactivar también EQ y compresor: el EQ actual cambia el volumen por tramos de tiempo, no por frecuencia.
 

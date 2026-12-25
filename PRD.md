@@ -171,6 +171,8 @@ El diferenciador #1 es **multi-track como ciudadano de primera clase**. No es un
 | `WaveformDrawer` | Dibuja la forma de onda de una pista. Soporta zoom levels. |
 | `RegionOverlay` | Dibuja las regiones/selecciones sobre el waveform. |
 | `MouseControls` | Selección, cursor, zoom y desplazamiento vertical con el ratón. |
+| `KeyboardControls` | Reproducción, edición y navegación entre regiones con el teclado. |
+| `ScreenReader` | Descripción del editor y avisos para lectores de pantalla. |
 | `TimeRuler` | Dibuja la regla de tiempo en la parte superior. |
 | `TrackLane` | Representa visualmente una pista en el timeline multi-track. |
 
@@ -1086,6 +1088,8 @@ kropp-audio/
 │   │   │   ├── waveform-drawer.ts
 │   │   │   ├── region-overlay.ts
 │   │   │   ├── mouse-controls.ts
+│   │   │   ├── keyboard-controls.ts
+│   │   │   ├── screen-reader.ts
 │   │   │   ├── time-ruler.ts
 │   │   │   ├── track-lane.ts
 │   │   │   ├── playhead.ts

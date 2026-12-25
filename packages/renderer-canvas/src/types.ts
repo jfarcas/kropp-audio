@@ -13,7 +13,7 @@ export interface RendererOptions {
   maxZoom?: number;
   snapToGrid?: boolean;
   gridSizeMs?: number;
-  /** Called when the user scrolls the tracks, for pages that have their own headers. */
+  /** Called when the user scrolls the tracks with the mouse or the keyboard, for pages that have their own headers. */
   onVerticalScroll?: (scrollTop: number) => void;
 }
 

@@ -5,6 +5,8 @@ export interface RegionStyle {
   handleColor: string;
   handleWidth: number;
   handleMinHeight: number;
+  focusColor: string;
+  focusWidth: number;
 }
 
 export interface RegionDrawInfo {
@@ -12,6 +14,8 @@ export interface RegionDrawInfo {
   startMs: number;
   endMs: number;
   isSelected: boolean;
+  /** The keyboard is on this region. */
+  isFocused?: boolean;
   type: 'selection' | 'marker' | 'loop';
 }
 
@@ -22,6 +26,8 @@ const DEFAULT_STYLE: RegionStyle = {
   handleColor: '#ffffff',
   handleWidth: 6,
   handleMinHeight: 20,
+  focusColor: '#ffffff',
+  focusWidth: 3,
 };
 
 const DEFAULT_MULTI_STYLE: RegionStyle = {
@@ -31,6 +37,8 @@ const DEFAULT_MULTI_STYLE: RegionStyle = {
   handleColor: '#ffffff',
   handleWidth: 6,
   handleMinHeight: 20,
+  focusColor: '#ffffff',
+  focusWidth: 3,
 };
 
 export class RegionOverlay {
@@ -94,6 +102,7 @@ export class RegionOverlay {
     if (region.type === 'marker') {
       ctx.fillStyle = style.borderColor;
       ctx.fillRect(x, 0, style.borderWidth, height);
+      if (region.isFocused) this.drawFocus(ctx, x, style.borderWidth, height);
       return;
     }
 
@@ -114,6 +123,15 @@ export class RegionOverlay {
       style.handleWidth,
       handleHeight,
     );
+    if (region.isFocused) this.drawFocus(ctx, x, width, height);
+  }
+
+  /** Around the region, so that it also shows on a marker. */
+  private drawFocus(ctx: CanvasRenderingContext2D, x: number, width: number, height: number): void {
+    const { focusColor, focusWidth } = this.style;
+    ctx.strokeStyle = focusColor;
+    ctx.lineWidth = focusWidth;
+    ctx.strokeRect(x - focusWidth / 2, focusWidth / 2, width + focusWidth, height - focusWidth);
   }
 
   hitTestHandle(

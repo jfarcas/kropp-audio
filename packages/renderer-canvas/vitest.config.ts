@@ -23,7 +23,9 @@ export default defineConfig({
             enabled: true,
             headless: true,
             screenshotFailures: false,
-            provider: playwright(),
+            provider: playwright({
+              launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
+            }),
             instances: [{ browser: 'chromium' }],
           },
         },

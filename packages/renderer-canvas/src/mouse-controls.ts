@@ -1,6 +1,7 @@
 import type { KroppAudioEngine, Region, Track } from '@kropp-audio/core';
 import type { Canvas2DRenderer } from './canvas2d-renderer';
 import { RegionOverlay } from './region-overlay';
+import { scrollTracksTo } from './scroll-tracks';
 import type { RendererOptions } from './types';
 
 /** With a shorter movement, pressing and releasing the button is a click. */
@@ -126,18 +127,12 @@ export class MouseControls {
     event.preventDefault();
     if (event.shiftKey) {
       // Some browsers turn the wheel sideways while Shift is pressed.
-      this.scrollTracks(event.deltaY || event.deltaX);
+      const deltaY = event.deltaY || event.deltaX;
+      scrollTracksTo(this.renderer, this.renderer.scrollTop + deltaY, this.options);
     } else if (event.deltaY !== 0) {
       this.zoomAround(this.getPosition(event).x, event.deltaY < 0);
     }
   };
-
-  private scrollTracks(deltaY: number): void {
-    const before = this.renderer.scrollTop;
-    this.renderer.scrollTop += deltaY;
-    const { scrollTop } = this.renderer;
-    if (scrollTop !== before) this.options.onVerticalScroll(scrollTop);
-  }
 
   private zoomAround(pointerX: number, isZoomIn: boolean): void {
     const timeline = this.engine.getTimeline();

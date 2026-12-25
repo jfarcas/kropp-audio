@@ -43,7 +43,6 @@ const TRACK_COLORS = [
 let engine: KroppAudioEngine | null = null;
 let renderer: Canvas2DRenderer | null = null;
 let activeTrackId: string | null = null;
-let isPlaying = false;
 
 function formatTime(ms: number): string {
   const totalSeconds = ms / 1000;
@@ -359,23 +358,19 @@ function initEngine() {
   });
 
   engine.on('playback:started', () => {
-    isPlaying = true;
     infoStatus.textContent = 'Playing...';
   });
 
   engine.on('playback:paused', () => {
-    isPlaying = false;
     infoStatus.textContent = 'Paused';
   });
 
   engine.on('playback:stopped', () => {
-    isPlaying = false;
     infoTime.textContent = '00:00.000';
     infoStatus.textContent = 'Stopped';
   });
 
   engine.on('playback:ended', () => {
-    isPlaying = false;
     infoStatus.textContent = 'Finished';
   });
 
@@ -577,63 +572,6 @@ function setupCanvasInteraction() {
 
   trackList.addEventListener('scroll', () => {
     if (renderer) renderer.scrollTop = trackList.scrollTop;
-  });
-
-  window.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (!engine) return;
-    const timeline = engine.getTimeline();
-
-    if (activeTrackId) {
-      const track = engine.getTrack(activeTrackId);
-      if (track) {
-        if (e.key === 'Escape') {
-          track.clearSelections();
-          updateInfoBar();
-          return;
-        }
-
-        if (e.key === 'Delete' || e.key === 'Backspace') {
-          if (track.getSelectedRegions().length > 0) {
-            track.cut();
-          }
-          return;
-        }
-      }
-    }
-
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
-      e.preventDefault();
-      engine.undo();
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && ((e.key === 'Z' && e.shiftKey) || e.key === 'y')) {
-      e.preventDefault();
-      engine.redo();
-      return;
-    }
-
-    if (e.key === ' ' && e.target === document.body) {
-      e.preventDefault();
-      if (isPlaying) {
-        engine.pause();
-      } else {
-        engine.play();
-      }
-      return;
-    }
-
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const canvasRef = renderer?.getCanvas();
-      if (!canvasRef) return;
-      const displayWidth = canvasRef.width / (window.devicePixelRatio || 1);
-      const scrollAmount = (displayWidth * 0.1 * 1000) / timeline.zoom;
-      if (e.key === 'ArrowLeft') {
-        timeline.scrollMs = Math.max(0, timeline.scrollMs - scrollAmount);
-      } else {
-        timeline.scrollMs = timeline.scrollMs + scrollAmount;
-      }
-    }
   });
 
   btnZoomIn.addEventListener('click', () => {

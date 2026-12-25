@@ -365,6 +365,10 @@ export class KroppAudioEngine {
     this.eventBus.emit('playback:time', { timeMs: playheadMs });
   }
 
+  get isPlaying(): boolean {
+    return this.playback !== null;
+  }
+
   pause(): void {
     if (!this.playback) return;
 

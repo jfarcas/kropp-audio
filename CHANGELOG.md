@@ -4,6 +4,9 @@
 
 ### Añadido
 
+- `@kropp-audio/renderer-canvas` 0.4.0: edición con el teclado cuando el editor tiene el foco. Espacio reproduce y pausa, Supr corta las regiones seleccionadas, Escape limpia la selección, Ctrl+Z y Ctrl+Mayús+Z deshacen y rehacen, y las flechas desplazan el timeline. Tab recorre las regiones y después sale del editor.
+- `@kropp-audio/renderer-canvas` 0.4.0: los lectores de pantalla describen las pistas del editor y anuncian los cortes, recortes, divisiones, deshacer, rehacer, las pistas que se añaden o quitan y el final de la exportación. Los textos están en inglés.
+- `@kropp-audio/core` 0.12.0: `engine.isPlaying`.
 - `@kropp-audio/renderer-canvas` 0.3.0: edición con el ratón. Arrastrar selecciona en la pista que está bajo el puntero, y Ctrl o Cmd + arrastrar añade otra región. Los bordes de una región la ajustan, el centro la mueve y un clic la quita. Un clic fuera de las regiones mueve el cursor, y la rueda cambia el zoom entre `minZoom` y `maxZoom`.
 - `@kropp-audio/renderer-canvas` 0.3.0: desplazamiento vertical con Mayús + rueda o con `scrollTop`, para las pistas que no caben en el canvas. La opción `onVerticalScroll` avisa a las páginas que tienen sus propias cabeceras, y `getTrackFromY(y)` devuelve la pista que hay a esa altura.
 - `@kropp-audio/core` 0.10.0: evento `track:changed` cuando cambia el nombre, la mezcla, el clip, el offset o las regiones de una pista, y evento `timeline:changed` cuando cambia la duración, el cursor, el zoom o el desplazamiento.
@@ -26,6 +29,7 @@
 
 ### Cambiado
 
+- Demo: usa el teclado del renderer, así que los atajos solo funcionan cuando el editor tiene el foco. Supr corta las regiones seleccionadas de todas las pistas, no solo las de la activa.
 - Demo: usa la edición con el ratón del renderer. Para añadir una región se usa Ctrl en lugar de Mayús, y al pulsar sobre una pista pasa a ser la activa.
 - `@kropp-audio/angular` 0.0.3: los movimientos del ratón sobre el editor no activan la detección de cambios.
 - `@kropp-audio/core` 0.11.0: el engine ya no asigna un color a cada pista. Las que no tienen `color` se dibujan con el `waveColor` del renderer. Al dividir una pista, la segunda mitad conserva su color.
@@ -55,6 +59,7 @@
 
 ### Corregido
 
+- Demo: escribir en un campo ya no corta audio con Supr o Retroceso.
 - Demo: un clic en la onda ya no deja una selección vacía, que activaba «Cut» y «Export Selection».
 - Demo: las regiones no se salen del clip al crearlas, ajustarlas o moverlas.
 - `@kropp-audio/renderer-canvas` 0.1.1: cada píxel de la onda muestra el pico más alto de su tramo. Antes mostraba uno cualquiera, y con poco zoom se perdían los sonidos cortos.
