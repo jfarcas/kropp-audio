@@ -167,7 +167,7 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
 
   header.innerHTML = `
     <div class="track-name">
-      <input type="text" value="${track.name}" data-field="name" />
+      <input type="text" data-field="name" />
       <button class="btn-remove-track" data-action="remove" title="Remove">\u00d7</button>
     </div>
     <div class="track-controls">
@@ -201,6 +201,7 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   `;
 
   const nameInput = header.querySelector('[data-field="name"]') as HTMLInputElement;
+  nameInput.value = track.name;
   nameInput.addEventListener('change', () => {
     const t = engine?.getTrack(trackId);
     if (t) t.name = nameInput.value;
@@ -298,10 +299,17 @@ function updateTrackHeaders() {
 }
 
 function fitTimeline() {
-  const canvasEl = renderer?.getCanvas();
-  if (!engine || !canvasEl) return;
-  engine.getTimeline().zoomToFit(canvasEl.width / (window.devicePixelRatio || 1));
+  if (!engine || !renderer) return;
+  engine.getTimeline().zoomToFit(renderer.getCanvas().clientWidth);
   engine.getTimeline().scrollMs = 0;
+}
+
+/** Scrolls back when an edit has left the view past the end of the audio. */
+function keepAudioInView() {
+  if (!engine || !renderer) return;
+  const timeline = engine.getTimeline();
+  const visibleMs = timeline.pixelsToTime(renderer.getCanvas().clientWidth);
+  timeline.scrollMs = Math.min(timeline.scrollMs, timeline.durationMs - visibleMs);
 }
 
 function handleResize() {
@@ -380,31 +388,31 @@ function initEngine() {
 
   engine.on('edit:cut', () => {
     infoStatus.textContent = 'Cut applied';
-    fitTimeline();
+    keepAudioInView();
     updateInfoBar();
   });
 
   engine.on('edit:trim', () => {
     infoStatus.textContent = 'Trim applied';
-    fitTimeline();
+    keepAudioInView();
     updateInfoBar();
   });
 
   engine.on('edit:split', () => {
     infoStatus.textContent = 'Track split successfully';
-    fitTimeline();
+    keepAudioInView();
     updateInfoBar();
   });
 
   engine.on('edit:undo', () => {
     infoStatus.textContent = 'Undo';
-    fitTimeline();
+    keepAudioInView();
     updateInfoBar();
   });
 
   engine.on('edit:redo', () => {
     infoStatus.textContent = 'Redo';
-    fitTimeline();
+    keepAudioInView();
     updateInfoBar();
   });
 
@@ -436,7 +444,7 @@ fileInput.addEventListener('change', async (e) => {
 
   try {
     const color = TRACK_COLORS[engine.getAllTracks().length % TRACK_COLORS.length];
-    const track = await engine.addTrackFromFile(file, { color });
+    const track = await engine.addTrackFromFile(file, { name: file.name, color });
     fileName.textContent = file.name;
     updateTrackHeaders();
     setActiveTrack(track.id);
