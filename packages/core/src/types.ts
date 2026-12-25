@@ -57,8 +57,13 @@ export interface PlaySelectionOptions {
 
 export interface ExportOptions {
   bitDepth?: 16 | 24 | 32;
+  /** The one of the engine by default. */
   sampleRate?: number;
   format?: 'wav';
+  /** Exports only this track, even if it is muted. Without it, all the audible tracks are mixed. */
+  trackId?: string;
+  /** With `false` and without `trackId`, exports only the first audible track. */
   mixdown?: boolean;
+  /** Part of the timeline to export. */
   region?: TimeRange;
 }

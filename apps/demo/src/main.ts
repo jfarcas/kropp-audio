@@ -595,19 +595,21 @@ btnRedo.addEventListener('click', () => {
 btnExport.addEventListener('click', async (e) => {
   if (!engine || !activeTrackId) return;
 
-  const track = engine.getTrack(activeTrackId);
+  const trackId = activeTrackId;
+  const track = engine.getTrack(trackId);
   const regions = track?.getSelectedRegions() ?? [];
   const bitDepth = (e as MouseEvent).shiftKey ? 24 : 16;
 
   infoStatus.textContent = 'Exporting...';
   try {
     if (regions.length > 0) {
-      const startMs = Math.min(...regions.map((r) => r.startMs));
-      const endMs = Math.max(...regions.map((r) => r.endMs));
-      await engine.exportWAV({ bitDepth, region: { startMs, endMs } });
+      const offsetMs = track?.getClip()?.getOffsetMs() ?? 0;
+      const startMs = offsetMs + Math.min(...regions.map((r) => r.startMs));
+      const endMs = offsetMs + Math.max(...regions.map((r) => r.endMs));
+      await engine.exportWAV({ bitDepth, trackId, region: { startMs, endMs } });
       infoStatus.textContent = `Exported ${bitDepth}-bit selection!`;
     } else {
-      await engine.exportWAV({ bitDepth });
+      await engine.exportWAV({ bitDepth, trackId });
       infoStatus.textContent = `Exported ${bitDepth}-bit WAV!`;
     }
   } catch (err) {

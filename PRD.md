@@ -837,9 +837,10 @@ interface TrackOptions {
 interface ExportOptions {
   bitDepth?: 16 | 24 | 32; // Default: 16
   sampleRate?: number; // Default: project sampleRate
+  trackId?: string; // Export only this track, even if muted
   format?: 'wav'; // Más formatos via plugins
-  mixdown?: boolean; // Default: false (single track export)
-  region?: { startMs: number; endMs: number }; // Export specific region
+  mixdown?: boolean; // Default: true. false without trackId: first audible track
+  region?: { startMs: number; endMs: number }; // Part of the timeline to export
 }
 
 interface RendererOptions {

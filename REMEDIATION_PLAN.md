@@ -122,8 +122,8 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Las ediciones se oyen al momento durante la reproducción, y todas las pistas empiezan a la vez.
 
 ### 1.4 Exportación (D2)
-- [ ] Toda exportación pasa por `OfflineAudioContext` y respeta volumen, pan, offset y `sampleRate`.
-- [ ] Permitir elegir la pista con `trackId` y obtener `Blob` o `ArrayBuffer`.
+- [x] Toda exportación pasa por `OfflineAudioContext` y respeta volumen, pan, offset y `sampleRate`.
+- [x] Permitir elegir la pista con `trackId` y obtener `Blob` o `ArrayBuffer`. `exportWAV()` devuelve un `Blob`; el `ArrayBuffer` se obtiene con `await blob.arrayBuffer()`, sin una opción propia.
 
 ### 1.5 Carga
 - [ ] `addTrackFromUrl` acepta rutas relativas.

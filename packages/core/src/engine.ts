@@ -2,6 +2,8 @@ import {
   changeSmoothly,
   isAudible,
   prepareTracks,
+  renderTracks,
+  resample,
   type ScheduledTrack,
   startTracks,
   type TrackSchedule,
@@ -498,64 +500,43 @@ export class KroppAudioEngine {
     this.eventBus.emit('export:start', { format });
 
     try {
-      if (this.tracks.size === 0) {
-        throw new Error('No tracks to export');
-      }
+      const tracks = this.getTracksToExport(options);
+      const durationMs = Math.max(...tracks.map(getEndMs));
+      const region = options?.region ?? { startMs: 0, endMs: durationMs };
+      const range = {
+        startMs: Math.max(0, region.startMs),
+        endMs: Math.min(region.endMs, durationMs),
+      };
 
-      const audibleTracks = this.getAudibleTracks();
-      if (audibleTracks.length === 0) {
-        throw new Error('No audible tracks to export');
-      }
-
-      let bufferToEncode: AudioBuffer;
-
-      if (options?.mixdown !== false && audibleTracks.length > 1) {
-        const firstClip = audibleTracks[0].getClip();
-        if (!firstClip) throw new Error('Track has no clip');
-        const sampleRate = firstClip.sampleRate;
-        let maxDurationSec = 0;
-        for (const track of audibleTracks) {
-          const clip = track.getClip();
-          if (!clip) continue;
-          const dur = (clip.durationMs + clip.getOffsetMs()) / 1000;
-          if (dur > maxDurationSec) maxDurationSec = dur;
-        }
-
-        const totalSamples = Math.ceil(maxDurationSec * sampleRate);
-        const offlineCtx = new OfflineAudioContext(2, totalSamples, sampleRate);
-
-        const schedule: TrackSchedule = { range: { startMs: 0, endMs: maxDurationSec * 1000 } };
-        const prepared = prepareTracks(audibleTracks, schedule);
-        startTracks(prepared, offlineCtx.destination, schedule, { startTime: 0 });
-
-        this.eventBus.emit('export:progress', { percent: 25 });
-        bufferToEncode = await offlineCtx.startRendering();
-      } else {
-        const targetTrack = audibleTracks[0];
-        const clip = targetTrack.getClip();
-        if (!clip) throw new Error('Track has no clip');
-        bufferToEncode = targetTrack.effects.applyEffects(clip.getAudioBuffer());
-      }
-
-      if (options?.region) {
-        const exported = new Clip(bufferToEncode).keepRanges([options.region]);
-        if (exported.isEmpty) throw new Error('Export region contains no audio');
-        bufferToEncode = exported.getAudioBuffer();
-      }
+      const rendered = await renderTracks(tracks, range, this.sampleRate);
+      const exported = await resample(rendered, options?.sampleRate ?? this.sampleRate);
 
       this.eventBus.emit('export:progress', { percent: 50 });
 
-      const blob = encodeWAV(bufferToEncode, bitDepth);
-      const durationMs = (bufferToEncode.length / bufferToEncode.sampleRate) * 1000;
+      const blob = encodeWAV(exported, bitDepth);
 
       this.eventBus.emit('export:progress', { percent: 100 });
-      this.eventBus.emit('export:complete', { blob, duration: durationMs });
+      this.eventBus.emit('export:complete', { blob, duration: exported.duration * 1000 });
 
       return blob;
     } catch (error) {
       this.eventBus.emit('export:error', { error: error as Error });
       throw error;
     }
+  }
+
+  private getTracksToExport(options?: ExportOptions): Track[] {
+    if (options?.trackId !== undefined) {
+      const track = this.tracks.get(options.trackId);
+      if (!track) throw new Error(`Track not found: ${options.trackId}`);
+      if (!track.hasAudio()) throw new Error('Track has no audio to export');
+      return [track];
+    }
+
+    if (this.tracks.size === 0) throw new Error('No tracks to export');
+    const audibleTracks = this.getAudibleTracks();
+    if (audibleTracks.length === 0) throw new Error('No audible tracks to export');
+    return options?.mixdown === false ? audibleTracks.slice(0, 1) : audibleTracks;
   }
 
   reorderTracks(trackIds: string[]): void {
@@ -638,15 +619,7 @@ export class KroppAudioEngine {
   }
 
   private updateTimelineDuration(): void {
-    let maxDuration = 0;
-    for (const track of this.tracks.values()) {
-      const clip = track.getClip();
-      if (clip) {
-        const totalMs = clip.durationMs + clip.getOffsetMs();
-        if (totalMs > maxDuration) maxDuration = totalMs;
-      }
-    }
-    this.timeline.durationMs = maxDuration;
+    this.timeline.durationMs = Math.max(0, ...this.getAllTracks().map(getEndMs));
   }
 
   destroy(): void {
@@ -663,4 +636,10 @@ export class KroppAudioEngine {
       this.audioContext = null;
     }
   }
+}
+
+/** Timeline position where the audio of a track ends. */
+function getEndMs(track: Track): number {
+  const clip = track.getClip();
+  return clip ? clip.getOffsetMs() + clip.durationMs : 0;
 }

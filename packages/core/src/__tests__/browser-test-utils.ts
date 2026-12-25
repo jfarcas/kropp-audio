@@ -33,6 +33,17 @@ export function createRampAudioBuffer(options: {
   return createFilledAudioBuffer(options, (i, ch) => ((ch === 0 ? 1 : -1) * i) / options.length);
 }
 
+export function createToneAudioBuffer(options: {
+  length: number;
+  sampleRate: number;
+  frequency: number;
+}): AudioBuffer {
+  const { frequency, sampleRate } = options;
+  return createFilledAudioBuffer(options, (i) =>
+    Math.sin((2 * Math.PI * frequency * i) / sampleRate),
+  );
+}
+
 export interface FloatWAV {
   sampleRate: number;
   samples: Float32Array;
@@ -44,4 +55,13 @@ export async function readMonoFloatWAV(blob: Blob): Promise<FloatWAV> {
     sampleRate: new DataView(bytes).getUint32(24, true),
     samples: new Float32Array(bytes, WAV_HEADER_BYTES),
   };
+}
+
+export async function readStereoFloatWAV(blob: Blob): Promise<[Float32Array, Float32Array]> {
+  const { samples } = await readMonoFloatWAV(blob);
+  return [samples.filter((_, i) => i % 2 === 0), samples.filter((_, i) => i % 2 === 1)];
+}
+
+export async function readNumberOfChannels(blob: Blob): Promise<number> {
+  return new DataView(await blob.arrayBuffer()).getUint16(22, true);
 }

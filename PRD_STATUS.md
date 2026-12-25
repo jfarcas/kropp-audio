@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 16 | 20 | 10 | 0 |
-| Fase 2 — Multi-track | 5 | 14 | 11 | 1 |
+| Fase 1 — Corte mono-track | 18 | 18 | 10 | 0 |
+| Fase 2 — Multi-track | 9 | 10 | 11 | 1 |
 | Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **24** | **46** | **37** | **1** |
+| **Total** | **30** | **40** | **37** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -60,10 +60,10 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.6.1 | P0 | Exportar como WAV 16-bit PCM | ✅ |  |
 | 1.6.2 | P1 | Exportar como WAV 24-bit PCM | ✅ |  |
 | 1.6.3 | P0 | Exportar región seleccionada | ✅ |  |
-| 1.6.4 | P0 | Exportar todo el proyecto | 🟡 | Con una sola pista ignora volumen, pan y offset |
-| 1.6.5 | P1 | Reportar progreso de exportación | 🟡 | Solo avisa en tres puntos fijos |
-| 1.6.6 | P0 | Generar `Blob` o `ArrayBuffer` como output | ✅ | Devuelve `Blob` |
-| 1.6.7 | P0 | Usar `OfflineAudioContext` para render offline | 🟡 | Solo al mezclar varias pistas |
+| 1.6.4 | P0 | Exportar todo el proyecto | ✅ |  |
+| 1.6.5 | P1 | Reportar progreso de exportación | 🟡 | Solo avisa en dos puntos fijos |
+| 1.6.6 | P0 | Generar `Blob` o `ArrayBuffer` como output | ✅ | Devuelve `Blob`; `blob.arrayBuffer()` da el `ArrayBuffer` |
+| 1.6.7 | P0 | Usar `OfflineAudioContext` para render offline | ✅ |  |
 | 1.7.1 | P0 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | 🟡 | La interfaz existe, pero no lleva ninguna referencia al audio |
 | 1.7.2 | P0 | `LocalProcessor` como implementación por defecto | ❌ | Los métodos no procesan nada |
 | 1.7.3 | P1 | Configuración del engine con processor custom | ❌ | La opción `processor` se ignora |
@@ -79,17 +79,17 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.1.4 | P0 | Nombrar/renombrar pistas | 🟡 | El nombre por defecto usa el identificador interno, no «Track 1» |
 | 2.1.5 | P1 | Pistas con colores diferenciados | 🟡 | Se asignan colores, pero el renderer no los usa |
 | 2.1.6 | P0 | Vista de pistas apiladas verticalmente | ❌ | La onda de la segunda pista no se ve |
-| 2.2.1 | P0 | Control de volumen individual por pista | 🟡 | No se aplica al exportar una sola pista |
+| 2.2.1 | P0 | Control de volumen individual por pista | ✅ |  |
 | 2.2.2 | P0 | Mute/Solo por pista | ✅ |  |
-| 2.2.3 | P1 | Pan (left/right) por pista | 🟡 | No se aplica al exportar una sola pista |
-| 2.2.4 | P0 | Offset temporal por pista | 🟡 | No se dibuja ni se aplica al exportar una sola pista |
+| 2.2.3 | P1 | Pan (left/right) por pista | ✅ |  |
+| 2.2.4 | P0 | Offset temporal por pista | 🟡 | No se dibuja |
 | 2.2.5 | P2 | Indicador visual de nivel (VU meter) | ❌ | Fuera del plan |
 | 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | ✅ |  |
-| 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | 🟡 | Con una sola pista audible ignora volumen, pan y offset |
+| 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | ✅ |  |
 | 2.3.3 | P0 | Mixdown respeta volumen, pan, mute/solo | 🟡 | Ignora la automatización y los fades |
 | 2.3.4 | P1 | Crossfade automático en solapes | ➖ | Se descarta: contradice lo que hace una mezcla |
 | 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | ✅ |  |
-| 2.3.6 | P1 | Exportar pista individual (solo) | 🟡 | Exporta la primera pista audible; no se puede elegir |
+| 2.3.6 | P1 | Exportar pista individual (solo) | ✅ | `exportWAV({ trackId })` |
 | 2.4.1 | P0 | Zoom y scroll sincronizado entre pistas | ❌ | La onda no sigue el zoom ni el desplazamiento |
 | 2.4.2 | P0 | Playhead global sincronizado | 🟡 | Desplazado 150 px respecto a la onda |
 | 2.4.3 | P0 | Regla de tiempo compartida | 🟡 | Desplazada 150 px respecto a la onda |

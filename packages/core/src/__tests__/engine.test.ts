@@ -76,31 +76,6 @@ describe('KroppAudioEngine', () => {
     expect(engine.getTimeline().durationMs).toBe(0);
   });
 
-  it('should export WAV', async () => {
-    const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
-    const buffer = createMockAudioBuffer({ length: 44100, sampleRate: 44100, channels: 1 });
-    engine.addTrack(new Clip(buffer));
-    const blob = await engine.exportWAV({ bitDepth: 16 });
-    expect(blob).toBeInstanceOf(Blob);
-    expect(blob.type).toBe('audio/wav');
-    expect(blob.size).toBeGreaterThan(44);
-  });
-
-  it('should emit export events', async () => {
-    const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
-    const buffer = createMockAudioBuffer({ length: 44100, sampleRate: 44100 });
-    engine.addTrack(new Clip(buffer));
-
-    const startHandler = vi.fn();
-    const completeHandler = vi.fn();
-    engine.on('export:start', startHandler);
-    engine.on('export:complete', completeHandler);
-
-    await engine.exportWAV();
-    expect(startHandler).toHaveBeenCalledTimes(1);
-    expect(completeHandler).toHaveBeenCalledTimes(1);
-  });
-
   it('should throw when exporting with no tracks', async () => {
     const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
     await expect(engine.exportWAV()).rejects.toThrow('No tracks to export');

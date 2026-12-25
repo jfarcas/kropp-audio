@@ -1,3 +1,4 @@
+import { encodeWAV } from './local-processor';
 import type { Track } from './track';
 import type { TimeRange } from './types';
 
@@ -92,6 +93,47 @@ export function startTracks(
   }
 
   return scheduled;
+}
+
+/**
+ * Renders a range of the timeline with the given tracks, even if they are muted. The result has
+ * one channel if all of them are mono and centred, and two otherwise.
+ */
+export async function renderTracks(
+  tracks: readonly Track[],
+  { startMs, endMs }: TimeRange,
+  sampleRate: number,
+): Promise<AudioBuffer> {
+  // Audio that starts between two samples may be interpolated, which alters it.
+  const startSample = Math.round((startMs / 1000) * sampleRate);
+  const endSample = Math.round((endMs / 1000) * sampleRate);
+  const range = {
+    startMs: (startSample / sampleRate) * 1000,
+    endMs: (endSample / sampleRate) * 1000,
+  };
+
+  const prepared = prepareTracks(tracks, { range }).map((p) => ({ ...p, audible: true }));
+  if (endSample <= startSample || prepared.length === 0) {
+    throw new Error('Export region contains no audio');
+  }
+
+  const isMono = prepared.every(({ track, buffer }) => {
+    return buffer.numberOfChannels === 1 && track.pan === 0;
+  });
+  const context = new OfflineAudioContext(isMono ? 1 : 2, endSample - startSample, sampleRate);
+  startTracks(prepared, context.destination, { range }, { startTime: 0 });
+  return context.startRendering();
+}
+
+/**
+ * Decoding filters the audio when it changes its rate. A source node in a context with another rate
+ * only interpolates in Chrome, which adds false tones and dulls the high ones.
+ */
+export async function resample(buffer: AudioBuffer, sampleRate: number): Promise<AudioBuffer> {
+  if (buffer.sampleRate === sampleRate) return buffer;
+
+  const context = new OfflineAudioContext(1, 1, sampleRate);
+  return context.decodeAudioData(await encodeWAV(buffer, 32).arrayBuffer());
 }
 
 /** Applies the current volume, pan, mute and solo of the tracks to what is already sounding. */

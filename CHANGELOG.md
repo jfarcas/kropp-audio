@@ -4,6 +4,7 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.6.0: `exportWAV({ trackId })` exporta solo esa pista, aunque esté silenciada.
 - `@kropp-audio/core` 0.4.0: `engine.masterVolume`, de 0 a 1, cambia el volumen de escucha sin afectar a la exportación.
 - Demo: control del volumen de escucha.
 - `@kropp-audio/core` 0.3.0: `engine.seek(ms)` mueve el cursor, también durante la reproducción, y `playSelection({ loop: true })` repite la selección sin cortes hasta que se detiene.
@@ -16,6 +17,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.6.0: al exportar una sola pista, el archivo empieza en el principio del timeline, así que incluye el silencio de su offset, y `region` va en tiempo del timeline. Al exportar la mezcla ya era así.
+- `@kropp-audio/core` 0.6.0: la exportación usa por defecto el `sampleRate` del engine, no el de la primera pista. El archivo es mono si todas las pistas son mono y están centradas, y estéreo en los demás casos.
 - `@kropp-audio/core` 0.5.0: cortar, recortar, dividir, mover, añadir y quitar pistas, deshacer y rehacer se oyen al momento durante la reproducción, sin interrumpir las demás pistas. Si no queda audio, la reproducción termina.
 - `@kropp-audio/core` 0.4.0: los cambios de volumen, pan, mute y solo se oyen al momento durante la reproducción. Las pistas silenciadas también avanzan, así que `play()` empieza aunque todas lo estén.
 - `@kropp-audio/core` 0.4.0: el engine decodifica y reproduce a `sampleRate`, 44100 Hz por defecto. Antes ignoraba la opción y usaba la frecuencia de la tarjeta de sonido. Si el navegador no admite el valor, el constructor lanza un error.
@@ -32,6 +35,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.6.0: exportar una sola pista respeta su volumen, pan y offset.
+- `@kropp-audio/core` 0.6.0: `exportWAV({ sampleRate })` convierte el audio a esa frecuencia. Antes se ignoraba.
+- Demo: «Export WAV» exporta la pista activa. Antes exportaba siempre la primera pista audible.
 - `@kropp-audio/core` 0.5.0: las pistas largas con cortes o efectos empiezan a la vez. Antes podían sonar desfasadas unos 20 ms.
 - `@kropp-audio/core` 0.4.0: el engine y su `Decoder` comparten un único `AudioContext`.
 - `@kropp-audio/core` 0.3.0: una pista con offset suena en su sitio al empezar desde la mitad o al reproducir la selección.
