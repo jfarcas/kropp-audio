@@ -4,7 +4,7 @@
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
-El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer dibuja todas las pistas, pero la interacción con el ratón solo está en la demo.
+El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer dibuja todas las pistas y se actualiza solo, pero la interacción con el ratón solo está en la demo.
 
 ## Resumen
 
@@ -34,7 +34,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.2.4 | P1 | Cálculo de peaks lazy y progresivo | 🟡 | Se calculan una vez por audio y se guardan, pero no solo los de la parte visible |
 | 1.2.5 | P1 | Regla de tiempo (time ruler) | ✅ |  |
 | 1.2.6 | P2 | Color de waveform configurable | 🟡 | Onda y fondo; falta la línea central |
-| 1.2.7 | P2 | Pre-decoded peaks aceptados como input | ✅ | El renderer recibe los picos ya calculados |
+| 1.2.7 | P2 | Pre-decoded peaks aceptados como input | 🟡 | `TrackLane` y `WaveformDrawer` los aceptan; `Canvas2DRenderer` usa siempre los del engine |
 | 1.3.1 | P0 | Crear selección arrastrando sobre el waveform | 🟡 | Solo en la demo |
 | 1.3.2 | P0 | Ajustar selección arrastrando los bordes | 🟡 | Solo en la demo |
 | 1.3.3 | P1 | Mover selección completa arrastrando el centro | 🟡 | Solo en la demo |
@@ -132,14 +132,14 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | RF | Prioridad | Requisito | Estado | Detalle |
 |---|---|---|---|---|
-| 4.1.1 | P0 | Componente `<kropp-audio-editor>` standalone | 🟡 | Existe, pero no se compila con el compilador de Angular ni dibuja las pistas |
+| 4.1.1 | P0 | Componente `<kropp-audio-editor>` standalone | 🟡 | Existe y dibuja las pistas, pero no se compila con el compilador de Angular |
 | 4.1.2 | P0 | Servicio `KroppAudioService` injectable | 🟡 | Existe, con la misma limitación de compilación |
 | 4.1.3 | P0 | Integración con `NgZone` para performance | ❌ | Cada aviso de tiempo vuelve a entrar en la zona de Angular |
 | 4.1.4 | P1 | Directiva `kroppAudioTrack` para tracks en template | ❌ |  |
 | 4.1.5 | P0 | Compatible con Angular 17+ (signals, control flow) | ❌ | No usa signals |
 | 4.1.6 | P2 | Soporte para SSR/SSG (Angular Universal) | ❌ |  |
 | 4.2.1 | P0 | Hook `useKroppAudio()` | 🟡 | Recrea el engine si las opciones cambian de referencia, y no detecta la pausa |
-| 4.2.2 | P0 | Componente `<KroppAudioEditor>` | 🟡 | Crea el canvas, pero no dibuja las pistas |
+| 4.2.2 | P0 | Componente `<KroppAudioEditor>` | 🟡 | Dibuja las pistas; sin interacción ni tests |
 | 4.2.3 | P1 | Hook `useTrack()` para gestión de pistas | ❌ |  |
 | 4.2.4 | P1 | Compatible con React 18+ (concurrent features) | 🟡 | Limpia al desmontar; sin tests |
 | 4.3.1 | P0 | Composable `useKroppAudio()` | 🟡 | No detecta la pausa |

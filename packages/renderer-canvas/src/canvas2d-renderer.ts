@@ -1,16 +1,17 @@
+import type { KroppAudioEngine, KroppAudioEvents, Track } from '@kropp-audio/core';
 import { Playhead } from './playhead';
 import { TimeRuler } from './time-ruler';
 import { TrackLane, type TrackLaneData } from './track-lane';
 import type { RendererAdapter, RendererOptions } from './types';
 
-export interface RendererState {
-  tracks: TrackLaneData[];
-  durationMs: number;
-  playheadMs: number;
-  scrollMs: number;
-  zoom: number;
-  isPlaying: boolean;
-}
+/** Every change that is visible in the canvas emits one of these. */
+const REDRAW_EVENTS: (keyof KroppAudioEvents)[] = [
+  'track:added',
+  'track:removed',
+  'track:reordered',
+  'track:changed',
+  'timeline:changed',
+];
 
 const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   waveColor: '#4a90d9',
@@ -26,7 +27,9 @@ const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   gridSizeMs: 1000,
 };
 
+/** Draws the tracks of an engine, and draws them again when something in it changes. */
 export class Canvas2DRenderer implements RendererAdapter {
+  private engine: KroppAudioEngine;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private timeRuler: TimeRuler;
@@ -34,9 +37,10 @@ export class Canvas2DRenderer implements RendererAdapter {
   private playhead: Playhead;
   private options: Required<RendererOptions>;
   private animationFrameId: number | null = null;
-  private currentData: RendererState | null = null;
+  private unsubscribers: (() => void)[];
 
-  constructor(container: HTMLElement, options?: RendererOptions) {
+  constructor(engine: KroppAudioEngine, container: HTMLElement, options?: RendererOptions) {
+    this.engine = engine;
     this.options = { ...DEFAULT_RENDERER_OPTIONS, ...options };
 
     this.canvas = document.createElement('canvas');
@@ -57,17 +61,21 @@ export class Canvas2DRenderer implements RendererAdapter {
     });
     this.playhead = new Playhead({ color: this.options.playheadColor });
 
+    this.unsubscribers = REDRAW_EVENTS.map((event) => engine.on(event, () => this.requestRender()));
     this.resize(container.clientWidth || 800, container.clientHeight || 400);
   }
 
-  setData(state: RendererState): void {
-    this.currentData = state;
+  /** Draws in the next frame, once for all the changes made until then. */
+  private requestRender(): void {
+    this.animationFrameId ??= requestAnimationFrame(() => {
+      this.animationFrameId = null;
+      this.render();
+    });
   }
 
+  /** Draws now. Changes in the engine are drawn by themselves in the next frame. */
   render(): void {
-    if (!this.currentData) return;
-
-    const data = this.currentData;
+    const { durationMs, playheadMs, scrollMs, zoom } = this.engine.getTimeline();
     const dpr = window.devicePixelRatio || 1;
     const displayWidth = this.canvas.width / dpr;
     const displayHeight = this.canvas.height / dpr;
@@ -80,55 +88,56 @@ export class Canvas2DRenderer implements RendererAdapter {
     const { headerWidth } = this.options;
     this.ctx.save();
     this.ctx.translate(headerWidth, 0);
-    this.timeRuler.draw(
-      this.ctx,
-      displayWidth - headerWidth,
-      data.durationMs,
-      data.scrollMs,
-      data.zoom,
-    );
+    this.timeRuler.draw(this.ctx, displayWidth - headerWidth, durationMs, scrollMs, zoom);
     this.ctx.restore();
 
     let yOffset = this.options.timeRulerHeight;
-    for (const track of data.tracks) {
-      const playedMs = data.playheadMs - (track.offsetMs ?? 0);
-      const playedPercentage = Math.max(0, Math.min(playedMs / track.durationMs, 1));
+    for (const track of this.engine.getAllTracks()) {
+      const lane = this.getLaneData(track);
+      const playedMs = playheadMs - (lane.offsetMs ?? 0);
+      const playedPercentage = Math.max(0, Math.min(playedMs / lane.durationMs, 1));
       this.trackLane.draw(
         this.ctx,
-        track,
+        lane,
         0,
         yOffset,
         displayWidth,
         playedPercentage,
-        data.scrollMs,
-        data.zoom,
+        scrollMs,
+        zoom,
       );
       yOffset += this.options.trackHeight;
     }
 
-    if (data.durationMs > 0) {
-      const playheadX = this.getXFromTime(data.playheadMs);
+    if (durationMs > 0) {
+      const playheadX = this.getXFromTime(playheadMs);
       if (playheadX >= headerWidth) {
         this.playhead.draw(this.ctx, playheadX, displayHeight);
       }
     }
   }
 
-  startAnimation(getState: () => RendererState): void {
-    this.stopAnimation();
-    const loop = () => {
-      this.setData(getState());
-      this.render();
-      this.animationFrameId = requestAnimationFrame(loop);
+  private getLaneData(track: Track): TrackLaneData {
+    const clip = track.getClip();
+    const selectedIds = track.regions.getSelectedRegionIds();
+    return {
+      trackId: track.id,
+      trackName: track.name,
+      peaks: clip ? this.engine.getPeakProvider().getClipPeaks(clip).peaks : undefined,
+      durationMs: track.durationMs,
+      offsetMs: clip?.getOffsetMs(),
+      regions: track.regions.getAllRegions().map(({ id, startMs, endMs, type }) => ({
+        id,
+        startMs,
+        endMs,
+        type,
+        isSelected: selectedIds.has(id),
+      })),
+      volume: track.volume,
+      muted: track.muted,
+      solo: track.solo,
+      color: track.color,
     };
-    this.animationFrameId = requestAnimationFrame(loop);
-  }
-
-  stopAnimation(): void {
-    if (this.animationFrameId != null) {
-      cancelAnimationFrame(this.animationFrameId);
-      this.animationFrameId = null;
-    }
   }
 
   resize(width: number, height: number): void {
@@ -137,6 +146,7 @@ export class Canvas2DRenderer implements RendererAdapter {
     this.canvas.height = height * dpr;
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
+    this.requestRender();
   }
 
   getCanvas(): HTMLCanvasElement {
@@ -144,7 +154,8 @@ export class Canvas2DRenderer implements RendererAdapter {
   }
 
   destroy(): void {
-    this.stopAnimation();
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
+    if (this.animationFrameId !== null) cancelAnimationFrame(this.animationFrameId);
     if (this.canvas.parentNode) {
       this.canvas.parentNode.removeChild(this.canvas);
     }
@@ -152,15 +163,13 @@ export class Canvas2DRenderer implements RendererAdapter {
 
   /** `x` is measured from the left edge of the canvas, header included. */
   getTimeFromX(x: number): number {
-    if (!this.currentData) return 0;
-    const pixelsPerMs = this.currentData.zoom / 1000;
-    return this.currentData.scrollMs + (x - this.options.headerWidth) / pixelsPerMs;
+    const timeline = this.engine.getTimeline();
+    return timeline.scrollMs + timeline.pixelsToTime(x - this.options.headerWidth);
   }
 
   /** Measured from the left edge of the canvas, header included. */
   getXFromTime(timeMs: number): number {
-    if (!this.currentData) return 0;
-    const pixelsPerMs = this.currentData.zoom / 1000;
-    return this.options.headerWidth + (timeMs - this.currentData.scrollMs) * pixelsPerMs;
+    const timeline = this.engine.getTimeline();
+    return this.options.headerWidth + timeline.timeToPixels(timeMs - timeline.scrollMs);
   }
 }

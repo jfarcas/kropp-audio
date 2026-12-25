@@ -53,7 +53,7 @@ export class KroppAudioEditorComponent implements OnInit, OnDestroy {
     this.engine = new KroppAudioEngine(this.engineOptions);
 
     const container = this.el.nativeElement.querySelector('.kropp-audio-container');
-    this.renderer = new Canvas2DRenderer(container, this.rendererOptions);
+    this.renderer = new Canvas2DRenderer(this.engine, container, this.rendererOptions);
 
     this.zone.runOutsideAngular(() => {
       this.unsubscribers.push(

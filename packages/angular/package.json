@@ -1,6 +1,6 @@
 {
   "name": "@kropp-audio/angular",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "KroppAudio Angular wrapper — audio cutting and mixing components",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

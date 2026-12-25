@@ -160,4 +160,79 @@ describe('KroppAudioEngine events', () => {
       expect(changed).not.toHaveBeenCalled();
     });
   });
+
+  describe('track:changed', () => {
+    it.each<[string, (track: Track) => void]>([
+      ['name', (track) => (track.name = 'Voice')],
+      ['volume', (track) => (track.volume = 0.5)],
+      ['pan', (track) => (track.pan = -1)],
+      ['mute', (track) => (track.muted = true)],
+      ['solo', (track) => (track.solo = true)],
+      ['offset', (track) => track.setOffset(1000)],
+      ['clip', (track) => track.setClip(new Clip(createMockAudioBuffer({ length: 10 })))],
+      ['removed clip', (track) => track.removeClip()],
+      ['new marker', (track) => track.regions.createRegion(1000, 1000, 'marker')],
+      ['selection', (track) => track.setSelection(1000, 2000)],
+    ])('reports a change of %s', (_name, change) => {
+      const changed = listen('track:changed');
+      change(track);
+      expect(changed).toHaveBeenCalledWith({ track });
+    });
+
+    it('reports a marker that is updated, moved or removed', () => {
+      const marker = track.regions.createRegion(1000, 1000, 'marker');
+      const changed = listen('track:changed');
+
+      track.regions.updateRegion(marker.id, { label: 'Chorus' });
+      track.regions.moveRegion(marker.id, 500);
+      track.regions.removeRegion(marker.id);
+      track.regions.removeRegion(marker.id);
+
+      expect(changed).toHaveBeenCalledTimes(3);
+    });
+
+    it('reports a selection when it is already complete', () => {
+      const selections: number[] = [];
+      engine.on('track:changed', () => selections.push(track.getSelectedRegions().length));
+
+      track.setSelection(1000, 2000);
+      track.setSelection(3000, 4000);
+      track.clearSelections();
+
+      expect(selections).toEqual([1, 1, 0]);
+    });
+
+    it('reports the new clip when the timeline already has its duration', () => {
+      track.setSelection(0, 4000);
+      const durations: number[] = [];
+      engine.on('track:changed', () => durations.push(engine.getTimeline().durationMs));
+
+      track.cut();
+
+      expect(new Set(durations)).toEqual(new Set([6000]));
+    });
+
+    it('ignores tracks that are not in the engine', () => {
+      const changed = listen('track:changed');
+      engine.addTrack(new Clip(createMockAudioBuffer({ length: 10 })));
+      expect(changed).not.toHaveBeenCalled();
+
+      engine.removeTrack(track.id);
+      track.volume = 0.5;
+      expect(changed).not.toHaveBeenCalled();
+    });
+  });
+
+  it('emits timeline:changed when the zoom, scroll, playhead or duration change', () => {
+    const changed = listen('timeline:changed');
+    const timeline = engine.getTimeline();
+
+    timeline.zoom = 100;
+    timeline.scrollMs = 500;
+    engine.seek(2000);
+    expect(changed).toHaveBeenCalledTimes(3);
+
+    engine.removeTrack(track.id);
+    expect(changed).toHaveBeenCalledTimes(4);
+  });
 });

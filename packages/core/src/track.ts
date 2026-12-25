@@ -16,6 +16,8 @@ export interface TrackOwner {
   clipChanged(): void;
   /** Volume, pan, mute or solo changed. */
   mixChanged(): void;
+  /** Anything of the track changed, also its clip or its mix. */
+  trackChanged(track: Track): void;
 }
 
 export class Track {
@@ -42,7 +44,10 @@ export class Track {
     this.id = id;
     this.eventBus = eventBus;
     this.owner = owner;
-    this.regionManager = new RegionManager((region) => this.emitSelection(region));
+    this.regionManager = new RegionManager(
+      (region) => this.emitSelection(region),
+      () => this.owner?.trackChanged(this),
+    );
     this.effectsChain = new EffectsChain(id, eventBus);
     this.volumeAutomation = new Automation();
     this.panAutomation = new Automation();
@@ -63,6 +68,7 @@ export class Track {
 
   set name(value: string) {
     this.config.name = value;
+    this.owner?.trackChanged(this);
   }
 
   get volume(): number {
@@ -72,6 +78,7 @@ export class Track {
   set volume(value: number) {
     this.config.volume = Math.max(0, Math.min(2, value));
     this.owner?.mixChanged();
+    this.owner?.trackChanged(this);
   }
 
   get pan(): number {
@@ -81,6 +88,7 @@ export class Track {
   set pan(value: number) {
     this.config.pan = Math.max(-1, Math.min(1, value));
     this.owner?.mixChanged();
+    this.owner?.trackChanged(this);
   }
 
   get muted(): boolean {
@@ -90,6 +98,7 @@ export class Track {
   set muted(value: boolean) {
     this.config.muted = value;
     this.owner?.mixChanged();
+    this.owner?.trackChanged(this);
   }
 
   get solo(): boolean {
@@ -99,6 +108,7 @@ export class Track {
   set solo(value: boolean) {
     this.config.solo = value;
     this.owner?.mixChanged();
+    this.owner?.trackChanged(this);
   }
 
   get color(): string | undefined {
@@ -108,6 +118,7 @@ export class Track {
   setClip(clip: Clip): void {
     this.clip = clip;
     this.owner?.clipChanged();
+    this.owner?.trackChanged(this);
   }
 
   /** Replaces the clip with another version of it, which takes the current offset. */
@@ -121,6 +132,7 @@ export class Track {
     if (!this.clip) throw new Error('No clip loaded');
     this.clip.setOffsetMs(ms);
     this.owner?.clipChanged();
+    this.owner?.trackChanged(this);
   }
 
   getClip(): Clip | null {
@@ -130,6 +142,7 @@ export class Track {
   removeClip(): void {
     this.clip = null;
     this.owner?.clipChanged();
+    this.owner?.trackChanged(this);
   }
 
   hasClip(): boolean {

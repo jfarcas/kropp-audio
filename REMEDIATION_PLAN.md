@@ -150,8 +150,9 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Los picos se calculan una vez sobre el audio original y se leen según los trozos.
 
 ### 2.3 Interacción y accesibilidad
-- [ ] Conectar el renderer al engine para que se actualice solo (PRD §7.4).
+- [x] Conectar el renderer al engine para que se actualice solo (PRD §7.4).
 - [ ] Mover del código de la demo al renderer: crear, ajustar y mover regiones, clic para posicionar y rueda para el zoom.
+- [ ] Desplazamiento vertical con `Shift` + rueda: las pistas que no caben en el canvas no se ven ni se pueden editar.
 - [ ] `Ctrl` + arrastrar añade una región (hoy la demo usa `Shift`). Un clic sobre una región la quita de la selección.
 - [ ] Teclado: Espacio, Supr, Ctrl+Z, Ctrl+Shift+Z, Escape y Tab. Solo actúa cuando el editor tiene el foco.
 - [ ] Etiquetas ARIA y avisos para lectores de pantalla.

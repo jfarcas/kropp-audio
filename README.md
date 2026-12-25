@@ -2,7 +2,7 @@
 
 > Modern TypeScript-first audio cutting and mixing library for the web.
 
-> **Status:** work in progress. Loading, cutting, undoing, playing and exporting works in the core; the renderer draws all the tracks but is not interactive yet: selecting with the mouse is only in the demo. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
+> **Status:** work in progress. Loading, cutting, undoing, playing and exporting works in the core; the renderer draws all the tracks and updates by itself, but is not interactive yet: selecting with the mouse is only in the demo. See [PRD_STATUS.md](PRD_STATUS.md) and [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
 
 ## Packages
 

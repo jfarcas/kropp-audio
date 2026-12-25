@@ -22,7 +22,7 @@ export function KroppAudioEditor({
   useEffect(() => {
     if (!containerRef.current || !engine) return;
 
-    const renderer = new Canvas2DRenderer(containerRef.current, rendererOptions);
+    const renderer = new Canvas2DRenderer(engine, containerRef.current, rendererOptions);
     rendererRef.current = renderer;
 
     return () => {

@@ -4,6 +4,7 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.10.0: evento `track:changed` cuando cambia el nombre, la mezcla, el clip, el offset o las regiones de una pista, y evento `timeline:changed` cuando cambia la duración, el cursor, el zoom o el desplazamiento.
 - `@kropp-audio/core` 0.9.0: `PeakProvider.getClipPeaks(clip)` devuelve los picos de un clip a partir de los del audio original, que se calculan una sola vez. Cortar, dividir o deshacer ya no obliga a recorrer el audio.
 - `@kropp-audio/core` 0.9.0: `Clip.sourceBuffer`, el audio original de un clip, es público y de solo lectura.
 - `@kropp-audio/renderer-canvas` 0.1.0: opción `headerWidth`, el ancho de las cabeceras de pista. Con 0 no se dibujan, para páginas que ya tienen las suyas.
@@ -23,6 +24,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/renderer-canvas` 0.2.0: el renderer recibe el engine, `new Canvas2DRenderer(engine, container, options)`, y se redibuja solo cuando algo cambia, como mucho una vez por fotograma.
+- `@kropp-audio/react` y `@kropp-audio/angular` 0.0.2: el editor dibuja las pistas. Antes solo creaba el canvas.
 - `@kropp-audio/renderer-canvas` 0.1.0: `getTimeFromX()` y `getXFromTime()` cuentan el ancho de la cabecera, así que el tiempo 0 está en `headerWidth` (150 px por defecto) y no en 0.
 - `@kropp-audio/renderer-canvas` 0.1.0: cada clip se dibuja con su duración real según el zoom, sin estirarlo a todo el ancho, y solo se dibuja la parte visible.
 - `@kropp-audio/core` 0.8.0: el zoom de `Timeline` se mide siempre en píxeles por segundo, como en el renderer. `timeToPixels(timeMs)` y `pixelsToTime(px)` ya no reciben el ancho del contenedor, y `zoomToFit()` calcula el valor en esa unidad.
@@ -41,6 +44,7 @@
 
 ### Eliminado
 
+- `@kropp-audio/renderer-canvas` 0.2.0: `setData()`, `startAnimation()`, `stopAnimation()` y el tipo `RendererState`. Ya no hacen falta, porque el renderer lee el estado del engine.
 - `@kropp-audio/core` 0.1.0: `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`. En su lugar, `keepRanges()` y `removeRanges()`.
 
 ### Corregido

@@ -1,10 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { EventBus } from '../event-bus';
+import { describe, expect, it, vi } from 'vitest';
 import { Timeline } from '../timeline';
 
 function createTimeline(): Timeline {
-  const bus = new EventBus();
-  return new Timeline(bus);
+  return new Timeline();
 }
 
 describe('Timeline', () => {
@@ -108,5 +106,51 @@ describe('Timeline', () => {
     const tl = createTimeline();
     tl.zoomToFit(1000);
     expect(tl.zoom).toBe(1);
+  });
+
+  describe('change notifications', () => {
+    it.each<[string, (timeline: Timeline) => void]>([
+      ['duration', (timeline) => (timeline.durationMs = 8000)],
+      ['playhead', (timeline) => (timeline.playheadMs = 1000)],
+      ['scroll', (timeline) => (timeline.scrollMs = 500)],
+      ['zoom', (timeline) => (timeline.zoom = 50)],
+      ['zoomIn', (timeline) => timeline.zoomIn()],
+      ['zoomOut', (timeline) => timeline.zoomOut()],
+      ['zoomToFit', (timeline) => timeline.zoomToFit(1000)],
+    ])('notifies a change of %s once', (_name, change) => {
+      const onChange = vi.fn();
+      const timeline = new Timeline(onChange);
+      timeline.durationMs = 5000;
+      onChange.mockClear();
+
+      change(timeline);
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('notifies once when a shorter duration also moves the playhead', () => {
+      const onChange = vi.fn();
+      const timeline = new Timeline(onChange);
+      timeline.durationMs = 5000;
+      timeline.playheadMs = 4000;
+      onChange.mockClear();
+
+      timeline.durationMs = 2000;
+
+      expect(timeline.playheadMs).toBe(2000);
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not notify when the value stays the same', () => {
+      const onChange = vi.fn();
+      const timeline = new Timeline(onChange);
+
+      timeline.durationMs = 0;
+      timeline.playheadMs = 1000;
+      timeline.scrollMs = -100;
+      timeline.zoom = 1;
+
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 });

@@ -50,6 +50,10 @@ export interface KroppAudioEvents {
   'track:added': { track: Track; index: number };
   'track:removed': { track: Track; index: number };
   'track:reordered': { tracks: Track[] };
+  /** Name, mix, clip, offset or regions. An edit can emit it several times. */
+  'track:changed': { track: Track };
+  /** Duration, playhead, zoom or scroll. */
+  'timeline:changed': undefined;
   'selection:changed': { trackId: string; region: Region | null };
   'selections:changed': { trackId: string; regions: Region[] };
   'selections:cleared': { trackId: string };
@@ -114,11 +118,14 @@ export class KroppAudioEngine {
     mixChanged: () => {
       if (this.playback) updateMix(this.playback.scheduledTracks, this.getAllTracks());
     },
+    trackChanged: (track) => {
+      if (this.tracks.has(track.id)) this.eventBus.emit('track:changed', { track });
+    },
   };
 
   constructor(options?: KroppAudioEngineOptions) {
     this.eventBus = new EventBus<EventBusMap>();
-    this.timeline = new Timeline();
+    this.timeline = new Timeline(() => this.eventBus.emit('timeline:changed', undefined as never));
     this.sampleRate = options?.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this.decoder = new Decoder(() => this.getAudioContext());
     this.peakProvider = new PeakProvider(options?.peakCacheSize);

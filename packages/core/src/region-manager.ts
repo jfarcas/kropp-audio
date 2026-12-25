@@ -5,18 +5,25 @@ export class RegionManager {
   private regions: Map<string, Region> = new Map();
   private selectedRegionIds: Set<string> = new Set();
   private onSelectionChange?: (region: Region | null) => void;
+  private onChange?: () => void;
 
-  /** `onSelectionChange` gets the region that changed, or null when nothing is selected. */
-  constructor(onSelectionChange?: (region: Region | null) => void) {
+  /**
+   * `onSelectionChange` gets the region that changed, or null when nothing is selected. `onChange`
+   * is called when any region changes, selected or not.
+   */
+  constructor(onSelectionChange?: (region: Region | null) => void, onChange?: () => void) {
     this.onSelectionChange = onSelectionChange;
+    this.onChange = onChange;
   }
 
   createRegion(startMs: number, endMs: number, type?: RegionType): Region {
-    const region = new Region({
-      type: type ?? 'selection',
-      startMs,
-      endMs,
-    });
+    const region = this.insertRegion(startMs, endMs, type ?? 'selection');
+    this.onChange?.();
+    return region;
+  }
+
+  private insertRegion(startMs: number, endMs: number, type: RegionType): Region {
+    const region = new Region({ type, startMs, endMs });
     this.regions.set(region.id, region);
     return region;
   }
@@ -30,9 +37,10 @@ export class RegionManager {
   }
 
   addSelection(startMs: number, endMs: number): Region {
-    const region = this.createRegion(startMs, endMs, 'selection');
+    const region = this.insertRegion(startMs, endMs, 'selection');
     this.selectedRegionIds.add(region.id);
     this.onSelectionChange?.(region);
+    this.onChange?.();
     return region;
   }
 
@@ -43,6 +51,7 @@ export class RegionManager {
     }
     this.selectedRegionIds.clear();
     this.onSelectionChange?.(null);
+    this.onChange?.();
   }
 
   getSelectedRegions(): Region[] {
@@ -69,10 +78,11 @@ export class RegionManager {
   }
 
   removeRegion(id: string): void {
-    this.regions.delete(id);
+    if (!this.regions.delete(id)) return;
     if (this.selectedRegionIds.delete(id)) {
       this.onSelectionChange?.(this.getSelectedRegions().at(-1) ?? null);
     }
+    this.onChange?.();
   }
 
   updateRegion(id: string, updates: Partial<Pick<Region, 'startMs' | 'endMs' | 'label'>>): void {
@@ -82,6 +92,7 @@ export class RegionManager {
     if (updates.endMs !== undefined) region.endMs = updates.endMs;
     if (updates.label !== undefined) region.label = updates.label;
     if (this.selectedRegionIds.has(id)) this.onSelectionChange?.(region);
+    this.onChange?.();
   }
 
   moveRegion(id: string, deltaMs: number): void {
@@ -90,6 +101,7 @@ export class RegionManager {
     region.startMs += deltaMs;
     region.endMs += deltaMs;
     if (this.selectedRegionIds.has(id)) this.onSelectionChange?.(region);
+    this.onChange?.();
   }
 
   getSelectedRegionIds(): Set<string> {

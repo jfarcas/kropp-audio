@@ -773,6 +773,10 @@ type KroppAudioEvents = {
   'track:added': { track: Track; index: number };
   'track:removed': { track: Track; index: number };
   'track:reordered': { tracks: Track[] };
+  'track:changed': { track: Track }; // Nombre, mezcla, clip, offset o regiones
+
+  // Timeline
+  'timeline:changed': void; // Duración, cursor, zoom o desplazamiento
 
   // Selección
   'selection:changed': { trackId: string; region: Region | null };

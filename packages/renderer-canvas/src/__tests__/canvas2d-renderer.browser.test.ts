@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Canvas2DRenderer, type RendererState } from '../canvas2d-renderer';
-import type { TrackLaneData } from '../track-lane';
+import { Clip, KroppAudioEngine, type Track, type TrackOptions } from '@kropp-audio/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Canvas2DRenderer } from '../canvas2d-renderer';
 import type { RendererOptions } from '../types';
 
 const BACKGROUND = [16, 32, 48];
 const PLAYHEAD = [255, 0, 0];
-const WAVE = [0, 200, 0];
 const FIRST_TRACK = [200, 200, 0];
 const SECOND_TRACK = [0, 200, 200];
 const SELECTION = [0, 0, 200];
@@ -16,18 +15,32 @@ const TRACK_HEIGHT = 80;
 const FIRST_LANE_Y = RULER_HEIGHT + TRACK_HEIGHT / 2;
 const SECOND_LANE_Y = FIRST_LANE_Y + TRACK_HEIGHT;
 
+const SAMPLE_RATE = 8_000;
+
 const rgb = (color: number[]) => `rgb(${color.join(', ')})`;
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/** Full volume from `loudFromMs` until the end, and silence before. */
+function createClip({ durationMs = 2_000, loudFromMs = 0 } = {}): Clip {
+  const length = (durationMs * SAMPLE_RATE) / 1000;
+  const buffer = new AudioBuffer({ length, sampleRate: SAMPLE_RATE });
+  buffer.getChannelData(0).fill(1, (loudFromMs * SAMPLE_RATE) / 1000);
+  return new Clip(buffer);
+}
+
+const createSilentClip = () => createClip({ loudFromMs: 2_000 });
 
 describe('Canvas2DRenderer in a real browser', () => {
   let container: HTMLDivElement;
+  let engine: KroppAudioEngine;
   let renderer: Canvas2DRenderer;
 
   function createRenderer(options?: RendererOptions): void {
     renderer?.destroy();
-    renderer = new Canvas2DRenderer(container, {
+    renderer = new Canvas2DRenderer(engine, container, {
       backgroundColor: rgb(BACKGROUND),
       playheadColor: rgb(PLAYHEAD),
-      waveColor: rgb(WAVE),
       selectionColor: rgb(SELECTION),
       headerWidth: HEADER_WIDTH,
       timeRulerHeight: RULER_HEIGHT,
@@ -40,43 +53,19 @@ describe('Canvas2DRenderer in a real browser', () => {
     container = document.createElement('div');
     container.style.cssText = 'width: 600px; height: 300px';
     document.body.append(container);
+    engine = new KroppAudioEngine({ autoCreateAudioContext: false });
+    engine.getTimeline().zoom = 100;
     createRenderer();
   });
 
   afterEach(() => {
     renderer.destroy();
+    engine.destroy();
     container.remove();
   });
 
-  function track(overrides: Partial<TrackLaneData> = {}): TrackLaneData {
-    return {
-      trackId: 'track',
-      trackName: 'Track',
-      peaks: [new Float32Array(1000).fill(1)],
-      durationMs: 2_000,
-      regions: [],
-      volume: 1,
-      muted: false,
-      solo: false,
-      ...overrides,
-    };
-  }
-
-  function region(startMs: number, endMs: number, type: 'selection' | 'marker' = 'selection') {
-    return { id: `${type}-${startMs}`, startMs, endMs, isSelected: type === 'selection', type };
-  }
-
-  function render(state: Partial<RendererState>): void {
-    renderer.setData({
-      tracks: [],
-      durationMs: 5_000,
-      playheadMs: 5_000,
-      scrollMs: 0,
-      zoom: 100,
-      isPlaying: false,
-      ...state,
-    });
-    renderer.render();
+  function addTrack(clip = createClip(), options?: TrackOptions): Track {
+    return engine.addTrack(clip, { name: 'Track', color: rgb(FIRST_TRACK), ...options });
   }
 
   function pixelAt(x: number, y: number): number[] {
@@ -89,44 +78,124 @@ describe('Canvas2DRenderer in a real browser', () => {
   const pixelAtTime = (timeMs: number, y: number) => pixelAt(renderer.getXFromTime(timeMs), y);
 
   it('paints the background and the playhead down to the bottom', () => {
-    render({ playheadMs: 3_000 });
+    addTrack(createClip({ durationMs: 5_000 }));
+    engine.seek(3_000);
+    renderer.render();
 
-    expect(pixelAtTime(3_000, 100)).toEqual(PLAYHEAD);
+    expect(pixelAtTime(3_000, 200)).toEqual(PLAYHEAD);
     expect(pixelAtTime(3_000, 299)).toEqual(PLAYHEAD);
-    expect(pixelAtTime(4_000, 100)).toEqual(BACKGROUND);
+    expect(pixelAtTime(4_000, 200)).toEqual(BACKGROUND);
+  });
+
+  describe('updates by itself', () => {
+    const image = () => renderer.getCanvas().toDataURL();
+
+    it('draws the state the engine has when it is created', async () => {
+      addTrack();
+      createRenderer();
+      await nextFrame();
+
+      expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
+    });
+
+    it.each<[string, (track: Track) => void]>([
+      ['a track is added', () => addTrack()],
+      ['a track is removed', (track) => engine.removeTrack(track.id)],
+      ['the tracks are reordered', (track) => engine.reorderTracks([track.id])],
+      ['an edit is undone', () => engine.undo()],
+      ['a track is renamed', (track) => (track.name = 'Voice')],
+      ['the volume changes', (track) => (track.volume = 0.5)],
+      ['a track is muted', (track) => (track.muted = true)],
+      ['a track is soloed', (track) => (track.solo = true)],
+      ['a track moves', (track) => track.setOffset(500)],
+      ['the selection changes', (track) => track.setSelection(500, 1_000)],
+      ['a marker is added', (track) => track.regions.createRegion(500, 500, 'marker')],
+      ['the playhead moves', () => engine.seek(500)],
+      ['the zoom changes', () => engine.getTimeline().zoomIn()],
+      ['the view scrolls', () => (engine.getTimeline().scrollMs = 500)],
+    ])('when %s', async (_name, change) => {
+      addTrack(createClip(), { name: 'Other', color: rgb(SECOND_TRACK) });
+      const track = addTrack();
+      await nextFrame();
+      const before = image();
+
+      change(track);
+      await nextFrame();
+      const after = image();
+      renderer.render();
+
+      expect(after).not.toBe(before);
+      expect(after).toBe(image());
+    });
+
+    it('when the selection is cut', async () => {
+      const track = addTrack();
+      track.setSelection(1_000, 2_000);
+      track.cut();
+      await nextFrame();
+
+      expect(pixelAtTime(900, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
+      expect(pixelAtTime(1_100, FIRST_LANE_Y)).toEqual(BACKGROUND);
+    });
+
+    it('when it is resized', async () => {
+      addTrack();
+      renderer.resize(400, 300);
+      await nextFrame();
+
+      expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
+    });
+
+    it('draws once per frame, however many changes there are', async () => {
+      await nextFrame();
+      const render = vi.spyOn(renderer, 'render');
+
+      const track = addTrack();
+      track.volume = 0.5;
+      engine.seek(500);
+      expect(render).not.toHaveBeenCalled();
+      await nextFrame();
+      await nextFrame();
+
+      expect(render).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops when it is destroyed', async () => {
+      await nextFrame();
+      const render = vi.spyOn(renderer, 'render');
+
+      addTrack();
+      renderer.destroy();
+      addTrack();
+      await nextFrame();
+
+      expect(render).not.toHaveBeenCalled();
+    });
   });
 
   describe('tracks', () => {
     it('draws each waveform in its own lane and colour', () => {
-      render({
-        tracks: [
-          track({ trackId: 'first', color: rgb(FIRST_TRACK) }),
-          track({ trackId: 'second', color: rgb(SECOND_TRACK) }),
-        ],
-      });
+      addTrack();
+      addTrack(createClip(), { color: rgb(SECOND_TRACK) });
+      renderer.render();
 
       expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
       expect(pixelAtTime(1_000, SECOND_LANE_Y)).toEqual(SECOND_TRACK);
       expect(pixelAtTime(1_000, SECOND_LANE_Y + TRACK_HEIGHT)).toEqual(BACKGROUND);
     });
 
-    it('uses waveColor for a track without its own colour', () => {
-      render({ tracks: [track()] });
-
-      expect(pixelAtTime(1_000, FIRST_LANE_Y)).toEqual(WAVE);
-    });
-
     it('draws a clip from its offset until its end', () => {
-      render({ tracks: [track({ offsetMs: 1_000 })] });
+      addTrack().setOffset(1_000);
+      renderer.render();
 
       expect(pixelAtTime(900, FIRST_LANE_Y)).toEqual(BACKGROUND);
-      expect(pixelAtTime(1_100, FIRST_LANE_Y)).toEqual(WAVE);
-      expect(pixelAtTime(2_900, FIRST_LANE_Y)).toEqual(WAVE);
+      expect(pixelAtTime(1_100, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
+      expect(pixelAtTime(2_900, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
       expect(pixelAtTime(3_100, FIRST_LANE_Y)).toEqual(BACKGROUND);
     });
 
     it('keeps each part of the waveform at its time with any zoom and scroll', () => {
-      const loudSecondHalf = new Float32Array(1000).fill(1, 500);
+      addTrack(createClip({ loudFromMs: 1_000 })).setOffset(1_000);
       const quietY = FIRST_LANE_Y + 20;
 
       for (const view of [
@@ -134,70 +203,69 @@ describe('Canvas2DRenderer in a real browser', () => {
         { zoom: 200, scrollMs: 500 },
         { zoom: 1000, scrollMs: 1_800 },
       ]) {
-        render({ ...view, tracks: [track({ offsetMs: 1_000, peaks: [loudSecondHalf] })] });
+        Object.assign(engine.getTimeline(), view);
+        renderer.render();
 
         expect(pixelAtTime(1_950, quietY)).toEqual(BACKGROUND);
-        expect(pixelAtTime(2_050, quietY)).toEqual(WAVE);
+        expect(pixelAtTime(2_050, quietY)).toEqual(FIRST_TRACK);
       }
     });
 
     it('does not draw a scrolled clip over the header', () => {
-      render({ tracks: [track()] });
+      addTrack();
+      renderer.render();
       const header = pixelAt(HEADER_WIDTH - 10, FIRST_LANE_Y + 20);
 
-      render({ tracks: [track()], scrollMs: 500 });
+      engine.getTimeline().scrollMs = 500;
+      renderer.render();
 
-      expect(header).not.toEqual(WAVE);
+      expect(header).not.toEqual(FIRST_TRACK);
       expect(pixelAt(HEADER_WIDTH - 10, FIRST_LANE_Y + 20)).toEqual(header);
     });
   });
 
   describe('header width', () => {
     it('places time zero after the header', () => {
-      render({ scrollMs: 0 });
-
       expect(renderer.getXFromTime(0)).toBe(HEADER_WIDTH);
       expect(renderer.getTimeFromX(HEADER_WIDTH + 100)).toBe(1_000);
     });
 
     it('can be zero, for pages with their own headers', () => {
       createRenderer({ headerWidth: 0 });
-      render({ tracks: [track()] });
+      addTrack();
+      renderer.render();
 
       expect(renderer.getXFromTime(0)).toBe(0);
-      expect(pixelAt(5, FIRST_LANE_Y)).toEqual(WAVE);
+      expect(pixelAt(5, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
     });
 
     it('moves the ruler ticks with the waveform', () => {
-      render({});
+      addTrack();
+      renderer.render();
       const tickY = RULER_HEIGHT - 10;
 
       expect(pixelAtTime(1_000, tickY)).not.toEqual(pixelAtTime(1_050, tickY));
     });
 
     it('hides the playhead when it is scrolled behind the header', () => {
-      render({ playheadMs: 500, scrollMs: 1_000 });
+      addTrack();
+      engine.seek(500);
+      engine.getTimeline().scrollMs = 1_000;
+      renderer.render();
 
       expect(pixelAtTime(500, 200)).toEqual(BACKGROUND);
     });
   });
 
   describe('regions', () => {
-    const silent = [new Float32Array(1000)];
     const regionY = FIRST_LANE_Y + 30;
 
     it('fills a selection with selectionColor in its lane, in clip time', () => {
-      render({
-        tracks: [
-          track({ trackId: 'first', peaks: silent }),
-          track({
-            trackId: 'second',
-            peaks: silent,
-            offsetMs: 1_000,
-            regions: [region(500, 1_500)],
-          }),
-        ],
-      });
+      addTrack(createSilentClip());
+      const second = addTrack(createSilentClip());
+      second.setOffset(1_000);
+      second.setSelection(500, 1_500);
+      renderer.render();
 
       expect(pixelAtTime(2_000, regionY + TRACK_HEIGHT)).toEqual(SELECTION);
       expect(pixelAtTime(1_000, regionY + TRACK_HEIGHT)).toEqual(BACKGROUND);
@@ -205,40 +273,42 @@ describe('Canvas2DRenderer in a real browser', () => {
     });
 
     it('gives several selections a different border from a single one', () => {
-      const first = region(500, 1_000);
-      render({ tracks: [track({ peaks: silent, regions: [first] })] });
+      const track = addTrack(createSilentClip());
+      track.setSelection(500, 1_000);
+      renderer.render();
       const single = pixelAtTime(500, regionY);
 
-      render({ tracks: [track({ peaks: silent, regions: [first, region(1_500, 1_800)] })] });
+      track.addSelection(1_500, 1_800);
+      renderer.render();
 
       expect(pixelAtTime(500, regionY)).not.toEqual(single);
       expect(pixelAtTime(750, regionY)).toEqual(SELECTION);
     });
 
     it('draws a marker as a line at its time', () => {
-      render({ tracks: [track({ peaks: silent, regions: [region(1_000, 1_000, 'marker')] })] });
+      addTrack(createSilentClip()).regions.createRegion(1_000, 1_000, 'marker');
+      renderer.render();
 
       expect(pixelAtTime(1_000, regionY)).not.toEqual(BACKGROUND);
       expect(pixelAtTime(1_050, regionY)).toEqual(BACKGROUND);
     });
 
     it('does not count a marker as a selection', () => {
-      const selection = region(500, 1_000);
-      render({ tracks: [track({ peaks: silent, regions: [selection] })] });
+      const track = addTrack(createSilentClip());
+      track.setSelection(500, 1_000);
+      renderer.render();
       const single = pixelAtTime(500, regionY);
 
-      render({
-        tracks: [track({ peaks: silent, regions: [selection, region(1_500, 1_500, 'marker')] })],
-      });
+      track.regions.createRegion(1_500, 1_500, 'marker');
+      renderer.render();
 
       expect(pixelAtTime(500, regionY)).toEqual(single);
     });
 
     it('hides a marker that is scrolled out of view', () => {
-      render({
-        scrollMs: 1_000,
-        tracks: [track({ peaks: silent, regions: [region(500, 1_500, 'marker')] })],
-      });
+      addTrack(createSilentClip()).regions.createRegion(500, 1_500, 'marker');
+      engine.getTimeline().scrollMs = 1_000;
+      renderer.render();
 
       expect(pixelAtTime(1_000, regionY)).toEqual(BACKGROUND);
     });

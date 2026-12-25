@@ -105,4 +105,18 @@ describe('TrackLane', () => {
     const strokeCalls = findCalls(ctx, 'strokeRect');
     expect(strokeCalls.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('should use its waveColor only for tracks without a colour', () => {
+    const lane = new TrackLane({ waveColor: '#00c800' });
+    const peaks = [new Float32Array(100).fill(0.5)];
+    const coloursFor = (color?: string) => {
+      const ctx = createMockCanvasContext();
+      lane.draw(ctx, makeTrackData({ peaks, color }), 0, 0, 800);
+      return findCalls(ctx, 'fillStyle').map((c) => c.args[0]);
+    };
+
+    expect(coloursFor()).toContain('#00c800');
+    expect(coloursFor('#c8c800')).toContain('#c8c800');
+    expect(coloursFor('#c8c800')).not.toContain('#00c800');
+  });
 });

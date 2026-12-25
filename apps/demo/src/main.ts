@@ -268,7 +268,6 @@ function setActiveTrack(trackId: string) {
   const header = document.querySelector(`[data-track-id="${trackId}"]`);
   if (header) header.classList.add('active');
   updateInfoBar();
-  renderFrame();
 }
 
 function updateTrackHeaders() {
@@ -302,46 +301,6 @@ function fitTimeline() {
   engine.getTimeline().zoomToFit(canvasEl.width / (window.devicePixelRatio || 1));
 }
 
-function renderFrame() {
-  if (!renderer || !engine) return;
-
-  const tracks = engine.getAllTracks();
-  const timeline = engine.getTimeline();
-  const peakProvider = engine.getPeakProvider();
-
-  const trackLaneData = tracks.map((track) => {
-    const clip = track.getClip();
-    return {
-      trackId: track.id,
-      trackName: track.name,
-      peaks: clip ? peakProvider.getClipPeaks(clip).peaks : undefined,
-      durationMs: track.durationMs,
-      offsetMs: clipOffsetMs(track),
-      regions: track.regions.getAllRegions().map((r) => ({
-        id: r.id,
-        startMs: r.startMs,
-        endMs: r.endMs,
-        isSelected: track.regions.getSelectedRegionIds().has(r.id),
-        type: r.type,
-      })),
-      volume: track.volume,
-      muted: track.muted,
-      solo: track.solo,
-      color: track.color,
-    };
-  });
-
-  renderer.setData({
-    tracks: trackLaneData,
-    durationMs: timeline.durationMs,
-    playheadMs: timeline.playheadMs,
-    scrollMs: timeline.scrollMs,
-    zoom: timeline.zoom,
-    isPlaying,
-  });
-  renderer.render();
-}
-
 function handleResize() {
   if (!renderer) return;
   const rect = container.getBoundingClientRect();
@@ -352,7 +311,7 @@ function initEngine() {
   engine = new KroppAudioEngine();
   engine.masterVolume = masterVolumeSlider.valueAsNumber / 100;
 
-  renderer = new Canvas2DRenderer(container, {
+  renderer = new Canvas2DRenderer(engine, container, {
     waveColor: '#4a90d9',
     selectionColor: 'rgba(255, 180, 0, 0.3)',
     playheadColor: '#ff4444',
@@ -371,7 +330,6 @@ function initEngine() {
     updateInfoBar();
     enableToolbar();
     handleResize();
-    renderFrame();
     infoStatus.textContent = `Loaded (${formatTime(durationMs)})`;
   });
 
@@ -382,22 +340,18 @@ function initEngine() {
 
   engine.on('selection:changed', () => {
     updateInfoBar();
-    renderFrame();
   });
 
   engine.on('selections:changed', () => {
     updateInfoBar();
-    renderFrame();
   });
 
   engine.on('selections:cleared', () => {
     updateInfoBar();
-    renderFrame();
   });
 
   engine.on('playback:time', ({ timeMs }) => {
     infoTime.textContent = formatTime(timeMs);
-    renderFrame();
   });
 
   engine.on('playback:started', () => {
@@ -408,54 +362,46 @@ function initEngine() {
   engine.on('playback:paused', () => {
     isPlaying = false;
     infoStatus.textContent = 'Paused';
-    renderFrame();
   });
 
   engine.on('playback:stopped', () => {
     isPlaying = false;
     infoTime.textContent = '00:00.000';
     infoStatus.textContent = 'Stopped';
-    renderFrame();
   });
 
   engine.on('playback:ended', () => {
     isPlaying = false;
     infoStatus.textContent = 'Finished';
-    renderFrame();
   });
 
   engine.on('edit:cut', () => {
     infoStatus.textContent = 'Cut applied';
     fitTimeline();
-    renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:trim', () => {
     infoStatus.textContent = 'Trim applied';
     fitTimeline();
-    renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:split', () => {
     infoStatus.textContent = 'Track split successfully';
     fitTimeline();
-    renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:undo', () => {
     infoStatus.textContent = 'Undo';
     fitTimeline();
-    renderFrame();
     updateInfoBar();
   });
 
   engine.on('edit:redo', () => {
     infoStatus.textContent = 'Redo';
     fitTimeline();
-    renderFrame();
     updateInfoBar();
   });
 
@@ -472,7 +418,6 @@ function initEngine() {
   engine.on('track:removed', ({ track }) => {
     if (activeTrackId === track.id) activeTrackId = null;
     updateTrackHeaders();
-    renderFrame();
     updateInfoBar();
   });
   engine.on('track:reordered', () => updateTrackHeaders());
@@ -537,7 +482,6 @@ btnFadeIn.addEventListener('click', () => {
   const track = engine.getTrack(activeTrackId);
   if (track) {
     track.setFadeIn(2000, 'linear');
-    renderFrame();
     infoStatus.textContent = 'Fade In applied';
   }
 });
@@ -547,7 +491,6 @@ btnFadeOut.addEventListener('click', () => {
   const track = engine.getTrack(activeTrackId);
   if (track) {
     track.setFadeOut(2000, 'linear');
-    renderFrame();
     infoStatus.textContent = 'Fade Out applied';
   }
 });
@@ -673,8 +616,6 @@ function setupCanvasInteraction() {
 
       const newScrollMs = Math.max(0, timeAtMouse - (mouseX * 1000) / newZoom);
       timeline.scrollMs = newScrollMs;
-
-      renderFrame();
     },
     { passive: false },
   );
@@ -761,7 +702,6 @@ function setupCanvasInteraction() {
       }
     }
 
-    renderFrame();
     updateInfoBar();
   });
 
@@ -796,7 +736,6 @@ function setupCanvasInteraction() {
       if (track) {
         if (e.key === 'Escape') {
           track.clearSelections();
-          renderFrame();
           updateInfoBar();
           return;
         }
@@ -842,34 +781,27 @@ function setupCanvasInteraction() {
       } else {
         timeline.scrollMs = timeline.scrollMs + scrollAmount;
       }
-      renderFrame();
     }
   });
 
   btnZoomIn.addEventListener('click', () => {
     if (!engine) return;
     engine.getTimeline().zoom *= 1.5;
-    renderFrame();
   });
 
   btnZoomOut.addEventListener('click', () => {
     if (!engine) return;
     engine.getTimeline().zoom /= 1.5;
-    renderFrame();
   });
 
   btnZoomFit.addEventListener('click', () => {
     if (!engine) return;
     fitTimeline();
     engine.getTimeline().scrollMs = 0;
-    renderFrame();
   });
 }
 
-window.addEventListener('resize', () => {
-  handleResize();
-  renderFrame();
-});
+window.addEventListener('resize', handleResize);
 
 initEngine();
 handleResize();

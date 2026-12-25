@@ -1,4 +1,4 @@
-export { Canvas2DRenderer, type RendererState } from './canvas2d-renderer';
+export { Canvas2DRenderer } from './canvas2d-renderer';
 export { Playhead, type PlayheadOptions } from './playhead';
 export { type RegionDrawInfo, RegionOverlay, type RegionStyle } from './region-overlay';
 export { TimeRuler, type TimeRulerOptions } from './time-ruler';
