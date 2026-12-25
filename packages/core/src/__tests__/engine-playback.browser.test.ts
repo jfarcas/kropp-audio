@@ -203,7 +203,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
 
       const samples = new Float32Array(right.fftSize);
       right.getFloatTimeDomainData(samples);
-      expect(samples.at(-1)).toBeCloseTo(0.5, 3);
+      expect(samples.at(-1)).toBeCloseTo(0.25, 3);
     });
 
     it('silences and restores a track with mute', async () => {

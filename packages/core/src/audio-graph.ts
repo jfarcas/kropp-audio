@@ -79,9 +79,8 @@ export function startTracks(
   for (const { track, audible, buffer, startMs, endMs } of prepared) {
     if (endMs <= fromMs) continue;
 
-    const nodes = connectTrack(track, audible, destination);
+    const nodes = connectTrack(track, audible, buffer, destination);
     const { source } = nodes;
-    source.buffer = buffer;
     source.loop = loop;
 
     const audibleFromMs = Math.max(startMs, fromMs);
@@ -138,8 +137,8 @@ export async function resample(buffer: AudioBuffer, sampleRate: number): Promise
 
 /** Applies the current volume, pan, mute and solo of the tracks to what is already sounding. */
 export function updateMix(scheduled: readonly ScheduledTrack[], tracks: readonly Track[]): void {
-  for (const { track, gain, panner } of scheduled) {
-    changeSmoothly(gain, gain.gain, isAudible(track, tracks) ? track.volume : 0);
+  for (const { track, source, gain, panner } of scheduled) {
+    changeSmoothly(gain, gain.gain, getGain(track, isAudible(track, tracks), source.buffer));
     changeSmoothly(panner, panner.pan, track.pan);
   }
 }
@@ -148,11 +147,27 @@ export function changeSmoothly(node: AudioNode, param: AudioParam, value: number
   param.setTargetAtTime(value, node.context.currentTime, SMOOTHING_SECONDS);
 }
 
-function connectTrack(track: Track, audible: boolean, destination: AudioNode): ScheduledTrack {
+/**
+ * The panner adds the channel it moves away to the other one. In a mono track both are the same
+ * audio, so this compensates the sum to keep its level on the side it is panned to.
+ */
+function getGain(track: Track, audible: boolean, buffer: AudioBuffer | null): number {
+  if (!audible) return 0;
+  if (buffer?.numberOfChannels !== 1) return track.volume;
+  return track.volume / (1 + Math.sin((Math.abs(track.pan) * Math.PI) / 2));
+}
+
+function connectTrack(
+  track: Track,
+  audible: boolean,
+  buffer: AudioBuffer,
+  destination: AudioNode,
+): ScheduledTrack {
   const { context } = destination;
   const source = context.createBufferSource();
+  source.buffer = buffer;
   const gain = context.createGain();
-  gain.gain.value = audible ? track.volume : 0;
+  gain.gain.value = getGain(track, audible, buffer);
 
   const panner = context.createStereoPanner();
   // With the default configuration, a centred mono track loses 3 dB.

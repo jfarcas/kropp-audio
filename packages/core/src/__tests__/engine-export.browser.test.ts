@@ -57,7 +57,7 @@ describe('KroppAudioEngine.exportWAV', () => {
     });
 
     it('applies its pan', async () => {
-      addConstant(0.25, { pan: 1 });
+      addConstant(0.5, { pan: 1 });
 
       const [left, right] = await readStereoFloatWAV(await exportFloat());
 

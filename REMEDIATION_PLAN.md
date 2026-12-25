@@ -51,7 +51,7 @@ trozos:   0–10 s, 20–60 s
 
 Una única función conecta fuentes, volumen, pan y salida. La usan `play()` con `AudioContext` y `exportWAV()` con `OfflineAudioContext`. Así lo que se oye y lo que se exporta coincide por construcción.
 
-El `StereoPannerNode` se configura con `channelCount = 2` y `channelCountMode = 'explicit'`. Con la configuración por defecto, una pista mono centrada pierde 3 dB (0,5 pasa a 0,354).
+El `StereoPannerNode` se configura con `channelCount = 2` y `channelCountMode = 'explicit'`. Con la configuración por defecto, una pista mono centrada pierde 3 dB (0,5 pasa a 0,354). Con esta configuración, el panner suma los dos canales iguales de una pista mono al moverla a un lado, así que su volumen se compensa para que ningún lado supere el nivel original.
 
 ### D3. Tests en un navegador real
 

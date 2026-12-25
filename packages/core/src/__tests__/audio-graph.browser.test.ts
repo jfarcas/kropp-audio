@@ -118,6 +118,33 @@ describe('audio graph', () => {
     });
 
     expect(result.getChannelData(0)[0]).toBeCloseTo(0, 5);
-    expect(result.getChannelData(1)[0]).toBeCloseTo(1, 5);
+    expect(result.getChannelData(1)[0]).toBeCloseTo(0.5, 5);
+  });
+
+  it.each([
+    { pan: -1, left: 1, right: 0 },
+    { pan: -0.5, left: 1, right: Math.SQRT2 - 1 },
+    { pan: 0, left: 1, right: 1 },
+    { pan: 0.5, left: Math.SQRT2 - 1, right: 1 },
+  ])('keeps the level of a mono track on the side it is panned to ($pan)', async (expected) => {
+    const result = await render([createTrack(constant, 0, { pan: expected.pan })], 10, {
+      range: { startMs: 0, endMs: 1000 },
+    });
+
+    expect(result.getChannelData(0)[0]).toBeCloseTo(expected.left, 5);
+    expect(result.getChannelData(1)[0]).toBeCloseTo(expected.right, 5);
+  });
+
+  it('moves the audio of a stereo track to the side it is panned to', async () => {
+    const stereo = new AudioBuffer({ length: 80, sampleRate: SAMPLE_RATE, numberOfChannels: 2 });
+    stereo.getChannelData(0).fill(0.25);
+    stereo.getChannelData(1).fill(0.5);
+
+    const result = await render([createTrack(stereo, 0, { pan: 1 })], 10, {
+      range: { startMs: 0, endMs: 10 },
+    });
+
+    expect(result.getChannelData(0)[0]).toBeCloseTo(0, 5);
+    expect(result.getChannelData(1)[0]).toBeCloseTo(0.75, 5);
   });
 });

@@ -35,6 +35,7 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.6.1: una pista mono con pan mantiene su nivel en el lado hacia el que se mueve. Antes sonaba y se exportaba hasta al doble (+6 dB) y podía saturar.
 - `@kropp-audio/core` 0.6.0: exportar una sola pista respeta su volumen, pan y offset.
 - `@kropp-audio/core` 0.6.0: `exportWAV({ sampleRate })` convierte el audio a esa frecuencia. Antes se ignoraba.
 - Demo: «Export WAV» exporta la pista activa. Antes exportaba siempre la primera pista audible.
