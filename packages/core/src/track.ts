@@ -9,10 +9,19 @@ import type { TrackConfig, TrackOptions } from './types';
 
 type FadeCurve = 'linear' | 'exponential' | 's-curve';
 
+/** The engine that owns a track, as the track sees it. */
+export interface TrackOwner {
+  /** Applies an edit and adds it to the history. */
+  applyEdit(description: string, execute: () => void, undo: () => void): void;
+  clipChanged(): void;
+}
+
 export class Track {
   readonly id: string;
   private clip: Clip | null = null;
   private config: TrackConfig;
+  private eventBus: IEventBus<Record<string, unknown>>;
+  private owner?: TrackOwner;
   private regionManager: RegionManager;
   private effectsChain: EffectsChain;
   private volumeAutomation: Automation;
@@ -22,9 +31,16 @@ export class Track {
   private _fadeInCurve: FadeCurve = 'linear';
   private _fadeOutCurve: FadeCurve = 'linear';
 
-  constructor(id: string, eventBus: IEventBus<Record<string, unknown>>, options?: TrackOptions) {
+  constructor(
+    id: string,
+    eventBus: IEventBus<Record<string, unknown>>,
+    options?: TrackOptions,
+    owner?: TrackOwner,
+  ) {
     this.id = id;
-    this.regionManager = new RegionManager();
+    this.eventBus = eventBus;
+    this.owner = owner;
+    this.regionManager = new RegionManager((region) => this.emitSelection(region));
     this.effectsChain = new EffectsChain(id, eventBus);
     this.volumeAutomation = new Automation();
     this.panAutomation = new Automation();
@@ -85,6 +101,20 @@ export class Track {
 
   setClip(clip: Clip): void {
     this.clip = clip;
+    this.owner?.clipChanged();
+  }
+
+  /** Replaces the clip with another version of it, which takes the current offset. */
+  replaceClip(clip: Clip): void {
+    if (this.clip) clip.setOffsetMs(this.clip.getOffsetMs());
+    this.setClip(clip);
+  }
+
+  /** Moves the start of the clip on the timeline. */
+  setOffset(ms: number): void {
+    if (!this.clip) throw new Error('No clip loaded');
+    this.clip.setOffsetMs(ms);
+    this.owner?.clipChanged();
   }
 
   getClip(): Clip | null {
@@ -93,6 +123,7 @@ export class Track {
 
   removeClip(): void {
     this.clip = null;
+    this.owner?.clipChanged();
   }
 
   hasClip(): boolean {
@@ -159,11 +190,13 @@ export class Track {
   cut(): Clip[] {
     if (!this.clip) return [];
 
-    const edited = this.clip.removeRanges(this.regionManager.getSelectedRegions());
+    const regions = this.regionManager.getSelectedRegions();
+    const edited = this.clip.removeRanges(regions);
     if (edited.numberOfSamples === this.clip.numberOfSamples) return [];
 
+    this.applyEdit('cut', this.clip, edited);
     this.regionManager.clearSelections();
-    this.clip = edited;
+    this.eventBus.emit('edit:cut', { trackId: this.id, regions });
     return [edited];
   }
 
@@ -176,8 +209,9 @@ export class Track {
     const edited = this.clip.keepRanges(selectedRegions);
     if (edited.isEmpty) throw new Error('Selection contains no audio');
 
+    this.applyEdit('trim', this.clip, edited);
     this.regionManager.clearSelections();
-    this.clip = edited;
+    this.eventBus.emit('edit:trim', { trackId: this.id, regions: selectedRegions });
     return edited;
   }
 
@@ -190,6 +224,22 @@ export class Track {
 
     after.setOffsetMs(this.clip.getOffsetMs() + before.durationMs);
     return [before, after];
+  }
+
+  private applyEdit(description: string, original: Clip, edited: Clip): void {
+    const execute = () => this.replaceClip(edited);
+    if (this.owner) {
+      this.owner.applyEdit(description, execute, () => this.replaceClip(original));
+    } else {
+      execute();
+    }
+  }
+
+  private emitSelection(region: Region | null): void {
+    const regions = this.regionManager.getSelectedRegions();
+    this.eventBus.emit('selection:changed', { trackId: this.id, region });
+    this.eventBus.emit('selections:changed', { trackId: this.id, regions });
+    if (regions.length === 0) this.eventBus.emit('selections:cleared', { trackId: this.id });
   }
 
   setFadeIn(durationMs: number, curve: FadeCurve = 'linear'): void {

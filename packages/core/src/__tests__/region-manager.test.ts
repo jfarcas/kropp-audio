@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { EventBus } from '../event-bus';
 import { RegionManager } from '../region-manager';
 
 function createManager(): RegionManager {
-  const bus = new EventBus();
-  return new RegionManager(bus);
+  return new RegionManager();
 }
 
 describe('RegionManager', () => {

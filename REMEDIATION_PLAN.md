@@ -105,11 +105,11 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Eliminar `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`, que dejan de usarse.
 
 ### 1.2 Deshacer y eventos
-- [ ] Guardar en el historial `cut`, `trim`, `split`, `addTrack`, `removeTrack` y `reorderTracks`. Un corte de varias regiones es un solo paso.
-- [ ] Emitir `edit:cut`, `edit:trim`, `edit:split`, `selection:changed`, `selections:changed` y `selections:cleared`. Los cambios hechos con `updateRegion` y `moveRegion` también avisan.
-- [ ] Emitir `engine:ready`, y `engine:destroy` antes de quitar los listeners. Exponer `off()` y `once()`.
-- [ ] Recalcular la duración del timeline tras cada edición, cambio de offset, deshacer y rehacer.
-- [ ] `splitAtPlayhead()`: la segunda mitad pasa a una pista nueva, como hace hoy la demo, y se deshace en un solo paso.
+- [x] Guardar en el historial `cut`, `trim`, `split`, `addTrack`, `removeTrack` y `reorderTracks`. Un corte de varias regiones es un solo paso.
+- [x] Emitir `edit:cut`, `edit:trim`, `edit:split`, `selection:changed`, `selections:changed` y `selections:cleared`. Los cambios hechos con `updateRegion` y `moveRegion` también avisan.
+- [x] Emitir `engine:ready`, y `engine:destroy` antes de quitar los listeners. Exponer `off()` y `once()`.
+- [x] Recalcular la duración del timeline tras cada edición, cambio de offset, deshacer y rehacer.
+- [x] `splitAtPlayhead()`: la segunda mitad pasa a una pista nueva, como hace hoy la demo, y se deshace en un solo paso.
 
 ### 1.3 Reproducción (D2)
 - [ ] Extraer el grafo de audio compartido.

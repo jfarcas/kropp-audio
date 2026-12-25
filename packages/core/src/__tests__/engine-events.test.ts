@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Clip } from '../clip';
+import { KroppAudioEngine, type KroppAudioEvents } from '../engine';
+import type { Track } from '../track';
+import { createMockAudioBuffer } from './test-utils';
+
+describe('KroppAudioEngine events', () => {
+  let engine: KroppAudioEngine;
+  let track: Track;
+
+  beforeEach(() => {
+    engine = new KroppAudioEngine({ autoCreateAudioContext: false });
+    track = engine.addTrack(new Clip(createMockAudioBuffer({ length: 10000, sampleRate: 1000 })));
+  });
+
+  function listen<K extends keyof KroppAudioEvents>(event: K) {
+    const listener = vi.fn<(payload: KroppAudioEvents[K]) => void>();
+    engine.on(event, listener);
+    return listener;
+  }
+
+  it('announces that it is ready to listeners added after creating it', async () => {
+    engine = new KroppAudioEngine({ autoCreateAudioContext: false });
+    const ready = listen('engine:ready');
+    await Promise.resolve();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces its destruction once', () => {
+    const destroyed = listen('engine:destroy');
+    engine.destroy();
+    engine.destroy();
+    expect(destroyed).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops calling a listener removed with off', () => {
+    const listener = listen('track:removed');
+    engine.off('track:removed', listener);
+    engine.removeTrack(track.id);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('calls a once listener a single time', () => {
+    const listener = vi.fn();
+    engine.once('edit:undo', listener);
+    engine.undo();
+    engine.redo();
+    engine.undo();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['cut', 'trim'] as const)('emits edit:%s once the edit is complete', (edit) => {
+    track.addSelection(1000, 2000);
+    track.addSelection(3000, 4000);
+    const seen = vi.fn();
+    engine.on(`edit:${edit}`, (payload) => {
+      seen(payload, engine.canUndo(), track.getSelectedRegions(), engine.getTimeline().durationMs);
+    });
+
+    track[edit]();
+
+    const regions = [
+      expect.objectContaining({ startMs: 1000, endMs: 2000 }),
+      expect.objectContaining({ startMs: 3000, endMs: 4000 }),
+    ];
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenCalledWith(
+      { trackId: track.id, regions },
+      true,
+      [],
+      edit === 'cut' ? 8000 : 2000,
+    );
+  });
+
+  it('emits nothing when a cut changes nothing', () => {
+    const cut = listen('edit:cut');
+    track.cut();
+    track.setSelection(50000, 60000);
+    track.cut();
+    expect(cut).not.toHaveBeenCalled();
+  });
+
+  it('emits track:added and then edit:split when splitting', () => {
+    const order: string[] = [];
+    engine.on('track:added', () => order.push('track:added'));
+    engine.on('edit:split', (payload) => order.push(`edit:split ${JSON.stringify(payload)}`));
+    engine.getTimeline().playheadMs = 4000;
+
+    engine.splitAtPlayhead(track.id);
+
+    expect(order).toEqual([
+      'track:added',
+      `edit:split ${JSON.stringify({ trackId: track.id, timeMs: 4000 })}`,
+    ]);
+  });
+
+  describe('selection', () => {
+    it('reports the changed region and the whole selection', () => {
+      const changed = listen('selection:changed');
+      const allChanged = listen('selections:changed');
+
+      track.setSelection(1000, 2000);
+      track.addSelection(3000, 4000);
+
+      const [first, second] = track.getSelectedRegions();
+      expect(changed.mock.calls).toEqual([
+        [{ trackId: track.id, region: first }],
+        [{ trackId: track.id, region: second }],
+      ]);
+      expect(allChanged).toHaveBeenLastCalledWith({ trackId: track.id, regions: [first, second] });
+    });
+
+    it('reports regions that are updated or moved', () => {
+      track.setSelection(1000, 2000);
+      const [region] = track.getSelectedRegions();
+      const changed = listen('selection:changed');
+
+      track.regions.updateRegion(region.id, { endMs: 3000 });
+      track.regions.moveRegion(region.id, 500);
+
+      expect(changed).toHaveBeenCalledTimes(2);
+      expect(changed).toHaveBeenLastCalledWith({ trackId: track.id, region });
+    });
+
+    it('reports a cleared selection once', () => {
+      track.setSelection(1000, 2000);
+      const changed = listen('selection:changed');
+      const allChanged = listen('selections:changed');
+      const cleared = listen('selections:cleared');
+
+      track.clearSelections();
+      track.clearSelections();
+
+      expect(changed.mock.calls).toEqual([[{ trackId: track.id, region: null }]]);
+      expect(allChanged.mock.calls).toEqual([[{ trackId: track.id, regions: [] }]]);
+      expect(cleared.mock.calls).toEqual([[{ trackId: track.id }]]);
+    });
+
+    it('reports a region removed from the selection', () => {
+      track.addSelection(1000, 2000);
+      track.addSelection(3000, 4000);
+      const [first, second] = track.getSelectedRegions();
+      const changed = listen('selection:changed');
+      const cleared = listen('selections:cleared');
+
+      track.regions.removeRegion(second.id);
+      expect(changed).toHaveBeenLastCalledWith({ trackId: track.id, region: first });
+      expect(cleared).not.toHaveBeenCalled();
+
+      track.regions.removeRegion(first.id);
+      expect(changed).toHaveBeenLastCalledWith({ trackId: track.id, region: null });
+      expect(cleared).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores markers', () => {
+      const changed = listen('selection:changed');
+      const marker = track.regions.createRegion(1000, 1000, 'marker');
+      track.regions.moveRegion(marker.id, 500);
+      track.regions.removeRegion(marker.id);
+      expect(changed).not.toHaveBeenCalled();
+    });
+  });
+});

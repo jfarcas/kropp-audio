@@ -14,7 +14,7 @@ export class EffectsChain {
   }
 
   addEffect(type: EffectType, params?: Partial<Record<string, number>>): Effect {
-    const id = `fx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = createEffectId();
     const base = { ...DEFAULT_EFFECT_PARAMS[type] };
     if (params) {
       for (const [k, v] of Object.entries(params)) {
@@ -31,6 +31,15 @@ export class EffectsChain {
     this.order.push(id);
     this.eventBus.emit('effect:added', { trackId: this.trackId, effect });
     return effect;
+  }
+
+  /** Appends copies of the effects of another chain. Does not emit events. */
+  copyFrom(source: EffectsChain): void {
+    for (const effect of source.getAllEffects()) {
+      const id = createEffectId();
+      this.effects.set(id, { ...effect, id, params: { ...effect.params } });
+      this.order.push(id);
+    }
   }
 
   removeEffect(effectId: string): void {
@@ -207,6 +216,10 @@ export class EffectsChain {
       }
     }
   }
+}
+
+function createEffectId(): string {
+  return `fx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 function copyAudioBuffer(source: AudioBuffer): AudioBuffer {

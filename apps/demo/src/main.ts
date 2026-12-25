@@ -74,8 +74,7 @@ function updateInfoBar() {
 
   const tracks = engine.getAllTracks();
   if (tracks.length > 0) {
-    const maxDurationMs = Math.max(...tracks.map((t) => t.durationMs));
-    infoDuration.textContent = `Duration: ${formatTime(maxDurationMs)}`;
+    infoDuration.textContent = `Duration: ${formatTime(engine.getTimeline().durationMs)}`;
   } else {
     infoDuration.textContent = 'Duration: --:--';
   }
@@ -196,10 +195,6 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
     e.stopPropagation();
     if (engine && confirm('Remove this track?')) {
       engine.removeTrack(trackId);
-      header.remove();
-      if (activeTrackId === trackId) activeTrackId = null;
-      renderFrame();
-      updateInfoBar();
     }
   });
 
@@ -280,12 +275,14 @@ function updateTrackHeaders() {
   const trackList = document.getElementById('track-list');
   if (!trackList) return;
 
-  for (const track of engine.getAllTracks()) {
-    if (!trackList.querySelector(`[data-track-id="${track.id}"]`)) {
-      const header = createTrackHeader(track.id, track);
-      trackList.appendChild(header);
-    }
-  }
+  const headers = engine
+    .getAllTracks()
+    .map(
+      (track) =>
+        trackList.querySelector(`[data-track-id="${track.id}"]`) ??
+        createTrackHeader(track.id, track),
+    );
+  trackList.replaceChildren(...headers);
 }
 
 function renderFrame() {
@@ -295,13 +292,10 @@ function renderFrame() {
   const timeline = engine.getTimeline();
   const peakProvider = engine.getPeakProvider();
 
-  const maxDurationMs = tracks.length > 0 ? Math.max(...tracks.map((t) => t.durationMs)) : 0;
-  timeline.durationMs = maxDurationMs;
-
   const trackLaneData = tracks.map((track) => ({
     trackId: track.id,
     trackName: track.name,
-    peaks: peakProvider.getCached(track.id)?.peaks,
+    peaks: track.hasAudio() ? peakProvider.getCached(track.id)?.peaks : undefined,
     durationMs: track.durationMs,
     regions: track.getSelectedRegions().map((r) => ({
       id: r.id,
@@ -318,7 +312,7 @@ function renderFrame() {
 
   renderer.setData({
     tracks: trackLaneData,
-    durationMs: maxDurationMs,
+    durationMs: timeline.durationMs,
     playheadMs: timeline.playheadMs,
     scrollMs: timeline.scrollMs,
     zoom: timeline.zoom,
@@ -337,7 +331,7 @@ function recomputePeaks() {
   if (!engine) return;
   for (const track of engine.getAllTracks()) {
     const clip = track.getClip();
-    if (!clip) continue;
+    if (!clip || clip.isEmpty) continue;
     const peaks = engine.getPeakProvider().computePeaks(clip.getAudioBuffer());
     engine.getPeakProvider().setCached(track.id, peaks);
   }
@@ -346,12 +340,9 @@ function recomputePeaks() {
   const canvasEl = renderer?.getCanvas();
   if (!canvasEl) return;
   const displayWidth = canvasEl.width / (window.devicePixelRatio || 1);
-  const tracks = engine.getAllTracks();
-  const maxDurationMs = tracks.length > 0 ? Math.max(...tracks.map((t) => t.durationMs)) : 0;
-  if (displayWidth > 0 && maxDurationMs > 0) {
-    timeline.zoom = (displayWidth * 1000) / maxDurationMs;
+  if (displayWidth > 0 && timeline.durationMs > 0) {
+    timeline.zoom = (displayWidth * 1000) / timeline.durationMs;
   }
-  timeline.durationMs = maxDurationMs;
 }
 
 function initEngine() {
@@ -461,6 +452,13 @@ function initEngine() {
     updateInfoBar();
   });
 
+  engine.on('edit:split', () => {
+    infoStatus.textContent = 'Track split successfully';
+    recomputePeaks();
+    renderFrame();
+    updateInfoBar();
+  });
+
   engine.on('edit:undo', () => {
     infoStatus.textContent = 'Undo';
     recomputePeaks();
@@ -485,9 +483,11 @@ function initEngine() {
   });
 
   engine.on('track:added', () => updateTrackHeaders());
-  engine.on('track:removed', () => {
+  engine.on('track:removed', ({ track }) => {
+    if (activeTrackId === track.id) activeTrackId = null;
     updateTrackHeaders();
     renderFrame();
+    updateInfoBar();
   });
   engine.on('track:reordered', () => updateTrackHeaders());
   (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine = engine;
@@ -536,24 +536,10 @@ btnTrim.addEventListener('click', () => {
 
 btnSplit.addEventListener('click', () => {
   if (!engine || !activeTrackId) return;
-  const track = engine.getTrack(activeTrackId);
-  if (track) {
-    try {
-      const [clip1, clip2] = track.split(engine.getTimeline().playheadMs);
-      track.setClip(clip1);
-
-      const newTrack = engine.addTrack(clip2, { name: `${track.name} (Split)` });
-
-      const peakProvider = engine.getPeakProvider();
-      peakProvider.setCached(track.id, peakProvider.computePeaks(clip1.getAudioBuffer()));
-      peakProvider.setCached(newTrack.id, peakProvider.computePeaks(clip2.getAudioBuffer()));
-
-      renderFrame();
-      updateInfoBar();
-      infoStatus.textContent = 'Track split successfully';
-    } catch (err) {
-      infoStatus.textContent = `Split error: ${(err as Error).message}`;
-    }
+  try {
+    engine.splitAtPlayhead(activeTrackId);
+  } catch (err) {
+    infoStatus.textContent = `Split error: ${(err as Error).message}`;
   }
 });
 
@@ -891,14 +877,12 @@ function setupCanvasInteraction() {
 
   btnZoomFit.addEventListener('click', () => {
     if (!engine) return;
-    const tracks = engine.getAllTracks();
-    const maxDurationMs = tracks.length > 0 ? Math.max(...tracks.map((t) => t.durationMs)) : 0;
     const canvasRef = renderer?.getCanvas();
     if (!canvasRef) return;
     const displayWidth = canvasRef.width / (window.devicePixelRatio || 1);
     const timeline = engine.getTimeline();
-    if (maxDurationMs > 0 && displayWidth > 0) {
-      timeline.zoom = (displayWidth * 1000) / maxDurationMs;
+    if (timeline.durationMs > 0 && displayWidth > 0) {
+      timeline.zoom = (displayWidth * 1000) / timeline.durationMs;
       timeline.scrollMs = 0;
     }
     renderFrame();

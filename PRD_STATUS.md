@@ -4,7 +4,7 @@
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
-El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, reproducir y exportar un audio funciona. Deshacer todavía no, y el renderer solo dibuja bien la primera pista.
+El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer solo dibuja bien la primera pista.
 
 ## Resumen
 
@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 6 | 26 | 14 | 0 |
-| Fase 2 — Multi-track | 1 | 16 | 13 | 1 |
+| Fase 1 — Corte mono-track | 12 | 22 | 12 | 0 |
+| Fase 2 — Multi-track | 3 | 16 | 11 | 1 |
 | Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **10** | **54** | **43** | **1** |
+| **Total** | **18** | **50** | **39** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -38,19 +38,19 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.3.1 | P0 | Crear selección arrastrando sobre el waveform | 🟡 | Solo en la demo |
 | 1.3.2 | P0 | Ajustar selección arrastrando los bordes | 🟡 | Solo en la demo |
 | 1.3.3 | P1 | Mover selección completa arrastrando el centro | 🟡 | Solo en la demo |
-| 1.3.4 | P0 | Selección via API programática | 🟡 | Funciona, pero no emite eventos |
+| 1.3.4 | P0 | Selección via API programática | ✅ |  |
 | 1.3.5 | P2 | Selección via input de tiempo exacto | ❌ |  |
 | 1.3.6 | P2 | Múltiples regiones marcadoras (markers) | 🟡 | Se pueden crear, pero no se dibujan |
 | 1.3.7 | P0 | Selección múltiple: agregar regiones adicionales con Ctrl+Click+Drag o via API | 🟡 | La API funciona; la demo usa Shift en lugar de Ctrl |
 | 1.3.8 | P1 | Indicador visual diferenciado para cada región seleccionada en modo multi-región | ❌ |  |
 | 1.3.9 | P0 | Deseleccionar región individual o limpiar toda la selección | 🟡 | API y Escape; el clic sobre una región no la quita |
-| 1.4.1 | P0 | Cortar: eliminar regiones seleccionadas (una o varias) | 🟡 | Funciona, pero no se puede deshacer |
-| 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | 🟡 | Funciona, pero no se puede deshacer |
-| 1.4.3 | P1 | Dividir en el punto del cursor | 🟡 | Solo en la demo, y no se puede deshacer |
-| 1.4.4 | P0 | Undo/Redo de operaciones de corte | ❌ | El historial existe, pero nada lo usa |
+| 1.4.1 | P0 | Cortar: eliminar regiones seleccionadas (una o varias) | ✅ |  |
+| 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | ✅ |  |
+| 1.4.3 | P1 | Dividir en el punto del cursor | ✅ | `engine.splitAtPlayhead(trackId)` |
+| 1.4.4 | P0 | Undo/Redo de operaciones de corte | ✅ |  |
 | 1.4.5 | P1 | Vista previa de la selección antes de cortar | 🟡 | Sin repetición en bucle |
 | 1.4.6 | P2 | Snap to zero-crossing al cortar | ❌ | Fuera del plan |
-| 1.4.7 | P0 | Undo/Redo de operaciones multi-región como acción atómica | ❌ |  |
+| 1.4.7 | P0 | Undo/Redo de operaciones multi-región como acción atómica | ✅ |  |
 | 1.5.1 | P0 | Play/Pause toggle | 🟡 | No empieza en el cursor |
 | 1.5.2 | P0 | Stop (volver al inicio) | ✅ |  |
 | 1.5.3 | P0 | Reproducir solo selección | 🟡 | Sin repetición en bucle |
@@ -88,14 +88,14 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | 🟡 | Una pista mono centrada pierde 3 dB |
 | 2.3.3 | P0 | Mixdown respeta volumen, pan, mute/solo | 🟡 | Ignora la automatización y los fades |
 | 2.3.4 | P1 | Crossfade automático en solapes | ➖ | Se descarta: contradice lo que hace una mezcla |
-| 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | 🟡 | No se recalcula después de cortar o recortar |
+| 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | ✅ |  |
 | 2.3.6 | P1 | Exportar pista individual (solo) | 🟡 | Exporta la primera pista audible; no se puede elegir |
 | 2.4.1 | P0 | Zoom y scroll sincronizado entre pistas | ❌ | La onda no sigue el zoom ni el desplazamiento |
 | 2.4.2 | P0 | Playhead global sincronizado | 🟡 | Desplazado 150 px respecto a la onda |
 | 2.4.3 | P0 | Regla de tiempo compartida | 🟡 | Desplazada 150 px respecto a la onda |
 | 2.4.4 | P2 | Snap to grid en el timeline | ❌ | Fuera del plan |
-| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | ❌ |  |
-| 2.5.2 | P1 | Agrupar operaciones atómicas | ❌ |  |
+| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones y pistas. No incluye volumen, pan, offset ni efectos |
+| 2.5.2 | P1 | Agrupar operaciones atómicas | ✅ |  |
 | 2.6.1 | P0 | Paquete `@kropp-audio/processor-remote` | ❌ | El paquete solo contiene tipos |
 | 2.6.2 | P0 | Job-based API: crear, consultar estado, obtener resultado, cancelar | ❌ |  |
 | 2.6.3 | P0 | Modelo declarativo de timeline en el payload del job | 🟡 | Solo los tipos |

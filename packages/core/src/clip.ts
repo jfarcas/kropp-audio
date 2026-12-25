@@ -70,6 +70,7 @@ export class Clip {
     return this.offsetMs;
   }
 
+  /** For a clip that is already on a track, use `Track.setOffset` so the timeline is updated. */
   setOffsetMs(ms: number): void {
     this.offsetMs = ms;
   }

@@ -4,6 +4,9 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.2.0: deshacer y rehacer cortes, recortes, divisiones y añadir, quitar o reordenar pistas. Un corte de varias regiones es un solo paso.
+- `@kropp-audio/core` 0.2.0: eventos `edit:cut`, `edit:trim`, `edit:split`, `selection:changed`, `selections:changed`, `selections:cleared` y `engine:ready`, y métodos `once()` y `off()` del engine.
+- `@kropp-audio/core` 0.2.0: `engine.splitAtPlayhead(trackId)`, que pasa la segunda mitad a otra pista con el mismo volumen, pan, mute, solo y efectos, y `Track.setOffset(ms)`.
 - Demo: botones para dividir, fade y bajada de volumen, control de pan y panel de efectos. Fade y bajada de volumen todavía no cambian el sonido.
 - Tests en Chromium para `@kropp-audio/core` (0.0.3) y `@kropp-audio/renderer-canvas` (0.0.2), también en la CI.
 
@@ -19,6 +22,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.2.0: la duración del timeline se actualiza después de editar, deshacer, rehacer o mover un clip con `Track.setOffset()`, y el cursor no queda fuera de ella.
+- `@kropp-audio/core` 0.2.0: `engine:destroy` llega a los listeners.
+- Demo: la onda, la duración y las cabeceras de las pistas se actualizan después de cortar, dividir, deshacer y rehacer.
 - `@kropp-audio/core` 0.1.0: reproducir y exportar la mezcla funciona después de editar una pista o con efectos activos.
 - `@kropp-audio/core` 0.1.0: las regiones solapadas se cuentan una sola vez al cortar y recortar.
 - `@kropp-audio/core` 0.0.2: errores de lint y tipos `any` en `EffectsChain` y `Track`.

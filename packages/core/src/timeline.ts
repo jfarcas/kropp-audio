@@ -14,6 +14,7 @@ export class Timeline {
 
   set durationMs(value: number) {
     this._durationMs = Math.max(0, value);
+    this.playheadMs = this._playheadMs;
   }
 
   get playheadMs(): number {

@@ -105,6 +105,32 @@ describe('KroppAudioEngine export in a real browser', () => {
     expect([...samples]).toEqual([...original.subarray(0, 4410), ...original.subarray(39690)]);
   });
 
+  it('loads, cuts, undoes, redoes, plays and exports', async () => {
+    const source = createRampAudioBuffer(RAMP);
+    const track = await engine.addTrackFromFile(new File([encodeWAV(source, 32)], 'ramp.wav'));
+    const buffer = track.getClip()?.getAudioBuffer();
+    if (!buffer) throw new Error('Track has no clip');
+    const { sampleRate } = buffer;
+    const loaded = buffer.getChannelData(0);
+    const exportSamples = async () =>
+      (await readMonoFloatWAV(await engine.exportWAV({ bitDepth: 32 }))).samples;
+    track.setSelection(100, 900);
+    track.cut();
+
+    engine.undo();
+    expect(await exportSamples()).toEqual(loaded);
+
+    engine.redo();
+    const ended = new Promise<void>((resolve) => engine.once('playback:ended', () => resolve()));
+    await engine.play();
+    await ended;
+
+    expect([...(await exportSamples())]).toEqual([
+      ...loaded.subarray(0, 0.1 * sampleRate),
+      ...loaded.subarray(0.9 * sampleRate),
+    ]);
+  });
+
   it('exports a region with the samples it covers', async () => {
     const source = createRampAudioBuffer(RAMP);
     engine.addTrack(new Clip(source));

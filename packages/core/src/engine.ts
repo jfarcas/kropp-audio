@@ -7,7 +7,7 @@ import { encodeWAV } from './local-processor';
 import { PeakProvider } from './peak-provider';
 import type { Region } from './region';
 import { Timeline } from './timeline';
-import { Track } from './track';
+import { Track, type TrackOwner } from './track';
 import type { ExportOptions, KroppAudioEngineOptions, TrackOptions } from './types';
 import { UndoStack } from './undo-stack';
 
@@ -73,6 +73,10 @@ export class KroppAudioEngine {
   private playbackTimer: ReturnType<typeof setInterval> | null = null;
   private currentSources: AudioBufferSourceNode[] = [];
   private masterGainNode: GainNode | null = null;
+  private trackOwner: TrackOwner = {
+    applyEdit: (description, execute, undo) => this.applyEdit(description, execute, undo),
+    clipChanged: () => this.updateTimelineDuration(),
+  };
 
   constructor(options?: KroppAudioEngineOptions) {
     this.eventBus = new EventBus<EventBusMap>();
@@ -88,6 +92,9 @@ export class KroppAudioEngine {
         // SSR or environment without AudioContext
       }
     }
+
+    // Deferred so that listeners added right after creating the engine receive it.
+    queueMicrotask(() => this.eventBus.emit('engine:ready', undefined as never));
   }
 
   async addTrackFromFile(file: File, options?: TrackOptions): Promise<Track> {
@@ -99,20 +106,7 @@ export class KroppAudioEngine {
         this.eventBus.emit('decode:progress', { trackId, percent });
       });
 
-      const clip = new Clip(decoded.audioBuffer);
-      const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
-      const color = options?.color ?? TRACK_COLORS[this.trackOrder.length % TRACK_COLORS.length];
-      const track = new Track(trackId, bus, { ...options, color });
-      track.setClip(clip);
-
-      this.tracks.set(trackId, track);
-      this.trackOrder.push(trackId);
-      this.updateTimelineDuration();
-
-      this.eventBus.emit('decode:complete', { trackId, duration: decoded.audioBuffer.duration });
-      this.eventBus.emit('track:added', { track, index: this.trackOrder.length - 1 });
-
-      return track;
+      return this.addDecodedTrack(trackId, decoded.audioBuffer, options);
     } catch (error) {
       this.eventBus.emit('decode:error', { trackId, error: error as Error });
       throw error;
@@ -128,20 +122,7 @@ export class KroppAudioEngine {
         this.eventBus.emit('decode:progress', { trackId, percent });
       });
 
-      const clip = new Clip(decoded.audioBuffer);
-      const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
-      const color = options?.color ?? TRACK_COLORS[this.trackOrder.length % TRACK_COLORS.length];
-      const track = new Track(trackId, bus, { ...options, color });
-      track.setClip(clip);
-
-      this.tracks.set(trackId, track);
-      this.trackOrder.push(trackId);
-      this.updateTimelineDuration();
-
-      this.eventBus.emit('decode:complete', { trackId, duration: decoded.audioBuffer.duration });
-      this.eventBus.emit('track:added', { track, index: this.trackOrder.length - 1 });
-
-      return track;
+      return this.addDecodedTrack(trackId, decoded.audioBuffer, options);
     } catch (error) {
       this.eventBus.emit('decode:error', { trackId, error: error as Error });
       throw error;
@@ -149,17 +130,13 @@ export class KroppAudioEngine {
   }
 
   addTrack(clip: Clip, options?: TrackOptions): Track {
-    const trackId = crypto.randomUUID();
-    const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
-    const color = options?.color ?? TRACK_COLORS[this.trackOrder.length % TRACK_COLORS.length];
-    const track = new Track(trackId, bus, { ...options, color });
-    track.setClip(clip);
-
-    this.tracks.set(trackId, track);
-    this.trackOrder.push(trackId);
-    this.updateTimelineDuration();
-
-    this.eventBus.emit('track:added', { track, index: this.trackOrder.length - 1 });
+    const track = this.createTrack(crypto.randomUUID(), clip, options);
+    const index = this.trackOrder.length;
+    this.applyEdit(
+      'add-track',
+      () => this.showTrack(track, index),
+      () => this.hideTrack(track),
+    );
     return track;
   }
 
@@ -168,11 +145,104 @@ export class KroppAudioEngine {
     if (!track) return;
 
     const index = this.trackOrder.indexOf(trackId);
-    this.tracks.delete(trackId);
-    this.trackOrder = this.trackOrder.filter((id) => id !== trackId);
-    this.updateTimelineDuration();
+    this.applyEdit(
+      'remove-track',
+      () => this.hideTrack(track),
+      () => this.showTrack(track, index),
+    );
+  }
 
+  /**
+   * Splits a track where the playhead is. The track keeps the first half, and the second one goes
+   * to another track with the same volume, pan, mute, solo and effects.
+   */
+  splitAtPlayhead(trackId: string): Track {
+    const track = this.tracks.get(trackId);
+    if (!track) throw new Error(`Track not found: ${trackId}`);
+    const original = track.getClip();
+    if (!original) throw new Error('No clip loaded');
+
+    const timeMs = this.timeline.playheadMs;
+    const [firstHalf, secondHalf] = track.split(timeMs - original.getOffsetMs());
+    const { name, volume, pan, muted, solo } = track;
+    const splitTrack = this.createTrack(crypto.randomUUID(), secondHalf, {
+      name: `${name} (Split)`,
+      volume,
+      pan,
+      muted,
+      solo,
+    });
+    splitTrack.effects.copyFrom(track.effects);
+
+    const index = this.trackOrder.length;
+    this.applyEdit(
+      'split',
+      () => {
+        track.replaceClip(firstHalf);
+        this.showTrack(splitTrack, index);
+      },
+      () => {
+        this.hideTrack(splitTrack);
+        track.replaceClip(original);
+      },
+    );
+    this.eventBus.emit('edit:split', { trackId, timeMs });
+    return splitTrack;
+  }
+
+  private createTrack(trackId: string, clip: Clip, options?: TrackOptions): Track {
+    const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
+    const color = options?.color ?? TRACK_COLORS[this.trackOrder.length % TRACK_COLORS.length];
+    const track = new Track(trackId, bus, { ...options, color }, this.trackOwner);
+    track.setClip(clip);
+    return track;
+  }
+
+  private addDecodedTrack(
+    trackId: string,
+    audioBuffer: AudioBuffer,
+    options?: TrackOptions,
+  ): Track {
+    const track = this.createTrack(trackId, new Clip(audioBuffer), options);
+    const index = this.trackOrder.length;
+    this.recordEdit(
+      'add-track',
+      () => this.showTrack(track, index),
+      () => this.hideTrack(track),
+    );
+    this.insertTrack(track, index);
+
+    this.eventBus.emit('decode:complete', { trackId, duration: audioBuffer.duration });
+    this.eventBus.emit('track:added', { track, index });
+    return track;
+  }
+
+  private insertTrack(track: Track, index: number): void {
+    this.tracks.set(track.id, track);
+    this.trackOrder.splice(index, 0, track.id);
+    this.updateTimelineDuration();
+  }
+
+  private showTrack(track: Track, index: number): void {
+    this.insertTrack(track, index);
+    this.eventBus.emit('track:added', { track, index });
+  }
+
+  private hideTrack(track: Track): void {
+    const index = this.trackOrder.indexOf(track.id);
+    this.tracks.delete(track.id);
+    this.trackOrder = this.trackOrder.filter((id) => id !== track.id);
+    this.updateTimelineDuration();
     this.eventBus.emit('track:removed', { track, index });
+  }
+
+  private recordEdit(description: string, execute: () => void, undo: () => void): void {
+    this.undoStack.push({ id: crypto.randomUUID(), description, execute, undo });
+  }
+
+  private applyEdit(description: string, execute: () => void, undo: () => void): void {
+    this.recordEdit(description, execute, undo);
+    execute();
   }
 
   getTrack(trackId: string): Track | undefined {
@@ -419,7 +489,18 @@ export class KroppAudioEngine {
         reordered.push(id);
       }
     }
-    this.trackOrder = reordered;
+    const previous = this.trackOrder;
+    if (reordered.every((id, i) => id === previous[i])) return;
+
+    this.applyEdit(
+      'reorder-tracks',
+      () => this.setTrackOrder(reordered),
+      () => this.setTrackOrder(previous),
+    );
+  }
+
+  private setTrackOrder(trackIds: string[]): void {
+    this.trackOrder = [...trackIds];
     this.eventBus.emit('track:reordered', { tracks: this.getAllTracks() });
   }
 
@@ -454,6 +535,21 @@ export class KroppAudioEngine {
     return this.eventBus.on(event, callback);
   }
 
+  /** To remove the listener before it is called, use the returned function instead of `off`. */
+  once<K extends keyof KroppAudioEvents>(
+    event: K,
+    callback: (payload: KroppAudioEvents[K]) => void,
+  ): () => void {
+    return this.eventBus.once(event, callback);
+  }
+
+  off<K extends keyof KroppAudioEvents>(
+    event: K,
+    callback: (payload: KroppAudioEvents[K]) => void,
+  ): void {
+    this.eventBus.off(event, callback);
+  }
+
   private updateTimelineDuration(): void {
     let maxDuration = 0;
     for (const track of this.tracks.values()) {
@@ -468,6 +564,7 @@ export class KroppAudioEngine {
 
   destroy(): void {
     this.stop();
+    this.eventBus.emit('engine:destroy', undefined as never);
     this.tracks.clear();
     this.trackOrder = [];
     this.peakProvider.clearCache();
@@ -478,6 +575,5 @@ export class KroppAudioEngine {
       this.audioContext.close();
       this.audioContext = null;
     }
-    this.eventBus.emit('engine:destroy', undefined as never);
   }
 }
