@@ -279,6 +279,6 @@ describe('export', () => {
     await vi.waitFor(() => expect(status()).toMatch(/^Exported/));
     stopListening();
 
-    expect(shown).toEqual(['Exporting... 50%', 'Exporting... 100%']);
+    expect(shown).toEqual(['Exporting... 100%']);
   });
 });

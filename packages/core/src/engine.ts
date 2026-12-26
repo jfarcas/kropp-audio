@@ -2,8 +2,6 @@ import {
   changeSmoothly,
   isAudible,
   prepareTracks,
-  renderTracks,
-  resample,
   type ScheduledTrack,
   startTracks,
   stopTracks,
@@ -15,7 +13,7 @@ import { Decoder } from './decoder';
 import type { Effect } from './effects';
 import type { IEventBus } from './event-bus';
 import { EventBus } from './event-bus';
-import { encodeWAV } from './local-processor';
+import { createMixdown } from './mixdown';
 import { PeakProvider } from './peak-provider';
 import type { Region } from './region';
 import { Timeline } from './timeline';
@@ -28,6 +26,7 @@ import type {
   TrackOptions,
 } from './types';
 import { UndoStack } from './undo-stack';
+import { createWAV, encodeWAVHeader, encodeWAVSamples } from './wav';
 
 const DEFAULT_SAMPLE_RATE = 44100;
 
@@ -558,15 +557,22 @@ export class KroppAudioEngine {
         endMs: Math.min(region.endMs, durationMs),
       };
 
-      const rendered = await renderTracks(tracks, range, this.sampleRate);
-      const exported = await resample(rendered, options?.sampleRate ?? this.sampleRate);
+      const mixdown = await createMixdown(tracks, range, {
+        mixSampleRate: this.sampleRate,
+        sampleRate: options?.sampleRate ?? this.sampleRate,
+      });
+      const { length, sampleRate } = mixdown;
+      const parts: BlobPart[] = [encodeWAVHeader({ ...mixdown, bitDepth })];
+      let encoded = 0;
+      for await (const chunk of mixdown.chunks) {
+        // The browser can keep the content of a Blob out of the memory of the page.
+        parts.push(new Blob([encodeWAVSamples(chunk, bitDepth)]));
+        encoded += chunk.length;
+        this.eventBus.emit('export:progress', { percent: Math.round((encoded * 100) / length) });
+      }
+      const blob = createWAV(parts);
 
-      this.eventBus.emit('export:progress', { percent: 50 });
-
-      const blob = encodeWAV(exported, bitDepth);
-
-      this.eventBus.emit('export:progress', { percent: 100 });
-      this.eventBus.emit('export:complete', { blob, duration: exported.duration * 1000 });
+      this.eventBus.emit('export:complete', { blob, duration: (length / sampleRate) * 1000 });
 
       return blob;
     } catch (error) {

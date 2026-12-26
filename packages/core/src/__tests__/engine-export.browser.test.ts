@@ -210,6 +210,82 @@ describe('KroppAudioEngine.exportWAV', () => {
       expect(errors).toHaveLength(1);
     });
   });
+
+  describe('of long audio', () => {
+    const LOW_RATE = 8000;
+    const LONG = { length: LOW_RATE * 25, sampleRate: LOW_RATE };
+
+    beforeEach(() => {
+      engine.destroy();
+      engine = new KroppAudioEngine({ sampleRate: LOW_RATE });
+    });
+
+    it('keeps every sample, with cuts and an offset between two samples', async () => {
+      const source = createRampAudioBuffer({ ...LONG, channels: 2 });
+      const clip = new Clip(source).removeRanges([
+        { startMs: 3000, endMs: 4000 },
+        { startMs: 9900, endMs: 12345.67 },
+      ]);
+      const track = engine.addTrack(clip);
+      track.setOffset(1000.0625);
+
+      const [left, right] = await readStereoFloatWAV(await exportFloat());
+
+      const kept = clip.getAudioBuffer();
+      const offset = left.length - kept.length;
+      expect(Math.abs(offset - LOW_RATE)).toBeLessThanOrEqual(1);
+      expect(left.subarray(offset)).toEqual(kept.getChannelData(0));
+      expect(right.subarray(offset)).toEqual(kept.getChannelData(1));
+    });
+
+    it('ignores the changes made while exporting', async () => {
+      const track = engine.addTrack(new Clip(createConstantAudioBuffer({ ...LONG, value: 0.5 })));
+      const stopListening = engine.on('export:progress', () => {
+        stopListening();
+        track.volume = 0;
+        track.pan = 1;
+        track.setOffset(5000);
+        track.setSelection(0, 20000);
+        track.cut();
+      });
+
+      const samples = await exportMono();
+
+      expect(samples.length).toBe(LONG.length);
+      expect(samples.every((v) => v === 0.5)).toBe(true);
+    });
+
+    it('reports its progress as it advances', async () => {
+      engine.addTrack(new Clip(createConstantAudioBuffer(LONG)));
+      const percents: number[] = [];
+      engine.on('export:progress', ({ percent }) => percents.push(percent));
+
+      await exportFloat();
+
+      expect(percents.length).toBeGreaterThan(2);
+      expect(percents).toEqual([...new Set(percents)].sort((a, b) => a - b));
+      expect(percents.at(-1)).toBe(100);
+    });
+
+    it.each([
+      { from: LOW_RATE, to: 11025 },
+      { from: 11025, to: LOW_RATE },
+    ])('has no clicks when it changes from $from to $to Hz', async ({ from, to }) => {
+      const tone = createToneAudioBuffer({ length: from * 25, sampleRate: from, frequency: 440 });
+      engine.addTrack(new Clip(tone));
+
+      const samples = await exportMono({ sampleRate: to });
+
+      expect(Math.abs(samples.length - to * 25)).toBeLessThanOrEqual(1);
+      const difference = samples
+        .subarray(to, to * 24)
+        .reduce(
+          (max, v, i) => Math.max(max, Math.abs(v - Math.sin((2 * Math.PI * 440 * i) / to))),
+          0,
+        );
+      expect(difference).toBeLessThan(0.002);
+    });
+  });
 });
 
 function rootMeanSquare(samples: Float32Array): number {

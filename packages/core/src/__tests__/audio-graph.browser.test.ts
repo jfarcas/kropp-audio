@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { prepareTracks, renderTracks, startTracks, type TrackSchedule } from '../audio-graph';
+import { prepareTracks, startTracks, type TrackSchedule } from '../audio-graph';
 import { Clip } from '../clip';
 import { EventBus } from '../event-bus';
+import { createMixdown } from '../mixdown';
 import { Track } from '../track';
-import type { TrackOptions } from '../types';
+import type { TimeRange, TrackOptions } from '../types';
 import { createConstantAudioBuffer, createRampAudioBuffer } from './browser-test-utils';
 
 const SAMPLE_RATE = 8000;
@@ -36,6 +37,18 @@ async function render(
     },
   );
   return context.startRendering();
+}
+
+/** The mix of a range that is rendered at once. */
+async function mixdown(tracks: Track[], range: TimeRange): Promise<AudioBuffer> {
+  const { chunks } = await createMixdown(tracks, range, {
+    mixSampleRate: SAMPLE_RATE,
+    sampleRate: SAMPLE_RATE,
+  });
+  const rendered: AudioBuffer[] = [];
+  for await (const chunk of chunks) rendered.push(chunk);
+  expect(rendered).toHaveLength(1);
+  return rendered[0];
 }
 
 function expectSamples(actual: Float32Array, expected: Float32Array): void {
@@ -160,7 +173,7 @@ describe('audio graph', () => {
       const { track, joined } = createCutTrack();
       const createSource = vi.spyOn(OfflineAudioContext.prototype, 'createBufferSource');
 
-      const result = await renderTracks([track], { startMs: 0, endMs: 750 }, SAMPLE_RATE);
+      const result = await mixdown([track], { startMs: 0, endMs: 750 });
 
       expect(createSource).toHaveBeenCalledTimes(1);
       expectSamples(result.getChannelData(0), joined.subarray(0, samplesIn(750)));
@@ -267,7 +280,7 @@ describe('audio graph', () => {
 
       const results = await Promise.all([
         render([createJoinedTrack()], 1500, { range, loop: true }),
-        renderTracks([createJoinedTrack()], range, SAMPLE_RATE),
+        mixdown([createJoinedTrack()], range),
         render([withEffect], 1500, { range }),
       ]);
 
@@ -286,7 +299,7 @@ describe('audio graph', () => {
       const results = await Promise.all([
         render([track], 1500, { range }),
         render([track], 1500, { range, loop: true }),
-        renderTracks([track], range, SAMPLE_RATE),
+        mixdown([track], range),
       ]);
 
       for (const result of results) {

@@ -14,3 +14,4 @@ export * from './timeline';
 export * from './track';
 export * from './types';
 export * from './undo-stack';
+export { encodeWAV } from './wav';

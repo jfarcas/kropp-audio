@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
-import { encodeWAV } from '../local-processor';
 import type { Track } from '../track';
+import { encodeWAV } from '../wav';
 import {
   createConstantAudioBuffer,
   createRampAudioBuffer,

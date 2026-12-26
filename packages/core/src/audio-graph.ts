@@ -1,5 +1,4 @@
 import { Clip } from './clip';
-import { encodeWAV } from './local-processor';
 import { getSegmentSamples } from './segment-samples';
 import type { Track } from './track';
 import type { TimeRange } from './types';
@@ -13,17 +12,14 @@ export interface TrackSchedule {
 interface PrepareOptions {
   /** The one of the context where the tracks will sound. */
   sampleRate: number;
-  /**
-   * Copies the segments into a single one. Rendering offline takes longer with each segment, while
-   * live playback has to start without waiting for the copy.
-   */
-  joinSegments?: boolean;
 }
 
 /** A track with its audio ready to start at once. */
 export interface PreparedTrack {
   track: Track;
   audible: boolean;
+  volume: number;
+  pan: number;
   /** What sounds, with the effects applied. */
   clip: Clip;
   /** Timeline position of the first sample of `clip`. */
@@ -68,12 +64,17 @@ export function prepareTracks(
     if (endMs <= range.startMs || startMs >= range.endMs) continue;
 
     const audible = isAudible(track, tracks);
+    const { volume, pan } = track;
     const played = applyEffects(track, clip, options);
-    prepared.push(
-      loop
-        ? { track, audible, clip: copyRange(played, range, startMs), ...range }
-        : { track, audible, clip: played, startMs, endMs },
-    );
+    prepared.push({
+      track,
+      audible,
+      volume,
+      pan,
+      ...(loop
+        ? { clip: copyRange(played, range, startMs), ...range }
+        : { clip: played, startMs, endMs }),
+    });
   }
 
   return prepared;
@@ -83,13 +84,8 @@ export function prepareTracks(
  * The original audio is used without copying it, unless the track has effects to apply. With another
  * sample rate, segments cannot start on exact samples of the context and would click if not joined.
  */
-function applyEffects(
-  track: Track,
-  clip: Clip,
-  { sampleRate, joinSegments = false }: PrepareOptions,
-): Clip {
-  const mustJoin = joinSegments || clip.sampleRate !== sampleRate;
-  if (!mustJoin && !track.effects.hasActiveEffects) return clip;
+function applyEffects(track: Track, clip: Clip, { sampleRate }: PrepareOptions): Clip {
+  if (clip.sampleRate === sampleRate && !track.effects.hasActiveEffects) return clip;
   return new Clip(track.effects.applyEffects(clip.getAudioBuffer()));
 }
 
@@ -106,12 +102,13 @@ export function startTracks(
 ): ScheduledTrack[] {
   const scheduled: ScheduledTrack[] = [];
 
-  for (const { track, audible, clip, startMs, endMs } of prepared) {
+  for (const preparedTrack of prepared) {
+    const { track, clip, startMs, endMs } = preparedTrack;
     if (endMs <= fromMs) continue;
 
     const audibleFromMs = Math.max(startMs, fromMs);
     const time = startTime + (audibleFromMs - fromMs) / 1000;
-    const { input, ...nodes } = connectTrack(track, audible, clip.channels, destination);
+    const { input, ...nodes } = connectTrack(preparedTrack, destination);
     const sources = loop
       ? [startLoop(input, clip.getAudioBuffer(), time, (audibleFromMs - startMs) / 1000)]
       : startSegments(input, clip, time, {
@@ -174,50 +171,6 @@ function createSource(input: AudioNode, buffer: AudioBuffer): AudioBufferSourceN
   return source;
 }
 
-/**
- * Renders a range of the timeline with the given tracks, even if they are muted. The result has
- * one channel if all of them are mono and centred, and two otherwise.
- */
-export async function renderTracks(
-  tracks: readonly Track[],
-  { startMs, endMs }: TimeRange,
-  sampleRate: number,
-): Promise<AudioBuffer> {
-  // Audio that starts between two samples may be interpolated, which alters it.
-  const startSample = Math.round((startMs / 1000) * sampleRate);
-  const endSample = Math.round((endMs / 1000) * sampleRate);
-  const range = {
-    startMs: (startSample / sampleRate) * 1000,
-    endMs: (endSample / sampleRate) * 1000,
-  };
-
-  const prepared = prepareTracks(tracks, { range }, { sampleRate, joinSegments: true }).map(
-    (p) => ({
-      ...p,
-      audible: true,
-    }),
-  );
-  if (endSample <= startSample || prepared.length === 0) {
-    throw new Error('Export region contains no audio');
-  }
-
-  const isMono = prepared.every(({ track, clip }) => clip.channels === 1 && track.pan === 0);
-  const context = new OfflineAudioContext(isMono ? 1 : 2, endSample - startSample, sampleRate);
-  startTracks(prepared, context.destination, { range }, { startTime: 0 });
-  return context.startRendering();
-}
-
-/**
- * Decoding filters the audio when it changes its rate. A source node in a context with another rate
- * only interpolates in Chrome, which adds false tones and dulls the high ones.
- */
-export async function resample(buffer: AudioBuffer, sampleRate: number): Promise<AudioBuffer> {
-  if (buffer.sampleRate === sampleRate) return buffer;
-
-  const context = new OfflineAudioContext(1, 1, sampleRate);
-  return context.decodeAudioData(await encodeWAV(buffer, 32).arrayBuffer());
-}
-
 /** Stops the tracks at a time of their context, or now. */
 export function stopTracks(scheduled: readonly ScheduledTrack[], time?: number): void {
   for (const { sources } of scheduled) {
@@ -241,27 +194,29 @@ export function changeSmoothly(node: AudioNode, param: AudioParam, value: number
  * The panner adds the channel it moves away to the other one. In a mono track both are the same
  * audio, so this compensates the sum to keep its level on the side it is panned to.
  */
-function getGain(track: Track, audible: boolean, channels: number): number {
+function getGain(
+  { volume, pan }: Pick<Track, 'volume' | 'pan'>,
+  audible: boolean,
+  channels: number,
+): number {
   if (!audible) return 0;
-  if (channels !== 1) return track.volume;
-  return track.volume / (1 + Math.sin((Math.abs(track.pan) * Math.PI) / 2));
+  if (channels !== 1) return volume;
+  return volume / (1 + Math.sin((Math.abs(pan) * Math.PI) / 2));
 }
 
 function connectTrack(
-  track: Track,
-  audible: boolean,
-  channels: number,
+  { volume, pan, audible, clip }: PreparedTrack,
   destination: AudioNode,
 ): { input: AudioNode; gain: GainNode; panner: StereoPannerNode } {
   const { context } = destination;
   const gain = context.createGain();
-  gain.gain.value = getGain(track, audible, channels);
+  gain.gain.value = getGain({ volume, pan }, audible, clip.channels);
 
   const panner = context.createStereoPanner();
   // With the default configuration, a centred mono track loses 3 dB.
   panner.channelCount = 2;
   panner.channelCountMode = 'explicit';
-  panner.pan.value = track.pan;
+  panner.pan.value = pan;
 
   gain.connect(panner).connect(destination);
   return { input: gain, gain, panner };
@@ -271,7 +226,7 @@ function connectTrack(
  * Copies a range of the timeline, with silence where the clip does not reach. All tracks get the
  * same length, so they stay in sync when they repeat.
  */
-function copyRange(clip: Clip, range: TimeRange, clipStartMs: number): Clip {
+export function copyRange(clip: Clip, range: TimeRange, clipStartMs: number): Clip {
   const { sampleRate, channels, segments } = clip;
   const toSamples = (ms: number) => Math.round((ms / 1000) * sampleRate);
   const start = toSamples(range.startMs - clipStartMs);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { encodeWAV, LocalProcessor } from '../local-processor';
+import { LocalProcessor } from '../local-processor';
+import { encodeWAV, encodeWAVHeader } from '../wav';
 
 function createMockAudioBuffer(channels = 1, length = 44100, sampleRate = 44100): AudioBuffer {
   const channelData: Float32Array[] = [];
@@ -120,5 +121,13 @@ describe('encodeWAV', () => {
     const arr = new Uint8Array(await blob.arrayBuffer());
     const view = new DataView(arr.buffer);
     expect(view.getUint16(20, true)).toBe(0x0003);
+  });
+
+  it('rejects audio that does not fit in the size field of the header', () => {
+    const format = { sampleRate: 48000, channels: 2, bitDepth: 32 } as const;
+    const longest = Math.floor((0xffffffff - 36) / 8);
+
+    expect(() => encodeWAVHeader({ ...format, length: longest })).not.toThrow();
+    expect(() => encodeWAVHeader({ ...format, length: longest + 1 })).toThrow('4 GB');
   });
 });

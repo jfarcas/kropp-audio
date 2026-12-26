@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnsupportedFormatError } from '../decoder';
 import { KroppAudioEngine } from '../engine';
-import { encodeWAV } from '../local-processor';
+import { encodeWAV } from '../wav';
 import { createRampAudioBuffer, readMonoFloatWAV } from './browser-test-utils';
 
 const SAMPLE_RATE = 8000;

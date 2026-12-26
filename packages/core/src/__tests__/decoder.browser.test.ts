@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Decoder, UnsupportedFormatError } from '../decoder';
 import { KroppAudioEngine } from '../engine';
-import { encodeWAV } from '../local-processor';
+import { encodeWAV } from '../wav';
 import { createConstantAudioBuffer } from './browser-test-utils';
 
 const createWAV = () =>
