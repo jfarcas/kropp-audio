@@ -198,6 +198,21 @@ describe('KroppAudioEngine.addTrackFromMedia', () => {
       await waitFor(() => expect(ended).toHaveBeenCalledOnce());
     });
 
+    it('ends without playing when it starts after the end of the audio', async () => {
+      const positions: number[] = [];
+      const ended = vi.fn();
+      engine.on('playback:ended', ended);
+      const { url, peaks } = createSource();
+      await engine.addTrackFromMedia({ url, peaks: { ...peaks, durationMs: DURATION_MS + 500 } });
+      engine.seek(DURATION_MS + 200);
+      engine.on('playback:time', ({ timeMs }) => positions.push(timeMs));
+
+      await engine.play();
+      await waitFor(() => expect(ended).toHaveBeenCalledOnce());
+
+      expect(positions).toEqual([DURATION_MS + 200]);
+    });
+
     it('plays only the selection', async () => {
       const positions: number[] = [];
       const ended = vi.fn();
@@ -331,6 +346,288 @@ describe('KroppAudioEngine.addTrackFromMedia', () => {
     });
   });
 
+  describe('edits', () => {
+    type Step = (engine: KroppAudioEngine, track: Track) => unknown;
+    const cut =
+      (startMs: number, endMs: number): Step =>
+      (_, track) => {
+        track.setSelection(startMs, endMs);
+        track.cut();
+      };
+    const undo: Step = (engine) => engine.undo();
+    const redo: Step = (engine) => engine.redo();
+    const steps: Step[] = [
+      cut(500, 1000),
+      // Around the previous cut, so it removes audio from both sides of it.
+      cut(400, 700),
+      (engine, track) => {
+        track.setSelection(0, 100);
+        track.addSelection(1000, 1234.5);
+        engine.cutSelections();
+      },
+      (_, track) => track.setFadeIn(300, 'exponential'),
+      (_, track) => {
+        track.setSelection(200, 900);
+        track.addSelection(1500, 2000);
+        track.trim();
+      },
+      undo,
+      undo,
+      undo,
+      redo,
+      cut(0, 50),
+      undo,
+      undo,
+      undo,
+      undo,
+    ];
+
+    it('describes them as those of a decoded track', async () => {
+      const decodedEngine = new KroppAudioEngine({ sampleRate: SAMPLE_RATE });
+      const decoded = decodedEngine.addTrack(new Clip(ramp));
+      const track = await addMedia();
+
+      const edits = steps.map((step) => {
+        step(decodedEngine, decoded);
+        step(engine, track);
+        expect(track.getEdit()).toEqual(decoded.getEdit());
+        expect(engine.getTimeline().durationMs).toBe(decodedEngine.getTimeline().durationMs);
+        return track.getEdit();
+      });
+
+      expect(edits[1].segments).toEqual([
+        { startMs: 0, endMs: 400 },
+        { startMs: 1200, endMs: DURATION_MS },
+      ]);
+      expect(edits.at(-1)?.segments).toEqual([{ startMs: 0, endMs: DURATION_MS }]);
+      decodedEngine.destroy();
+    });
+  });
+
+  describePlayback('playback of a cut track', () => {
+    const REMOVED_LEVEL = 0.8;
+    const KEPT_LEVEL = 0.1;
+    /** The time after a jump in which what is heard can still be from before it. */
+    const SETTLING_MS = 100;
+
+    /** Loud only in the part from 1000 to 2000 ms. */
+    function createLoudPart(): AudioBuffer {
+      const buffer = createConstantAudioBuffer({
+        length: LENGTH,
+        sampleRate: SAMPLE_RATE,
+        value: KEPT_LEVEL,
+      });
+      buffer.getChannelData(0).fill(REMOVED_LEVEL, SAMPLE_RATE, 2 * SAMPLE_RATE);
+      return buffer;
+    }
+
+    function cut(track: Track, startMs: number, endMs: number): void {
+      track.setSelection(startMs, endMs);
+      track.cut();
+    }
+
+    function expectSourceAtPlayhead(toSourceMs: (timeMs: number) => number): void {
+      const sourceMs = currentLevel() * DURATION_MS;
+      expect(Math.abs(sourceMs - toSourceMs(playheadMs()))).toBeLessThan(TOLERANCE_MS);
+    }
+
+    /** What has been heard in the last 700 ms. */
+    function getRecentSamples(): Float32Array {
+      const samples = new Float32Array(output.fftSize);
+      output.getFloatTimeDomainData(samples);
+      return samples;
+    }
+
+    it('jumps over the removed audio without moving the playhead', async () => {
+      const positions: number[] = [];
+      engine.on('playback:time', ({ timeMs }) => positions.push(timeMs));
+      const track = await addMedia();
+      cut(track, 1000, 2500);
+      engine.seek(700);
+
+      await engine.play();
+      await waitForPlayhead(850);
+      expectSourceAtPlayhead((ms) => ms);
+      await waitForPlayhead(1000 + SETTLING_MS);
+
+      expectSourceAtPlayhead((ms) => ms + 1500);
+      const steps = positions.slice(1).map((ms, i) => ms - positions[i]);
+      expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...steps.slice(1))).toBeLessThan(TOLERANCE_MS);
+    });
+
+    it('does not let the removed audio be heard, and leaves only a short gap', async () => {
+      const track = await addMedia(createLoudPart());
+      output.fftSize = 32768;
+      cut(track, 1000, 2000);
+      engine.seek(500);
+
+      await engine.play();
+      await waitForPlayhead(1400);
+
+      const samples = getRecentSamples();
+      expect(Math.max(...samples)).toBeLessThan(KEPT_LEVEL * 1.1);
+      const silentMs = (samples.filter((v) => v < KEPT_LEVEL / 2).length / SAMPLE_RATE) * 1000;
+      expect(silentMs).toBeLessThan(200);
+    });
+
+    it('does not let the audio after the last part be heard', async () => {
+      const ended = vi.fn();
+      engine.on('playback:ended', ended);
+      const track = await addMedia(createLoudPart());
+      output.fftSize = 32768;
+      track.setSelection(0, 1000);
+      track.trim();
+      engine.seek(600);
+
+      await engine.play();
+      await waitFor(() => expect(ended).toHaveBeenCalledOnce());
+
+      expect(Math.max(...getRecentSamples())).toBeLessThan(KEPT_LEVEL * 1.1);
+    });
+
+    it('stays at the same time of the timeline when a cut or an undo changes the audio', async () => {
+      const track = await addMedia();
+      engine.seek(1000);
+      await engine.play();
+      await waitForPlayhead(1100);
+
+      cut(track, 0, 1000);
+      const cutAtMs = playheadMs();
+      await waitForPlayhead(cutAtMs + SETTLING_MS);
+      expectSourceAtPlayhead((ms) => ms + 1000);
+      expect(playheadMs()).toBeLessThan(cutAtMs + 600);
+
+      engine.undo();
+      const undoneAtMs = playheadMs();
+      await waitForPlayhead(undoneAtMs + SETTLING_MS);
+      expectSourceAtPlayhead((ms) => ms);
+      expect(playheadMs()).toBeLessThan(undoneAtMs + 600);
+    });
+
+    it('is not interrupted by a cut further on', async () => {
+      const seeking = vi.fn();
+      const track = await addMedia();
+      await engine.play();
+      await waitForPlayhead(200);
+      getElement(track).addEventListener('seeking', seeking);
+
+      cut(track, 3000, 3500);
+      await waitForPlayhead(400);
+
+      expect(seeking).not.toHaveBeenCalled();
+      expectSoundAtPlayhead();
+    });
+
+    it('goes on without a gap when the next cut is undone just before it', async () => {
+      const track = await addMedia(constant);
+      output.fftSize = 32768;
+      cut(track, 1000, 2000);
+      engine.seek(200);
+      await engine.play();
+      await waitForPlayhead(850);
+
+      engine.undo();
+      await waitForPlayhead(1250);
+
+      const silent = getRecentSamples().filter((v) => v < 0.2);
+      expect(silent.length).toBe(0);
+    });
+
+    it('plays the audio that an undo brings back at the end', async () => {
+      const track = await addMedia();
+      cut(track, 1000, DURATION_MS);
+      engine.seek(700);
+      await engine.play();
+      await waitForPlayhead(800);
+
+      engine.undo();
+      await waitForPlayhead(1200);
+
+      expectSoundAtPlayhead();
+    });
+
+    it.each([
+      ['everything', 0],
+      ['from before the playhead to the end', 500],
+    ])('ends when a cut removes %s', async (_, startMs) => {
+      const ended = vi.fn();
+      engine.on('playback:ended', ended);
+      const track = await addMedia();
+      engine.seek(1000);
+      await engine.play();
+      await waitForPlayhead(1100);
+
+      cut(track, startMs, DURATION_MS);
+
+      await waitFor(() => expect(ended).toHaveBeenCalledOnce());
+      expect(getElement(track).paused).toBe(true);
+    });
+
+    it('follows the fades in the time of the cut track', async () => {
+      const track = await addMedia(constant);
+      cut(track, 0, 2000);
+      track.setFadeIn(2000);
+      engine.seek(1000);
+
+      await engine.play();
+      await waitForPlayhead(1300);
+
+      const expected = (0.4 * playheadMs()) / 2000;
+      expect(Math.abs(currentLevel() - expected)).toBeLessThan(0.04);
+    });
+
+    describe('skipping the gaps', () => {
+      const isSelected = (ms: number) => (ms >= 500 && ms <= 900) || (ms >= 2500 && ms <= 2900);
+
+      async function addSelected(): Promise<number[]> {
+        const positions: number[] = [];
+        const track = await addMedia();
+        track.addSelection(2500, 2900);
+        track.addSelection(500, 900);
+        engine.on('playback:time', ({ timeMs }) => positions.push(timeMs));
+        return positions;
+      }
+
+      it('plays only the selected regions', async () => {
+        const ended = vi.fn();
+        engine.on('playback:ended', ended);
+        const positions = await addSelected();
+
+        await engine.playSelection({ skipGaps: true });
+        await waitForPlayhead(2500 + SETTLING_MS);
+        expectSoundAtPlayhead();
+        await waitFor(() => expect(ended).toHaveBeenCalledOnce());
+
+        expect(positions.every(isSelected)).toBe(true);
+      });
+
+      it('repeats only the selected regions in a loop', async () => {
+        const positions = await addSelected();
+        const countRestarts = () =>
+          positions.filter((ms, i) => ms < (positions[i - 1] ?? 0)).length;
+
+        await engine.playSelection({ skipGaps: true, loop: true });
+        await waitFor(() => expect(countRestarts()).toBeGreaterThanOrEqual(2));
+
+        expect(positions.every(isSelected)).toBe(true);
+      });
+
+      it('also jumps over a cut inside a region', async () => {
+        const track = await addMedia();
+        cut(track, 1000, 2000);
+        track.addSelection(100, 300);
+        track.addSelection(800, 1300);
+
+        await engine.playSelection({ skipGaps: true });
+        await waitForPlayhead(800 + SETTLING_MS);
+        expectSourceAtPlayhead((ms) => ms);
+        await waitForPlayhead(1000 + SETTLING_MS);
+        expectSourceAtPlayhead((ms) => ms + 1000);
+      });
+    });
+  });
+
   describe('what is not available', () => {
     it.each<[string, (track: Track) => unknown]>([
       ['pan', (track) => (track.pan = 0.5)],
@@ -338,8 +635,6 @@ describe('KroppAudioEngine.addTrackFromMedia', () => {
       ['volume automation', (track) => track.addVolumePoint(0, 0.5)],
       ['pan automation', (track) => track.addPanPoint(0, 0.5)],
       ['moving the track', (track) => track.setOffset(1000)],
-      ['cut', (track) => track.cut()],
-      ['trim', (track) => track.trim()],
     ])('rejects %s and leaves no undo step', async (_, change) => {
       const track = await addMedia();
       track.setSelection(1000, 2000);
@@ -361,15 +656,6 @@ describe('KroppAudioEngine.addTrackFromMedia', () => {
 
       await expect(engine.exportWAV()).rejects.toThrow(NotDecodedError);
       await expect(engine.exportWAV({ trackId: track.id })).rejects.toThrow(NotDecodedError);
-    });
-
-    it('rejects skipGaps', async () => {
-      const track = await addMedia();
-      track.setSelection(0, 1000);
-      track.addSelection(2000, 3000);
-
-      await expect(engine.playSelection({ skipGaps: true })).rejects.toThrow(NotDecodedError);
-      expect(engine.isPlaying).toBe(false);
     });
 
     it('rejects any other track next to it', async () => {

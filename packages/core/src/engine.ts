@@ -233,7 +233,8 @@ export class KroppAudioEngine {
 
   /**
    * Adds long audio without decoding it, so it takes little memory. It has to be the only track.
-   * It cannot be cut or exported, and has no pan, effects or automation.
+   * It can be cut, but not exported or moved, and has no pan, effects or automation. At each cut,
+   * playback jumps over the removed audio, with a possible short gap.
    *
    * For exact positions, use WAV or MP3 with a constant bit rate. In Chrome, an MP3 with a variable
    * one can sound seconds away from the playhead after seeking.
@@ -483,12 +484,9 @@ export class KroppAudioEngine {
       .slice(1)
       .map(([startMs], i) => ({ startMs: regions[i][1], endMs: startMs }));
 
-    const skipGaps = options?.skipGaps ?? false;
-    if (skipGaps && clip.media) throw new NotDecodedError('skipGaps');
-
     await this.resumeAudioContext();
     this.stopPlayback();
-    this.startPlayback({ range, gaps: skipGaps ? gaps : [], loop: options?.loop });
+    this.startPlayback({ range, gaps: options?.skipGaps ? gaps : [], loop: options?.loop });
   }
 
   /** The regions have whole samples, so each one starts exactly where the previous one ends. */
@@ -582,14 +580,21 @@ export class KroppAudioEngine {
       tracksOutput,
       replacedAt: startTime,
       scheduledTracks: startTracks(prepared, tracksOutput, schedule, { startTime }),
-      mediaPlayer: this.startMediaPlayer(tracksOutput, { range, loop }),
+      mediaPlayer: this.startMediaPlayer(tracksOutput, {
+        // An edit can move the end of the timeline.
+        ranges: getPlayedRanges({
+          range: untilTimelineEnd ? { ...range, endMs: Number.POSITIVE_INFINITY } : range,
+          gaps,
+        }),
+        loop,
+      }),
       timer: setInterval(() => this.updatePlayback(), 16),
     };
   }
 
   private startMediaPlayer(
     destination: AudioNode,
-    options: Pick<Playback, 'range' | 'loop'>,
+    options: { ranges: readonly TimeRange[]; loop: boolean },
   ): MediaPlayer | null {
     const track = this.getMediaTrack();
     const audio = track?.getClip()?.media;

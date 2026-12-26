@@ -357,7 +357,6 @@ export class Track {
   ): Pick<UndoAction, 'execute' | 'undo'> {
     const original = this.clip;
     if (!original) throw new Error('No clip loaded');
-    this.requireDecodedAudio('cuts');
 
     // The regions can change after the edit, and redoing it needs the original times.
     const ranges = removed.map(({ startMs, endMs }) => ({ startMs, endMs }));

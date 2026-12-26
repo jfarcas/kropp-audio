@@ -101,8 +101,9 @@ engine.on('playback:error', ({ error }) => {}); // for example, when the URL exp
 - The server has to accept range requests, or seeking does not work. If it is on another origin, it also has to allow CORS.
 - Use WAV, or MP3 with a constant bit rate. In Chrome, an MP3 with a variable bit rate can sound seconds away from the playhead after seeking.
 - Tested in Chrome and Firefox. Playback has not been checked in Safari.
-- It has to be the only track. Drawing, playing, seeking, selecting, volume, mute and fades work.
-- Cuts and `skipGaps` are not available yet. Pan, effects, automation, moving the track and `exportWAV` are not available either. All of them throw `NotDecodedError`.
+- It has to be the only track. Drawing, playing, seeking, selecting, cutting, undoing, volume, mute, fades, `skipGaps` and `getEdit()` work.
+- At each cut, playback jumps over the removed audio, which is not heard. The jump can leave a short gap, longer if the audio there has not been downloaded yet. `getEdit()` gives the exact cut.
+- Pan, effects, automation, moving the track and `exportWAV` are not available. They throw `NotDecodedError`.
 
 ## Producing the file outside the browser
 
