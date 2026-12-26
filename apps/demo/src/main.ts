@@ -2,6 +2,7 @@ import {
   type Effect,
   type EffectType,
   KroppAudioEngine,
+  type TimeRange,
   type Track,
   type TrackOptions,
 } from '@kropp-audio/core';
@@ -26,11 +27,17 @@ const btnCut = document.getElementById('btn-cut') as HTMLButtonElement;
 const btnTrim = document.getElementById('btn-trim') as HTMLButtonElement;
 const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
 const btnMarker = document.getElementById('btn-marker') as HTMLButtonElement;
+const markerForm = document.getElementById('marker-form') as HTMLFormElement;
+const markerNameInput = document.getElementById('marker-name') as HTMLInputElement;
 const btnClearMarkers = document.getElementById('btn-clear-markers') as HTMLButtonElement;
 const btnFadeIn = document.getElementById('btn-fade-in') as HTMLButtonElement;
 const btnFadeOut = document.getElementById('btn-fade-out') as HTMLButtonElement;
 const btnVolDrop = document.getElementById('btn-vol-drop') as HTMLButtonElement;
 const editModeSelect = document.getElementById('edit-mode') as HTMLSelectElement;
+const selectionForm = document.getElementById('selection-form') as HTMLFormElement;
+const selectionStartInput = document.getElementById('selection-start') as HTMLInputElement;
+const selectionEndInput = document.getElementById('selection-end') as HTMLInputElement;
+const btnSelect = document.getElementById('btn-select') as HTMLButtonElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const exportBitDepth = document.getElementById('export-bit-depth') as HTMLSelectElement;
@@ -104,13 +111,25 @@ const EFFECT_CONTROLS: Partial<Record<EffectType, (NumberControl | ChoiceControl
 let engine: KroppAudioEngine | null = null;
 let renderer: Canvas2DRenderer | null = null;
 let activeTrackId: string | null = null;
+/** The one that is being dragged in the list. */
+let draggedTrackId: string | null = null;
 
 function formatTime(ms: number): string {
-  const totalSeconds = ms / 1000;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-  const milliseconds = Math.floor(ms % 1000);
+  const totalMs = Math.round(ms);
+  const minutes = Math.floor(totalMs / 60_000);
+  const seconds = Math.floor((totalMs % 60_000) / 1000);
+  const milliseconds = totalMs % 1000;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`;
+}
+
+/** Reads milliseconds or MM:SS.mmm. Returns null if it is something else. */
+function parseTime(text: string): number | null {
+  const value = text.trim();
+  if (/^\d+(\.\d+)?$/.test(value)) return Number(value);
+  const match = /^(\d+):([0-5]?\d)(?:\.(\d{1,3}))?$/.exec(value);
+  if (!match) return null;
+  const [, minutes, seconds, fraction = ''] = match;
+  return Number(minutes) * 60_000 + Number(seconds) * 1000 + Number(fraction.padEnd(3, '0'));
 }
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -146,8 +165,18 @@ function updateToolbar() {
   }
 
   const activeTrack = getActiveTrack();
-  for (const button of [btnSplit, btnMarker, btnFadeIn, btnFadeOut, btnVolDrop, btnExport]) {
-    button.disabled = !activeTrack;
+  for (const control of [
+    btnSplit,
+    btnMarker,
+    btnFadeIn,
+    btnFadeOut,
+    btnVolDrop,
+    btnExport,
+    btnSelect,
+    selectionStartInput,
+    selectionEndInput,
+  ]) {
+    control.disabled = !activeTrack;
   }
   btnClearMarkers.disabled = !activeTrack || getMarkers(activeTrack).length === 0;
 
@@ -183,8 +212,22 @@ function updateInfoBar() {
     (r) => `${formatTime(offsetMs + r.startMs)} - ${formatTime(offsetMs + r.endMs)}`,
   );
   infoSelection.textContent = `Selection: ${ranges.join(', ') || 'none'}`;
+  const range = activeTrack && getSelectedRange(activeTrack);
+  selectionStartInput.value = range ? formatTime(range.startMs) : '';
+  selectionEndInput.value = range ? formatTime(range.endMs) : '';
 
   updateToolbar();
+}
+
+/** From the start of the first selected region to the end of the last one, in timeline time. */
+function getSelectedRange(track: Track): TimeRange | null {
+  const regions = track.getSelectedRegions();
+  if (regions.length === 0) return null;
+  const offsetMs = track.getClip()?.getOffsetMs() ?? 0;
+  return {
+    startMs: offsetMs + Math.min(...regions.map((r) => r.startMs)),
+    endMs: offsetMs + Math.max(...regions.map((r) => r.endMs)),
+  };
 }
 
 /** Limits what has been typed to the range of the field. Returns null if it is not a number. */
@@ -286,15 +329,35 @@ function updateEffectsList(trackId: string) {
   if (track && list) renderEffectsList(list, track);
 }
 
-/** Moves a track up or down in the list. */
-function moveTrack(trackId: string, step: 1 | -1) {
-  if (!engine) return;
-  const ids = engine.getAllTracks().map((track) => track.id);
-  const index = ids.indexOf(trackId);
-  const target = index + step;
-  if (target < 0 || target >= ids.length) return;
-  [ids[index], ids[target]] = [ids[target], ids[index]];
-  engine.reorderTracks(ids);
+const getTrackIds = () => engine?.getAllTracks().map((track) => track.id) ?? [];
+
+function moveTrack(trackId: string, toIndex: number) {
+  const ids = getTrackIds();
+  if (toIndex < 0 || toIndex >= ids.length) return;
+  ids.splice(toIndex, 0, ...ids.splice(ids.indexOf(trackId), 1));
+  engine?.reorderTracks(ids);
+}
+
+/** The place in the list of the dragged track if it is dropped at that height of the page. */
+function getDropIndex(trackId: string, clientY: number): number {
+  const isAbove = (header: Element) => {
+    const { top, height } = header.getBoundingClientRect();
+    return top + height / 2 < clientY;
+  };
+  const headersAbove = [...trackList.children].filter(isAbove).length;
+  return headersAbove > getTrackIds().indexOf(trackId) ? headersAbove - 1 : headersAbove;
+}
+
+/** Marks the edge where the dragged track will land. No edge is marked if it stays in its place. */
+function showDropIndex(fromIndex: number, toIndex: number) {
+  [...trackList.children].forEach((header, index) => {
+    header.classList.toggle('drop-before', index === toIndex && toIndex < fromIndex);
+    header.classList.toggle('drop-after', index === toIndex && toIndex > fromIndex);
+  });
+}
+
+function hideDropIndex() {
+  for (const header of trackList.children) header.classList.remove('drop-before', 'drop-after');
 }
 
 function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
@@ -308,6 +371,7 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
 
   header.innerHTML = `
     <div class="track-name">
+      <span class="track-grip" draggable="true" title="Drag to reorder">\u283f</span>
       <input type="text" data-field="name" />
       <button class="btn-remove-track" data-action="remove" title="Remove">\u00d7</button>
     </div>
@@ -353,8 +417,23 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   const nameInput = header.querySelector('[data-field="name"]') as HTMLInputElement;
   nameInput.value = track.name;
   nameInput.addEventListener('change', () => {
-    const t = engine?.getTrack(trackId);
-    if (t) t.name = nameInput.value;
+    const name = nameInput.value.trim();
+    if (name) track.name = name;
+    nameInput.value = track.name;
+  });
+
+  const grip = header.querySelector('.track-grip') as HTMLSpanElement;
+  grip.addEventListener('dragstart', (e) => {
+    draggedTrackId = trackId;
+    header.classList.add('dragging');
+    // Without text, so it cannot be dropped in the text fields.
+    e.dataTransfer?.setData('application/x-kropp-track', trackId);
+    e.dataTransfer?.setDragImage(header, 0, 0);
+  });
+  grip.addEventListener('dragend', () => {
+    draggedTrackId = null;
+    header.classList.remove('dragging');
+    hideDropIndex();
   });
 
   const offsetInput = header.querySelector('[data-field="offset"]') as HTMLInputElement;
@@ -371,10 +450,10 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   });
 
   header.querySelector('[data-action="move-up"]')?.addEventListener('click', () => {
-    moveTrack(trackId, -1);
+    moveTrack(trackId, getTrackIds().indexOf(trackId) - 1);
   });
   header.querySelector('[data-action="move-down"]')?.addEventListener('click', () => {
-    moveTrack(trackId, 1);
+    moveTrack(trackId, getTrackIds().indexOf(trackId) + 1);
   });
 
   header.querySelector('[data-action="remove"]')?.addEventListener('click', (e) => {
@@ -711,14 +790,15 @@ function getPlayheadInClip(track: Track): number | null {
   return null;
 }
 
-btnMarker.addEventListener('click', () => {
+markerForm.addEventListener('submit', (e) => {
+  e.preventDefault();
   const track = getActiveTrack();
   if (!track) return;
   const timeMs = getPlayheadInClip(track);
   if (timeMs === null) return;
-  const label = String(getMarkers(track).length + 1);
-  const marker = track.regions.createRegion(timeMs, timeMs, 'marker');
-  track.regions.updateRegion(marker.id, { label });
+  const label = markerNameInput.value.trim() || String(getMarkers(track).length + 1);
+  track.regions.createRegion(timeMs, timeMs, 'marker', label);
+  markerNameInput.value = '';
   infoStatus.textContent = `Marker ${label} added`;
   updateToolbar();
 });
@@ -726,9 +806,36 @@ btnMarker.addEventListener('click', () => {
 btnClearMarkers.addEventListener('click', () => {
   const track = getActiveTrack();
   if (!track) return;
-  for (const { id } of getMarkers(track)) track.regions.removeRegion(id);
+  track.regions.removeRegions(getMarkers(track).map(({ id }) => id));
   infoStatus.textContent = 'Markers removed';
   updateToolbar();
+});
+
+/** Selects a range of the timeline in a track. Returns why it cannot, or null if it is done. */
+function selectRange(track: Track, startText: string, endText: string): string | null {
+  const startMs = parseTime(startText);
+  const endMs = parseTime(endText);
+  if (startMs === null || endMs === null) {
+    return 'Type the start and the end in ms or as MM:SS.mmm';
+  }
+  if (endMs <= startMs) return 'The end of the selection must be after its start';
+
+  const offsetMs = track.getClip()?.getOffsetMs() ?? 0;
+  const trackEndMs = offsetMs + track.durationMs;
+  // The times that the page shows are rounded, and they have to be accepted.
+  if (startMs < Math.round(offsetMs) || endMs > Math.round(trackEndMs)) {
+    return `The track goes from ${formatTime(offsetMs)} to ${formatTime(trackEndMs)}`;
+  }
+  track.setSelection(Math.max(0, startMs - offsetMs), Math.min(endMs - offsetMs, track.durationMs));
+  return null;
+}
+
+selectionForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const track = getActiveTrack();
+  if (!track) return;
+  const problem = selectRange(track, selectionStartInput.value, selectionEndInput.value);
+  infoStatus.textContent = problem ?? 'Selection changed';
 });
 
 btnFadeIn.addEventListener('click', () => getActiveTrack()?.setFadeIn(FADE_MS));
@@ -774,16 +881,13 @@ btnExport.addEventListener('click', async () => {
 
   const trackId = activeTrackId;
   const track = engine.getTrack(trackId);
-  const regions = track?.getSelectedRegions() ?? [];
+  const region = track && getSelectedRange(track);
   const format = getExportFormat();
 
   infoStatus.textContent = 'Exporting...';
   try {
-    if (regions.length > 0) {
-      const offsetMs = track?.getClip()?.getOffsetMs() ?? 0;
-      const startMs = offsetMs + Math.min(...regions.map((r) => r.startMs));
-      const endMs = offsetMs + Math.max(...regions.map((r) => r.endMs));
-      await engine.exportWAV({ ...format, trackId, region: { startMs, endMs } });
+    if (region) {
+      await engine.exportWAV({ ...format, trackId, region });
       infoStatus.textContent = `Exported ${format.bitDepth}-bit selection!`;
     } else {
       await engine.exportWAV({ ...format, trackId });
@@ -814,6 +918,26 @@ function setupCanvasInteraction() {
   canvasEl.addEventListener('mousedown', (e: MouseEvent) => {
     const track = renderer?.getTrackFromY(e.clientY - canvasEl.getBoundingClientRect().top);
     if (track) setActiveTrack(track.id);
+  });
+
+  const showDropPlace = (e: DragEvent) => {
+    if (!draggedTrackId) return;
+    e.preventDefault();
+    const fromIndex = getTrackIds().indexOf(draggedTrackId);
+    showDropIndex(fromIndex, getDropIndex(draggedTrackId, e.clientY));
+  };
+  trackList.addEventListener('dragenter', showDropPlace);
+  trackList.addEventListener('dragover', showDropPlace);
+  trackList.addEventListener('dragleave', ({ clientX, clientY }) => {
+    // It is also received when the pointer goes from one header to another.
+    const { left, right, top, bottom } = trackList.getBoundingClientRect();
+    const isInside = clientX > left && clientX < right && clientY > top && clientY < bottom;
+    if (!isInside) hideDropIndex();
+  });
+  trackList.addEventListener('drop', (e) => {
+    if (!draggedTrackId) return;
+    e.preventDefault();
+    moveTrack(draggedTrackId, getDropIndex(draggedTrackId, e.clientY));
   });
 
   trackList.addEventListener('scroll', () => {

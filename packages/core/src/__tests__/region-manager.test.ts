@@ -99,4 +99,29 @@ describe('RegionManager', () => {
     expect(r.startMs).toBe(1500);
     expect(r.endMs).toBe(2500);
   });
+
+  it('creates a region with a label', () => {
+    const mgr = createManager();
+    expect(mgr.createRegion(1000, 1000, 'marker', 'Chorus').label).toBe('Chorus');
+  });
+
+  it('removes several regions', () => {
+    const mgr = createManager();
+    const [first, second, third] = [1000, 2000, 3000].map((ms) => mgr.createRegion(ms, ms));
+    mgr.removeRegions([first.id, third.id]);
+    expect(mgr.getAllRegions()).toEqual([second]);
+  });
+
+  it('keeps the changes made after removing time when it is reverted', () => {
+    const mgr = createManager();
+    const [first, , third] = [1000, 2500, 6000, 9000].map((ms) => mgr.createRegion(ms, ms));
+    const restore = mgr.removeTime([{ startMs: 2000, endMs: 3000 }]);
+    mgr.createRegion(7000, 7000);
+    mgr.moveRegion(third.id, 500);
+    mgr.removeRegion(first.id);
+
+    restore();
+
+    expect(mgr.getAllRegions().map(({ startMs }) => startMs)).toEqual([2500, 6500, 8000, 9000]);
+  });
 });

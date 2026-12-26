@@ -97,6 +97,23 @@ describe('KroppAudioEngine', () => {
     expect(engine.getAllTracks()).toHaveLength(0);
   });
 
+  it('numbers the tracks without a name, and does not repeat one that is in use', () => {
+    const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
+    const add = (name?: string) => engine.addTrack(new Clip(createMockAudioBuffer({})), { name });
+    const names = () => engine.getAllTracks().map((track) => track.name);
+
+    const first = add();
+    add('Voice');
+    add();
+    add('Track 3');
+    add();
+    expect(names()).toEqual(['Track 1', 'Voice', 'Track 2', 'Track 3', 'Track 4']);
+
+    first.name = 'Guitar';
+    add();
+    expect(names().at(-1)).toBe('Track 1');
+  });
+
   it('should handle multiple tracks', () => {
     const engine = new KroppAudioEngine({ autoCreateAudioContext: false });
     engine.addTrack(new Clip(createMockAudioBuffer({})), { name: 'Track 1' });

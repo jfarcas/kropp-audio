@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 25 | 17 | 5 | 0 |
-| Fase 2 — Multi-track | 16 | 5 | 9 | 1 |
+| Fase 1 — Corte mono-track | 33 | 10 | 4 | 0 |
+| Fase 2 — Multi-track | 19 | 2 | 9 | 1 |
 | Fase 3 — Efectos y automatización | 14 | 1 | 3 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **56** | **29** | **23** | **1** |
+| **Total** | **67** | **19** | **22** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -40,8 +40,8 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.3.2 | P0 | Ajustar selección arrastrando los bordes | ✅ |  |
 | 1.3.3 | P1 | Mover selección completa arrastrando el centro | ✅ |  |
 | 1.3.4 | P0 | Selección via API programática | ✅ |  |
-| 1.3.5 | P2 | Selección via input de tiempo exacto | ❌ |  |
-| 1.3.6 | P2 | Múltiples regiones marcadoras (markers) | 🟡 | Se crean y se dibujan, pero sin su nombre |
+| 1.3.5 | P2 | Selección via input de tiempo exacto | ✅ | En la demo, en ms o MM:SS.mmm |
+| 1.3.6 | P2 | Múltiples regiones marcadoras (markers) | ✅ | Con su nombre. Se crean por API, y en la demo |
 | 1.3.7 | P0 | Selección múltiple: agregar regiones adicionales con Ctrl+Click+Drag o via API | ✅ | También con Cmd en Mac |
 | 1.3.8 | P1 | Indicador visual diferenciado para cada región seleccionada en modo multi-región | ✅ | Borde de otro color |
 | 1.3.9 | P0 | Deseleccionar región individual o limpiar toda la selección | ✅ |  |
@@ -76,8 +76,8 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 |---|---|---|---|---|
 | 2.1.1 | P0 | Agregar múltiples pistas al proyecto | 🟡 | Sin aviso al superar 16 pistas |
 | 2.1.2 | P0 | Remover pistas | ✅ | La demo pide confirmación |
-| 2.1.3 | P1 | Reordenar pistas (drag & drop visual) | 🟡 | Por API, y con botones en la demo; sin arrastrar |
-| 2.1.4 | P0 | Nombrar/renombrar pistas | 🟡 | El nombre por defecto usa el identificador interno, no «Track 1» |
+| 2.1.3 | P1 | Reordenar pistas (drag & drop visual) | ✅ | Arrastrando la cabecera. También por API, y con botones en la demo |
+| 2.1.4 | P0 | Nombrar/renombrar pistas | ✅ | Sin nombre, «Track 1», «Track 2»… |
 | 2.1.5 | P1 | Pistas con colores diferenciados | ✅ |  |
 | 2.1.6 | P0 | Vista de pistas apiladas verticalmente | ✅ |  |
 | 2.2.1 | P0 | Control de volumen individual por pista | ✅ |  |
@@ -95,7 +95,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.4.2 | P0 | Playhead global sincronizado | ✅ |  |
 | 2.4.3 | P0 | Regla de tiempo compartida | ✅ |  |
 | 2.4.4 | P2 | Snap to grid en el timeline | ❌ | Fuera del plan |
-| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones, pistas, volumen, pan, offset, fades, automatización y efectos. No incluye mute, solo, nombre ni marcadores |
+| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | ✅ | También mezcla, nombre, marcadores, fades, automatización y efectos. Las selecciones quedan fuera |
 | 2.5.2 | P1 | Agrupar operaciones atómicas | ✅ |  |
 | 2.6.1 | P0 | Paquete `@kropp-audio/processor-remote` | ❌ | El paquete solo contiene tipos |
 | 2.6.2 | P0 | Job-based API: crear, consultar estado, obtener resultado, cancelar | ❌ |  |

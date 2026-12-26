@@ -1,26 +1,51 @@
 import { type Interval, mergeIntervals } from './merge-intervals';
 import { Region } from './region';
 import type { RegionType, TimeRange } from './types';
+import type { ApplyEdit } from './undo-stack';
 
 export class RegionManager {
   private regions: Map<string, Region> = new Map();
   private selectedRegionIds: Set<string> = new Set();
   private onSelectionChange?: (region: Region | null) => void;
   private onChange?: () => void;
+  private applyEdit: ApplyEdit;
 
   /**
    * `onSelectionChange` gets the region that changed, or null when nothing is selected. `onChange`
-   * is called when any region changes, selected or not.
+   * is called when any region changes, selected or not. Without `applyEdit`, the changes are not
+   * added to any history. The ones of the selections never are.
    */
-  constructor(onSelectionChange?: (region: Region | null) => void, onChange?: () => void) {
+  constructor(
+    onSelectionChange?: (region: Region | null) => void,
+    onChange?: () => void,
+    applyEdit: ApplyEdit = (_description, execute) => execute(),
+  ) {
     this.onSelectionChange = onSelectionChange;
     this.onChange = onChange;
+    this.applyEdit = applyEdit;
   }
 
-  createRegion(startMs: number, endMs: number, type?: RegionType): Region {
-    const region = this.insertRegion(startMs, endMs, type ?? 'selection');
-    this.onChange?.();
+  createRegion(startMs: number, endMs: number, type?: RegionType, label?: string): Region {
+    const region = new Region({ type: type ?? 'selection', startMs, endMs, label });
+    this.edit(
+      'add-region',
+      () => this.regions.set(region.id, region),
+      () => this.regions.delete(region.id),
+    );
     return region;
+  }
+
+  private edit(
+    description: string,
+    execute: () => void,
+    undo: () => void,
+    mergeKey?: string,
+  ): void {
+    const withNotice = (change: () => void) => () => {
+      change();
+      this.onChange?.();
+    };
+    this.applyEdit(description, withNotice(execute), withNotice(undo), mergeKey);
   }
 
   private insertRegion(startMs: number, endMs: number, type: RegionType): Region {
@@ -79,30 +104,64 @@ export class RegionManager {
   }
 
   removeRegion(id: string): void {
-    if (!this.regions.delete(id)) return;
-    if (this.selectedRegionIds.delete(id)) {
-      this.onSelectionChange?.(this.getSelectedRegions().at(-1) ?? null);
+    this.removeRegions([id]);
+  }
+
+  /** Removes all of them in one step of the history. */
+  removeRegions(ids: readonly string[]): void {
+    const removed = this.getAllRegions().filter(({ id }) => ids.includes(id));
+    const selected = removed.filter(({ id }) => this.selectedRegionIds.has(id));
+    const unselected = removed.filter(({ id }) => !this.selectedRegionIds.has(id));
+
+    if (unselected.length > 0) {
+      this.edit(
+        'remove-region',
+        () => {
+          for (const { id } of unselected) this.regions.delete(id);
+        },
+        () => {
+          for (const region of unselected) this.regions.set(region.id, region);
+        },
+      );
     }
-    this.onChange?.();
+    if (selected.length > 0) {
+      for (const { id } of selected) {
+        this.regions.delete(id);
+        this.selectedRegionIds.delete(id);
+      }
+      this.onSelectionChange?.(this.getSelectedRegions().at(-1) ?? null);
+      this.onChange?.();
+    }
   }
 
   updateRegion(id: string, updates: Partial<Pick<Region, 'startMs' | 'endMs' | 'label'>>): void {
     const region = this.regions.get(id);
     if (!region) return;
-    if (updates.startMs !== undefined) region.startMs = updates.startMs;
-    if (updates.endMs !== undefined) region.endMs = updates.endMs;
-    if (updates.label !== undefined) region.label = updates.label;
-    if (this.selectedRegionIds.has(id)) this.onSelectionChange?.(region);
-    this.onChange?.();
+    const previous = { startMs: region.startMs, endMs: region.endMs, label: region.label };
+    const { startMs = previous.startMs, endMs = previous.endMs, label = previous.label } = updates;
+    const updated = { startMs, endMs, label };
+
+    if (this.selectedRegionIds.has(id)) {
+      Object.assign(region, updated);
+      this.onSelectionChange?.(region);
+      this.onChange?.();
+      return;
+    }
+    if (startMs === previous.startMs && endMs === previous.endMs && label === previous.label) {
+      return;
+    }
+    this.edit(
+      'update-region',
+      () => Object.assign(region, updated),
+      () => Object.assign(region, previous),
+      `${id}:${Object.keys(updates).join()}`,
+    );
   }
 
   moveRegion(id: string, deltaMs: number): void {
     const region = this.regions.get(id);
     if (!region) return;
-    region.startMs += deltaMs;
-    region.endMs += deltaMs;
-    if (this.selectedRegionIds.has(id)) this.onSelectionChange?.(region);
-    this.onChange?.();
+    this.updateRegion(id, { startMs: region.startMs + deltaMs, endMs: region.endMs + deltaMs });
   }
 
   /** Adds copies of the regions of another manager, except its selections. Does not notify. */

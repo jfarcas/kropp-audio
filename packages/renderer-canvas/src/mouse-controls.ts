@@ -33,6 +33,8 @@ interface Press {
   isDrag: boolean;
   /** Moves the fade handle or the automation point that is pressed. */
   moveHandle?: (deltaMs: number, y: number) => void;
+  /** The track whose header is pressed, and where the pointer is now. */
+  header?: { track: Track; pointerY: number };
   /** Missing when the drag does not edit the selection. */
   track?: Track;
   /** The pressed region as it was then, or the one that the drag is creating. */
@@ -41,13 +43,20 @@ interface Press {
   part?: RegionPart;
 }
 
+/** The places of a track in the list before and after it is dropped. */
+export interface TrackMove {
+  fromIndex: number;
+  toIndex: number;
+}
+
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
-/** Edits the selection, moves the playhead and changes the view with the mouse. */
+/** Edits and reorders the tracks, moves the playhead and changes the view with the mouse. */
 export class MouseControls {
   private engine: KroppAudioEngine;
   private renderer: Canvas2DRenderer;
   private options: Required<RendererOptions>;
+  private onTrackMoveChange: () => void;
   private canvas: HTMLCanvasElement;
   private regionOverlay = new RegionOverlay();
   private press: Press | null = null;
@@ -58,10 +67,12 @@ export class MouseControls {
     engine: KroppAudioEngine,
     renderer: Canvas2DRenderer,
     options: Required<RendererOptions>,
+    onTrackMoveChange: () => void,
   ) {
     this.engine = engine;
     this.renderer = renderer;
     this.options = options;
+    this.onTrackMoveChange = onTrackMoveChange;
     this.canvas = renderer.getCanvas();
     // Without this, a drag that leaves the canvas selects the text of the page.
     this.canvas.style.userSelect = 'none';
@@ -81,14 +92,17 @@ export class MouseControls {
 
   private handleMouseDown = (event: MouseEvent): void => {
     const { x, y } = this.getPosition(event);
-    if (event.button !== PRIMARY_BUTTON || x < this.options.headerWidth) return;
+    if (event.button !== PRIMARY_BUTTON) return;
 
     const isFirstClick = event.detail <= 1;
     if (isFirstClick) this.addedPointId = null;
 
     const track = this.renderer.getTrackFromY(y);
-    const moveHandle = track && this.pressHandle(track, x, y);
-    const isSelecting = !moveHandle && this.options.editMode === 'selection';
+    const isOnHeader = x < this.options.headerWidth;
+    if (isOnHeader && !track) return;
+
+    const moveHandle = track && !isOnHeader ? this.pressHandle(track, x, y) : undefined;
+    const isSelecting = !isOnHeader && !moveHandle && this.options.editMode === 'selection';
     this.press = {
       x,
       y,
@@ -96,6 +110,7 @@ export class MouseControls {
       keepsSelection: event.ctrlKey || event.metaKey,
       isDrag: false,
       moveHandle,
+      ...(track && isOnHeader && { header: { track, pointerY: y } }),
       ...(track && isSelecting && { track, ...this.findSelectedRegion(track, x, y) }),
     };
     // The pointer can leave the canvas during a drag.
@@ -114,9 +129,16 @@ export class MouseControls {
     }
 
     const { x, y } = this.getPosition(event);
-    const deltaY = press.moveHandle ? y - press.y : 0;
+    const deltaY = press.moveHandle || press.header ? y - press.y : 0;
     if (!press.isDrag && Math.hypot(x - press.x, deltaY) < DRAG_THRESHOLD_PX) return;
     press.isDrag = true;
+
+    if (press.header) {
+      press.header.pointerY = y;
+      this.canvas.style.cursor = 'grabbing';
+      this.onTrackMoveChange();
+      return;
+    }
 
     const timeMs = this.renderer.getTimeFromX(x);
     press.moveHandle?.(timeMs - press.timeMs, y);
@@ -131,8 +153,10 @@ export class MouseControls {
   private handleMouseUp = (event: MouseEvent): void => {
     const { press } = this;
     if (!press || event.button !== PRIMARY_BUTTON) return;
+    const { trackMove } = this;
     this.endPress();
-    if (press.isDrag || press.moveHandle) return;
+    if (trackMove) this.moveTrack(trackMove);
+    if (press.isDrag || press.moveHandle || press.header) return;
 
     if (press.track && press.region) {
       press.track.regions.removeRegion(press.region.id);
@@ -213,8 +237,30 @@ export class MouseControls {
     };
   }
 
+  /** The track that is being dragged by its header. Null when there is none. */
+  get trackMove(): TrackMove | null {
+    const { press } = this;
+    if (!press?.header || !press.isDrag) return null;
+    const tracks = this.engine.getAllTracks();
+    const fromIndex = tracks.indexOf(press.header.track);
+    if (fromIndex === -1) return null;
+
+    const { timeRulerHeight, trackHeight } = this.options;
+    const listY = press.header.pointerY - timeRulerHeight + this.renderer.scrollTop;
+    const nearestEdge = clamp(Math.round(listY / trackHeight), 0, tracks.length);
+    return { fromIndex, toIndex: nearestEdge > fromIndex ? nearestEdge - 1 : nearestEdge };
+  }
+
+  private moveTrack({ fromIndex, toIndex }: TrackMove): void {
+    const ids = this.engine.getAllTracks().map(({ id }) => id);
+    ids.splice(toIndex, 0, ...ids.splice(fromIndex, 1));
+    this.engine.reorderTracks(ids);
+  }
+
   private endPress(): void {
+    const { trackMove } = this;
     this.press = null;
+    if (trackMove) this.onTrackMoveChange();
     window.removeEventListener('mousemove', this.handleDrag);
     window.removeEventListener('mouseup', this.handleMouseUp);
   }
@@ -289,8 +335,8 @@ export class MouseControls {
   };
 
   private getCursor({ x, y }: { x: number; y: number }): string {
-    if (x < this.options.headerWidth) return 'default';
     const track = this.renderer.getTrackFromY(y);
+    if (x < this.options.headerWidth) return track ? 'grab' : 'default';
     if (track && this.findFade(track, x, y)) return 'ew-resize';
     const { editMode } = this.options;
     if (editMode !== 'selection') {

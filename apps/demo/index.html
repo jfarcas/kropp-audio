@@ -13,7 +13,7 @@
         <div class="file-input">
           <label for="audio-file" class="btn btn-primary" title="Several files are joined in one track, sorted by name">Open Audio Files</label>
           <input type="file" id="audio-file" accept="audio/*" multiple hidden />
-          <form id="url-form" class="url-form">
+          <form id="url-form" class="toolbar-form">
             <input type="text" id="audio-url" class="field" placeholder="Audio URL" aria-label="Audio URL" required />
             <button type="submit" class="btn">Load URL</button>
           </form>
@@ -34,7 +34,10 @@
         <button type="button" id="btn-cut" class="btn btn-danger" disabled title="Cut the selected regions of all the tracks">Cut</button>
         <button type="button" id="btn-trim" class="btn btn-warning" disabled>Trim</button>
         <button type="button" id="btn-split" class="btn btn-warning" disabled title="Split at Playhead">Split</button>
-        <button type="button" id="btn-marker" class="btn" disabled title="Add a marker to the active track at the playhead">Marker</button>
+        <form id="marker-form" class="toolbar-form">
+          <input type="text" id="marker-name" class="field" placeholder="Marker name" aria-label="Marker name" title="Without a name, the marker gets a number" />
+          <button type="submit" id="btn-marker" class="btn" disabled title="Add a marker to the active track at the playhead">Marker</button>
+        </form>
         <button type="button" id="btn-clear-markers" class="btn" disabled title="Remove the markers of the active track">Clear Markers</button>
         <div class="separator"></div>
         <button type="button" id="btn-fade-in" class="btn" disabled title="Fade in the first second of the active track. Drag its handle to change it">Fade In</button>
@@ -46,6 +49,12 @@
           <option value="volume">Mouse: volume</option>
           <option value="pan">Mouse: pan</option>
         </select>
+        <form id="selection-form" class="toolbar-form" title="Selection of the active track, in milliseconds or as MM:SS.mmm">
+          <input type="text" id="selection-start" class="field time-field" placeholder="Start" aria-label="Selection start" disabled />
+          <span>to</span>
+          <input type="text" id="selection-end" class="field time-field" placeholder="End" aria-label="Selection end" disabled />
+          <button type="submit" id="btn-select" class="btn" disabled>Select</button>
+        </form>
         <div class="separator"></div>
         <button type="button" id="btn-undo" class="btn" disabled>Undo</button>
         <button type="button" id="btn-redo" class="btn" disabled>Redo</button>

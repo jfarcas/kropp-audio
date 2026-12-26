@@ -78,6 +78,17 @@ describe('Canvas2DRenderer in a real browser', () => {
 
   const pixelAtTime = (timeMs: number, y: number) => pixelAt(renderer.getXFromTime(timeMs), y);
 
+  /** The colours of a part of the canvas, one after another. */
+  function pixelsIn(x: number, y: number, width: number, height: number): string[] {
+    const colors: string[] = [];
+    for (let row = 0; row < height; row++) {
+      for (let column = 0; column < width; column++) {
+        colors.push(pixelAt(x + column, y + row).join());
+      }
+    }
+    return colors;
+  }
+
   it('paints the background and the playhead down to the bottom', () => {
     addTrack(createClip({ durationMs: 5_000 }));
     engine.seek(3_000);
@@ -387,6 +398,121 @@ describe('Canvas2DRenderer in a real browser', () => {
       renderer.render();
 
       expect(pixelAtTime(1_000, regionY)).toEqual(BACKGROUND);
+    });
+  });
+
+  describe('marker names', () => {
+    const LANE_BOTTOM = RULER_HEIGHT + TRACK_HEIGHT - 1;
+    const NAME_HEIGHT = 15;
+    /** The letters are almost white, and nothing else in these tracks is. */
+    const hasText = (colors: string[]) =>
+      colors.some((color) => color.split(',').every((channel) => Number(channel) > 170));
+    const addMarker = (track: Track, timeMs: number, name?: string) =>
+      track.regions.createRegion(timeMs, timeMs, 'marker', name);
+    /** The strip at the bottom of the first lane where the names are, between two times. */
+    const namesBetween = (startMs: number, endMs: number) => {
+      const x = renderer.getXFromTime(startMs);
+      const width = renderer.getXFromTime(endMs) - x;
+      return pixelsIn(x, LANE_BOTTOM - NAME_HEIGHT, width, NAME_HEIGHT);
+    };
+    const draw = () => renderer.render();
+
+    it('are written next to the line, over a dark background that hides the waveform', () => {
+      addMarker(addTrack(createClip({ durationMs: 4_000 })), 1_000, 'Chorus');
+      draw();
+
+      const name = namesBetween(1_050, 1_350);
+      expect(hasText(name)).toBe(true);
+      expect(name).not.toContain(FIRST_TRACK.join());
+      expect(pixelAtTime(1_200, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
+      expect(new Set(namesBetween(700, 990))).toEqual(new Set([FIRST_TRACK.join()]));
+    });
+
+    it('are not drawn for a marker without one', () => {
+      const track = addTrack(createSilentClip());
+      const marker = addMarker(track, 500);
+      draw();
+      expect(new Set(namesBetween(530, 1_500))).toEqual(new Set([BACKGROUND.join()]));
+
+      track.regions.updateRegion(marker.id, { label: 'Verse' });
+      draw();
+      expect(hasText(namesBetween(530, 1_500))).toBe(true);
+    });
+
+    it('are drawn over a selection', () => {
+      const track = addTrack(createSilentClip());
+      addMarker(track, 500, 'Chorus');
+      track.setSelection(400, 1_500);
+      draw();
+
+      expect(hasText(namesBetween(530, 800))).toBe(true);
+      expect(namesBetween(530, 800)).not.toContain(SELECTION.join());
+    });
+
+    it('are cut before the next marker', () => {
+      const track = addTrack(createSilentClip());
+      const long = addMarker(track, 500, 'A very long name for a marker');
+      addMarker(track, 1_000, 'Next');
+      draw();
+      const next = namesBetween(1_000, 1_900);
+      expect(hasText(namesBetween(530, 990))).toBe(true);
+
+      track.regions.removeRegion(long.id);
+      draw();
+
+      expect(namesBetween(1_000, 1_900)).toEqual(next);
+    });
+
+    it('are hidden when there is no room before the next marker', () => {
+      const track = addTrack(createSilentClip());
+      addMarker(track, 500, 'Verse');
+      addMarker(track, 600, 'Chorus');
+      draw();
+
+      expect(new Set(namesBetween(530, 590))).toEqual(new Set([BACKGROUND.join()]));
+      expect(hasText(namesBetween(630, 1_000))).toBe(true);
+    });
+
+    it('are drawn once when two markers are at the same time', () => {
+      const track = addTrack(createSilentClip());
+      addMarker(track, 500, 'Verse');
+      addMarker(track, 500);
+      draw();
+      expect(hasText(namesBetween(530, 1_000))).toBe(true);
+      const verse = namesBetween(530, 1_000);
+
+      addMarker(track, 500, 'Verse');
+      draw();
+      expect(namesBetween(530, 1_000)).toEqual(verse);
+    });
+
+    it('leave the handles of the fades visible', () => {
+      const HANDLES_HEIGHT = 13;
+      const track = addTrack(createSilentClip());
+      const topOfLane = () =>
+        pixelsIn(HEADER_WIDTH + 5, RULER_HEIGHT, 200, HANDLES_HEIGHT).join(' ');
+      const marker = addMarker(track, 0);
+      draw();
+      const before = topOfLane();
+
+      track.regions.updateRegion(marker.id, { label: 'Start of the recording' });
+      draw();
+
+      expect(topOfLane()).toBe(before);
+    });
+
+    it('stay inside the lane while they scroll out of view', () => {
+      const track = addTrack(createClip({ durationMs: 10_000 }));
+      const y = LANE_BOTTOM - NAME_HEIGHT;
+      const header = () => pixelsIn(HEADER_WIDTH - 60, y, 60, NAME_HEIGHT);
+      engine.getTimeline().scrollMs = 1_200;
+      draw();
+      const headerBefore = header();
+      addMarker(track, 1_000, 'A very long name for a marker');
+      draw();
+
+      expect(header()).toEqual(headerBefore);
+      expect(hasText(namesBetween(1_210, 1_500))).toBe(true);
     });
   });
 

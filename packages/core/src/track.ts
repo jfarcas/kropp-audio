@@ -51,6 +51,7 @@ export class Track {
     this.regionManager = new RegionManager(
       (region) => this.emitSelection(region),
       () => this.owner?.trackChanged(this),
+      (...edit) => this.applyEdit(...edit),
     );
     this.effectsChain = new EffectsChain(id, eventBus, (description, execute, undo, key) => {
       const withNotice = (change: () => void) => () => {
@@ -89,8 +90,7 @@ export class Track {
   }
 
   set name(value: string) {
-    this.config.name = value;
-    this.owner?.trackChanged(this);
+    this.changeConfig('name', value, () => this.owner?.trackChanged(this), `${this.id}:name`);
   }
 
   get volume(): number {
@@ -98,7 +98,7 @@ export class Track {
   }
 
   set volume(value: number) {
-    this.changeMix('volume', Math.max(0, Math.min(2, value)));
+    this.changeLevel('volume', Math.max(0, Math.min(2, value)));
   }
 
   get pan(): number {
@@ -106,22 +106,31 @@ export class Track {
   }
 
   set pan(value: number) {
-    this.changeMix('pan', Math.max(-1, Math.min(1, value)));
+    this.changeLevel('pan', Math.max(-1, Math.min(1, value)));
   }
 
-  private changeMix(property: 'volume' | 'pan', value: number): void {
+  private changeLevel(property: 'volume' | 'pan', value: number): void {
+    this.changeConfig(property, value, () => this.notifyMixChange(), `${this.id}:${property}`);
+  }
+
+  private changeConfig<K extends 'name' | 'volume' | 'pan' | 'muted' | 'solo'>(
+    property: K,
+    value: TrackConfig[K],
+    notify: () => void,
+    mergeKey?: string,
+  ): void {
     const previous = this.config[property];
     if (value === previous) return;
 
-    const apply = (newValue: number) => {
+    const apply = (newValue: TrackConfig[K]) => {
       this.config[property] = newValue;
-      this.notifyMixChange();
+      notify();
     };
     this.applyEdit(
       `change-${property}`,
       () => apply(value),
       () => apply(previous),
-      `${this.id}:${property}`,
+      mergeKey,
     );
   }
 
@@ -130,8 +139,7 @@ export class Track {
   }
 
   set muted(value: boolean) {
-    this.config.muted = value;
-    this.notifyMixChange();
+    this.changeConfig('muted', value, () => this.notifyMixChange());
   }
 
   get solo(): boolean {
@@ -139,8 +147,7 @@ export class Track {
   }
 
   set solo(value: boolean) {
-    this.config.solo = value;
-    this.notifyMixChange();
+    this.changeConfig('solo', value, () => this.notifyMixChange());
   }
 
   get color(): string | undefined {

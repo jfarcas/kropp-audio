@@ -17,7 +17,18 @@ export interface RegionDrawInfo {
   /** The keyboard is on this region. */
   isFocused?: boolean;
   type: 'selection' | 'marker' | 'loop';
+  /** Written next to the line of a marker. */
+  label?: string;
 }
+
+const LABEL_FONT_SIZE = 11;
+/** At the bottom of the lane, below the automation lines and away from the fade handles. */
+const LABEL_HEIGHT = 15;
+const LABEL_PADDING = 5;
+/** Between a name that has been cut and the next marker. */
+const LABEL_GAP = 2;
+const LABEL_COLOR = '#ffffff';
+const LABEL_BACKGROUND_COLOR = 'rgba(0, 0, 0, 0.8)';
 
 const DEFAULT_STYLE: RegionStyle = {
   fillColor: 'rgba(255, 180, 0, 0.3)',
@@ -66,15 +77,9 @@ export class RegionOverlay {
       regions.filter((region) => region.isSelected && region.type === 'selection').length > 1;
 
     for (const region of regions) {
+      if (region.type === 'marker') continue;
+
       const startX = (region.startMs - scrollMs) * pixelsPerMs;
-
-      if (region.type === 'marker') {
-        if (startX >= 0 && startX <= width) {
-          this.drawRegion(ctx, region, startX, 0, height, false);
-        }
-        continue;
-      }
-
       const endX = (region.endMs - scrollMs) * pixelsPerMs;
 
       if (endX < 0 || startX > width) continue;
@@ -87,6 +92,42 @@ export class RegionOverlay {
 
       this.drawRegion(ctx, region, clampedStartX, regionWidth, height, isMultiContext);
     }
+
+    const markers = regions
+      .filter((region) => region.type === 'marker')
+      .map((region) => ({ region, x: (region.startMs - scrollMs) * pixelsPerMs }))
+      .sort((a, b) => a.x - b.x);
+    this.drawMarkerLabels(ctx, markers, width, height);
+    for (const { region, x } of markers) {
+      if (x >= 0 && x <= width) this.drawRegion(ctx, region, x, 0, height, false);
+    }
+  }
+
+  /** Each name is cut before the next marker, or hidden if it does not fit at all. */
+  private drawMarkerLabels(
+    ctx: CanvasRenderingContext2D,
+    markers: { region: RegionDrawInfo; x: number }[],
+    width: number,
+    height: number,
+  ): void {
+    ctx.font = `${LABEL_FONT_SIZE}px sans-serif`;
+    ctx.textBaseline = 'middle';
+    markers.forEach(({ region, x }, index) => {
+      if (!region.label || x > width) return;
+
+      const next = markers.slice(index + 1).find((marker) => marker.region.label || marker.x > x);
+      const labelX = x + this.style.borderWidth;
+      const maxWidth = (next?.x ?? Number.POSITIVE_INFINITY) - LABEL_GAP - labelX;
+      const text = fitText(ctx, region.label, maxWidth - 2 * LABEL_PADDING);
+      if (text === '') return;
+
+      const labelWidth = ctx.measureText(text).width + 2 * LABEL_PADDING;
+      const labelY = height - LABEL_HEIGHT;
+      ctx.fillStyle = LABEL_BACKGROUND_COLOR;
+      ctx.fillRect(labelX, labelY, labelWidth, LABEL_HEIGHT);
+      ctx.fillStyle = LABEL_COLOR;
+      ctx.fillText(text, labelX + LABEL_PADDING, labelY + LABEL_HEIGHT / 2);
+    });
   }
 
   drawRegion(
@@ -171,4 +212,16 @@ export class RegionOverlay {
 
     return null;
   }
+}
+
+/** Cuts the end of a text that is wider than `maxWidth`. Returns '' if no letter fits. */
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const letters = Array.from(text);
+  while (letters.length > 1) {
+    letters.pop();
+    const cut = `${letters.join('').trimEnd()}…`;
+    if (ctx.measureText(cut).width <= maxWidth) return cut;
+  }
+  return '';
 }

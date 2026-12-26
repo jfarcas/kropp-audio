@@ -44,10 +44,20 @@ body {
   gap: 10px;
 }
 
-.url-form,
+.toolbar-form,
 .export-controls {
   display: flex;
+  align-items: center;
   gap: 4px;
+  font-size: 11px;
+}
+
+#marker-name {
+  width: 90px;
+}
+
+.time-field {
+  width: 70px;
 }
 
 .field {
@@ -211,6 +221,26 @@ body {
 .track-header.active {
   background: #1a1a3a;
   border-left: 3px solid #4a90d9;
+}
+
+.track-header.dragging {
+  opacity: 0.4;
+}
+
+.track-header.drop-before {
+  border-top: 4px solid #ffb400;
+}
+
+.track-header.drop-after {
+  border-bottom: 4px solid #ffb400;
+}
+
+.track-grip {
+  color: #8888a0;
+  cursor: grab;
+  font-size: 14px;
+  line-height: 1;
+  padding-right: 6px;
 }
 
 .track-header .track-name {

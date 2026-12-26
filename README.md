@@ -44,6 +44,7 @@ bun run test       # Run tests
 | Action | Result |
 |--------|--------|
 | Drag the handle at the top of the start or the end of a clip | Changes the length of its fade in or fade out |
+| Drag the header of a track up or down | Changes its place among the tracks. A line shows where it will land |
 | Drag | Selects that part of the track, instead of the current selection |
 | Ctrl/Cmd + drag | Adds a region to the selection |
 | Drag the edge or the middle of a region | Adjusts or moves it |
@@ -83,7 +84,7 @@ bun run build
 cd apps/demo && bun run dev   # http://localhost:3000
 ```
 
-It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan.
+It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan. Its tracks have their own headers, which are reordered by dragging their grip or with their arrow buttons.
 
 ## License
 

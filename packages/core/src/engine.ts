@@ -311,9 +311,18 @@ export class KroppAudioEngine {
 
   private createTrack(trackId: string, clip: Clip, options?: TrackOptions): Track {
     const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
-    const track = new Track(trackId, bus, options, this.trackOwner);
+    const name = options?.name ?? this.getDefaultTrackName();
+    const track = new Track(trackId, bus, { ...options, name }, this.trackOwner);
     track.setClip(clip);
     return track;
+  }
+
+  /** The first of "Track 1", "Track 2"... that no track has. */
+  private getDefaultTrackName(): string {
+    const names = new Set(this.getAllTracks().map((track) => track.name));
+    let number = 1;
+    while (names.has(`Track ${number}`)) number++;
+    return `Track ${number}`;
   }
 
   private addDecodedTrack(trackId: string, clip: Clip, options?: TrackOptions): Track {

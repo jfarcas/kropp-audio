@@ -338,7 +338,12 @@ describe('mouse controls', () => {
       expect(cursorAt(750, FIRST_LANE_Y)).toBe('grab');
       expect(cursorAt(1_500, FIRST_LANE_Y)).toBe('crosshair');
       expect(cursorAt(750, SECOND_LANE_Y)).toBe('crosshair');
-      expect(cursorAt(-500, FIRST_LANE_Y)).toBe('default');
+    });
+
+    it('shows that a track can be dragged by its header', () => {
+      expect(cursorAt(-500, FIRST_LANE_Y)).toBe('grab');
+      expect(cursorAt(-500, RULER_Y)).toBe('default');
+      expect(cursorAt(-500, BELOW_LANES_Y)).toBe('default');
     });
 
     it('shows what can be dragged in the fades and the automation', () => {
@@ -675,6 +680,151 @@ describe('mouse controls', () => {
       moveTo(1_000, yOf(0.5));
 
       expect(pointsOf(first)).toEqual([near(700, 0.5)]);
+    });
+  });
+
+  describe('dragging a track by its header', () => {
+    const HEADER_MS = -500;
+    const TRACK_COLOR = [0, 0, 160];
+    const LINE_COLOR = [255, 180, 0];
+    let third: Track;
+
+    beforeEach(() => {
+      third = addTrack();
+    });
+
+    /** The edge above the lane that is in that position. */
+    const topOfLane = (index: number) => RULER_HEIGHT + index * TRACK_HEIGHT;
+    const middleOfLane = (index: number) => topOfLane(index) + TRACK_HEIGHT / 2;
+
+    function dragHeader(fromY: number, toY: number): void {
+      press(HEADER_MS, fromY);
+      moveTo(HEADER_MS, (fromY + toY) / 2);
+      moveTo(HEADER_MS, toY);
+      release(HEADER_MS, toY);
+    }
+
+    it.each([
+      ['down one place', 0, 2, [1, 0, 2]],
+      ['to the end', 0, 3, [1, 2, 0]],
+      ['up one place', 2, 1, [0, 2, 1]],
+      ['to the start', 2, 0, [2, 0, 1]],
+    ])('moves it %s', (_name, from, edge, expected) => {
+      const tracks = [first, second, third];
+      dragHeader(middleOfLane(from), topOfLane(edge) + 5);
+      expect(engine.getAllTracks()).toEqual(expected.map((index) => tracks[index]));
+    });
+
+    it('is undone in one step', () => {
+      dragHeader(middleOfLane(0), topOfLane(3));
+
+      engine.undo();
+      expect(engine.getAllTracks()).toEqual([first, second, third]);
+      engine.redo();
+      expect(engine.getAllTracks()).toEqual([second, third, first]);
+    });
+
+    it('moves it to the ends from outside the lanes', () => {
+      dragHeader(middleOfLane(1), 5);
+      expect(engine.getAllTracks()).toEqual([second, first, third]);
+
+      dragHeader(middleOfLane(0), 1_000);
+      expect(engine.getAllTracks()).toEqual([first, third, second]);
+    });
+
+    it('records nothing when it is dropped in its place', () => {
+      const reordered = vi.fn();
+      engine.on('track:reordered', reordered);
+
+      click(HEADER_MS, middleOfLane(1));
+      dragHeader(middleOfLane(1), topOfLane(1) + 5);
+      dragHeader(middleOfLane(1), topOfLane(2) + 5);
+
+      expect(reordered).not.toHaveBeenCalled();
+    });
+
+    it('leaves the selection and the playhead', () => {
+      first.setSelection(500, 1_000);
+      engine.seek(300);
+
+      click(HEADER_MS, middleOfLane(0));
+      dragHeader(middleOfLane(0), topOfLane(2));
+
+      expect(selectionOf(first)).toEqual([[500, 1_000]]);
+      expect(engine.getTimeline().playheadMs).toBe(300);
+    });
+
+    it('works after scrolling the tracks', () => {
+      for (let i = 0; i < 3; i++) addTrack();
+      renderer.scrollTop = TRACK_HEIGHT;
+      dragHeader(middleOfLane(0), topOfLane(2));
+
+      expect(engine.getAllTracks().slice(0, 3)).toEqual([first, third, second]);
+    });
+
+    it('keeps working when the tracks change during the drag', () => {
+      press(HEADER_MS, middleOfLane(0));
+      moveTo(HEADER_MS, topOfLane(3));
+      engine.removeTrack(second.id);
+      release(HEADER_MS, topOfLane(3));
+      expect(engine.getAllTracks()).toEqual([third, first]);
+
+      press(HEADER_MS, middleOfLane(0));
+      moveTo(HEADER_MS, topOfLane(2));
+      engine.removeTrack(third.id);
+      release(HEADER_MS, topOfLane(2));
+      expect(engine.getAllTracks()).toEqual([first]);
+    });
+
+    it('is cancelled when the button was released outside the window', () => {
+      press(HEADER_MS, middleOfLane(0));
+      moveTo(HEADER_MS, topOfLane(3));
+      moveTo(HEADER_MS, topOfLane(3), { buttons: 0 });
+      release(HEADER_MS, topOfLane(3));
+
+      expect(engine.getAllTracks()).toEqual([first, second, third]);
+    });
+
+    it('shows where it will land, until it is dropped', async () => {
+      createRenderer({ backgroundColor: `rgb(${TRACK_COLOR.join()})` });
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const pixelAt = (x: number, y: number) => {
+        const context = renderer.getCanvas().getContext('2d');
+        const scale = window.devicePixelRatio;
+        return Array.from(context?.getImageData(x * scale, y * scale, 1, 1).data.slice(0, 3) ?? []);
+      };
+      /** The edges between lanes that have the line, over the headers and over the waveforms. */
+      const markedEdges = () =>
+        [0, 1, 2, 3].filter((index) =>
+          [50, 550].every((x) => {
+            const pixel = pixelAt(x, topOfLane(index) + (index === 0 ? 1 : 0));
+            return pixel.join() === LINE_COLOR.join();
+          }),
+        );
+
+      press(HEADER_MS, middleOfLane(0));
+      await nextFrame();
+      expect(markedEdges()).toEqual([]);
+
+      const marked: number[][] = [];
+      for (const y of [topOfLane(1), topOfLane(2), 1_000]) {
+        moveTo(HEADER_MS, y);
+        await nextFrame();
+        marked.push(markedEdges());
+      }
+      expect(marked).toEqual([[], [2], [3]]);
+      expect(pixelAt(550, middleOfLane(0) + 20)).not.toEqual(TRACK_COLOR);
+      expect(pixelAt(550, middleOfLane(1) + 20)).toEqual(TRACK_COLOR);
+
+      release(HEADER_MS, 1_000);
+      await nextFrame();
+      expect(markedEdges()).toEqual([]);
+
+      press(HEADER_MS, middleOfLane(2));
+      moveTo(HEADER_MS, 0);
+      await nextFrame();
+      expect(markedEdges()).toEqual([0]);
+      release(HEADER_MS, 0);
     });
   });
 

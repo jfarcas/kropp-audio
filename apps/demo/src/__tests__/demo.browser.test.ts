@@ -1,5 +1,6 @@
 import { encodeWAV, type KroppAudioEngine, type Track } from '@kropp-audio/core';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import page from '../../index.html?raw';
 
 const SAMPLE_RATE = 44100;
@@ -175,6 +176,124 @@ describe('tracks', () => {
     expect(trackNames()).toEqual(['a.wav', 'b.wav']);
   });
 
+  describe('dragging them in the list', () => {
+    const grip = (track: Track) => find('.track-grip', headerOf(track));
+    let tracks: Track[];
+
+    beforeEach(async () => {
+      tracks = [await openFile('a.wav'), await openFile('b.wav'), await openFile('c.wav')];
+    });
+
+    /** With the real pointer. `at` goes from 0 at the top of the other header to 1 at its bottom. */
+    const dragOnto = (track: Track, other: Track, at: number) =>
+      userEvent.dragAndDrop(grip(track), headerOf(other), {
+        targetPosition: { x: 100, y: headerOf(other).clientHeight * at },
+      });
+
+    it('moves a track before or after another one, as one step', async () => {
+      const [first, second, third] = tracks;
+      await dragOnto(first, second, 0.9);
+      expect(trackNames()).toEqual(['b.wav', 'a.wav', 'c.wav']);
+      const shown = [...find('#track-list').children];
+      expect(shown).toEqual([second, first, third].map(headerOf));
+
+      await dragOnto(first, second, 0.1);
+      expect(trackNames()).toEqual(['a.wav', 'b.wav', 'c.wav']);
+
+      button('btn-undo').click();
+      expect(trackNames()).toEqual(['b.wav', 'a.wav', 'c.wav']);
+      button('btn-undo').click();
+      expect(trackNames()).toEqual(['a.wav', 'b.wav', 'c.wav']);
+    });
+
+    it('leaves a track in its place when it is dropped next to itself', async () => {
+      const reordered = vi.fn();
+      const stopListening = engine.on('track:reordered', reordered);
+
+      await dragOnto(tracks[0], tracks[1], 0.1);
+      stopListening();
+
+      expect(reordered).not.toHaveBeenCalled();
+    });
+
+    it('shows where the track will land until it is dropped', () => {
+      const [first, second, third] = tracks;
+      const send = (type: string, target: HTMLElement, at = 0.5) => {
+        const { left, top, height } = target.getBoundingClientRect();
+        target.dispatchEvent(
+          new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: left + 20,
+            clientY: top + height * at,
+            dataTransfer: new DataTransfer(),
+          }),
+        );
+      };
+      const marks = () =>
+        tracks.map((track) => {
+          const { classList } = headerOf(track);
+          return ['dragging', 'drop-before', 'drop-after'].filter((name) =>
+            classList.contains(name),
+          );
+        });
+
+      send('dragstart', grip(second));
+      send('dragover', headerOf(third), 0.9);
+      expect(marks()).toEqual([[], ['dragging'], ['drop-after']]);
+      send('dragenter', headerOf(third), 0.8);
+      send('dragleave', find('.track-name', headerOf(third)));
+      expect(marks()).toEqual([[], ['dragging'], ['drop-after']]);
+      send('dragleave', headerOf(third), 5);
+      expect(marks()).toEqual([[], ['dragging'], []]);
+      send('dragenter', headerOf(third), 0.8);
+      expect(marks()).toEqual([[], ['dragging'], ['drop-after']]);
+      send('dragover', headerOf(first), 0.1);
+      expect(marks()).toEqual([['drop-before'], ['dragging'], []]);
+      send('dragover', headerOf(third), 0.1);
+      expect(marks()).toEqual([[], ['dragging'], []]);
+
+      send('dragover', headerOf(third), 0.9);
+      send('dragend', grip(second));
+      expect(marks()).toEqual([[], [], []]);
+      expect(trackNames()).toEqual(['a.wav', 'b.wav', 'c.wav']);
+    });
+
+    it('ignores what is dragged from outside the list', () => {
+      const event = new DragEvent('dragover', { bubbles: true, cancelable: true });
+      headerOf(tracks[0]).dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
+
+  it('renames a track, which can be undone, and ignores an empty name', async () => {
+    const track = await openFile('a.wav');
+    const nameInput = () => find<HTMLInputElement>('[data-field="name"]', headerOf(track));
+    enter(nameInput(), 'Voice');
+    expect(track.name).toBe('Voice');
+
+    enter(nameInput(), '  ');
+    expect([track.name, nameInput().value]).toEqual(['Voice', 'Voice']);
+
+    button('btn-undo').click();
+    expect([track.name, nameInput().value]).toEqual(['a.wav', 'a.wav']);
+  });
+
+  it('shows mute and solo again when they are undone', async () => {
+    const track = await openFile('a.wav');
+    const isActive = (action: string) =>
+      find(`[data-action="${action}"]`, headerOf(track)).classList.contains('active');
+    find('[data-action="mute"]', headerOf(track)).click();
+    find('[data-action="solo"]', headerOf(track)).click();
+    expect([isActive('mute'), isActive('solo')]).toEqual([true, true]);
+
+    button('btn-undo').click();
+    expect([isActive('mute'), isActive('solo'), track.solo]).toEqual([true, false, false]);
+    button('btn-undo').click();
+    expect([isActive('mute'), track.muted]).toEqual([false, false]);
+  });
+
   it('shows the mix and the offset again when a change is undone or redone', async () => {
     const track = await openFile('a.wav');
     const slider = (name: string) =>
@@ -206,6 +325,38 @@ describe('tracks', () => {
     expect(track.regions.getAllRegions().map(({ type }) => type)).toEqual(['selection']);
   });
 
+  it('adds a marker with the name that is typed, in one step', async () => {
+    const track = await openFile('a.wav');
+    const nameInput = find<HTMLInputElement>('#marker-name');
+    enter(nameInput, ' Chorus ');
+    button('btn-marker').click();
+    button('btn-marker').click();
+    const labels = () => track.regions.getAllRegions().map(({ label }) => label);
+    expect(labels()).toEqual(['Chorus', '2']);
+    expect(nameInput.value).toBe('');
+
+    button('btn-undo').click();
+    button('btn-undo').click();
+    expect(labels()).toEqual([]);
+    button('btn-redo').click();
+    expect(labels()).toEqual(['Chorus']);
+  });
+
+  it('brings back all the markers in one step after clearing them', async () => {
+    const track = await openFile('a.wav');
+    for (const timeMs of [0, 300, 600]) {
+      engine.seek(timeMs);
+      button('btn-marker').click();
+    }
+    button('btn-clear-markers').click();
+    expect(track.regions.getAllRegions()).toEqual([]);
+
+    button('btn-undo').click();
+
+    expect(track.regions.getAllRegions().map(({ label }) => label)).toEqual(['1', '2', '3']);
+    expect(button('btn-clear-markers').disabled).toBe(false);
+  });
+
   it('does not add a marker outside the audio of the track', async () => {
     const track = await openFile('a.wav');
     track.setOffset(500);
@@ -215,6 +366,114 @@ describe('tracks', () => {
 
     expect(track.regions.getAllRegions()).toEqual([]);
     expect(status()).toBe('The playhead is outside the active track');
+  });
+});
+
+describe('selection fields', () => {
+  const start = () => find<HTMLInputElement>('#selection-start');
+  const end = () => find<HTMLInputElement>('#selection-end');
+  const shown = () => [start().value, end().value];
+  const ranges = (track: Track) =>
+    track.getSelectedRegions().map(({ startMs, endMs }) => [startMs, endMs]);
+
+  function select(from: string, to: string) {
+    enter(start(), from);
+    enter(end(), to);
+    button('btn-select').click();
+  }
+
+  it.each([
+    ['milliseconds', '1200', '62500.5', [1200, 62500.5]],
+    ['MM:SS.mmm', '00:01.200', '01:02.500', [1200, 62500]],
+    ['MM:SS and shorter fractions', '0:01.2', '1:02', [1200, 62000]],
+  ])('select with %s', async (_name, from, to, expected) => {
+    const track = await openFile('a.wav', 70_000);
+    select(from, to);
+
+    expect(ranges(track)).toEqual([expected]);
+  });
+
+  it('show the selection of the active track when it changes by other means', async () => {
+    const first = await openFile('a.wav', 3000);
+    const second = await openFile('b.wav', 3000);
+    first.setSelection(100, 200);
+    expect(shown()).toEqual(['', '']);
+
+    second.setSelection(500, 1500);
+    expect(shown()).toEqual(['00:00.500', '00:01.500']);
+    const [region] = second.getSelectedRegions();
+    second.regions.updateRegion(region.id, { endMs: 1750 });
+    expect(shown()).toEqual(['00:00.500', '00:01.750']);
+    second.addSelection(2000, 2500);
+    expect(shown()).toEqual(['00:00.500', '00:02.500']);
+
+    headerOf(first).click();
+    expect(shown()).toEqual(['00:00.100', '00:00.200']);
+    first.clearSelections();
+    expect(shown()).toEqual(['', '']);
+  });
+
+  it('use the time of the ruler', async () => {
+    const track = await openFile('a.wav', 3000);
+    enter(find<HTMLInputElement>('[data-field="offset"]', headerOf(track)), '1.5');
+
+    select('1700', '00:04.500');
+
+    expect(ranges(track)).toEqual([[200, 3000]]);
+    expect(shown()).toEqual(['00:01.700', '00:04.500']);
+  });
+
+  it('accept the times that they show, however exact the clip is', async () => {
+    const track = await openFile('a.wav', 3000);
+    track.setOffset(1000.4);
+    track.setSelection(0, 3000);
+    const [from, to] = shown();
+
+    select(from, to);
+
+    expect(status()).toBe('Selection changed');
+    const [[startMs, endMs]] = ranges(track);
+    expect(startMs).toBe(0);
+    expect(endMs).toBeCloseTo(3000, -1);
+  });
+
+  it.each([
+    ['an empty field', '', '500', 'Type the start and the end in ms or as MM:SS.mmm'],
+    ['something else', 'abc', '500', 'Type the start and the end in ms or as MM:SS.mmm'],
+    ['too many seconds', '00:75.000', '02:00', 'Type the start and the end in ms or as MM:SS.mmm'],
+    ['a negative time', '-100', '500', 'Type the start and the end in ms or as MM:SS.mmm'],
+    ['an empty range', '500', '500', 'The end of the selection must be after its start'],
+    ['an inverted range', '800', '500', 'The end of the selection must be after its start'],
+    ['a range past the end', '500', '1500', 'The track goes from 00:00.000 to 00:01.000'],
+  ])('reject %s and change nothing', async (_name, from, to, message) => {
+    const track = await openFile('a.wav');
+    track.setSelection(100, 200);
+    const undoStates = [engine.canUndo(), engine.canRedo()];
+
+    select(from, to);
+
+    expect(status()).toBe(message);
+    expect(ranges(track)).toEqual([[100, 200]]);
+    expect(shown()).toEqual([from, to]);
+    expect([engine.canUndo(), engine.canRedo()]).toEqual(undoStates);
+  });
+
+  it('are disabled without an active track', async () => {
+    const track = await openFile('a.wav');
+    expect([start().disabled, end().disabled, button('btn-select').disabled]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    track.setSelection(100, 200);
+    engine.removeTrack(track.id);
+
+    expect([start().disabled, end().disabled, button('btn-select').disabled]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(shown()).toEqual(['', '']);
   });
 });
 

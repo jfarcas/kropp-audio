@@ -4,6 +4,12 @@
 
 ### Añadido
 
+- `@kropp-audio/renderer-canvas` 0.6.0: los marcadores muestran su nombre junto a la línea, en la parte baja de la pista. Si no cabe antes del siguiente marcador, se recorta o se oculta.
+- `@kropp-audio/renderer-canvas` 0.6.0: arrastrar la cabecera de una pista la cambia de orden, en un solo paso de deshacer. Una línea indica dónde quedará.
+- `@kropp-audio/core` 0.19.0: deshacer y rehacer mute, solo, el nombre de la pista, y añadir, cambiar, mover y quitar marcadores y otras regiones. Las selecciones no entran en el historial.
+- `@kropp-audio/core` 0.19.0: `createRegion(startMs, endMs, type, label)` crea una región con su nombre, y `removeRegions(ids)` quita varias. Cada una es un solo paso de deshacer.
+- Demo: campos para seleccionar un tiempo exacto en la pista activa, en milisegundos o como MM:SS.mmm.
+- Demo: poner nombre a los marcadores al añadirlos, y reordenar las pistas arrastrándolas en la lista.
 - `@kropp-audio/renderer-canvas` 0.5.0: los fades se dibujan sobre la onda, con la forma de su curva y sombreando lo que atenúan. Un tirador en cada extremo del clip cambia su duración con el ratón y conserva la curva.
 - `@kropp-audio/renderer-canvas` 0.5.0: editor de la automatización de volumen y pan. `renderer.editMode`, o la opción `editMode`, elige lo que edita el ratón: `'selection'` (por defecto), `'volume'` o `'pan'`. Pulsar sobre una pista añade un punto, arrastrarlo lo mueve y un doble clic lo quita. Mientras se edita la selección, la automatización que tiene puntos también se ve.
 - `@kropp-audio/core` 0.18.0: `Automation.addPoints(points)` añade varios puntos en un solo paso de deshacer.
@@ -51,6 +57,9 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.19.0: las pistas sin nombre se llaman «Track 1», «Track 2»…, con el primer número libre, en lugar de usar su identificador interno.
+- `@kropp-audio/core` 0.19.0: asignar a `name`, `muted`, `solo` o a una región que no es una selección el valor que ya tiene no emite `track:changed`.
+- Demo: «Clear Markers» se deshace en un solo paso, y una pista no se puede quedar sin nombre.
 - `@kropp-audio/core` 0.18.0: añadir un punto de automatización y arrastrarlo a continuación es un solo paso de deshacer.
 - Demo: «Fade In» y «Fade Out» ponen un fade de 1 s en la pista activa, que se ve y se puede arrastrar, en lugar de añadir un efecto. Los efectos de fade siguen en la lista de efectos.
 - `@kropp-audio/core` 0.17.0: los efectos son nodos del grafo de audio. Cambiar sus parámetros, añadirlos, quitarlos, moverlos o desactivarlos se oye al momento y sin clics, y las pistas con efectos ya no copian todo su audio.

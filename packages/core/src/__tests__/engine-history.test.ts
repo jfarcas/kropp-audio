@@ -197,17 +197,73 @@ describe('KroppAudioEngine history', () => {
       expect(markers()).toEqual([1000, 2500, 6000, 9000]);
     });
 
-    it('changed after a cut keep the change when it is undone', () => {
+    it('changed after a cut are restored one step at a time, in both directions', () => {
       const [first, , third] = track.regions.getAllRegions();
       track.setSelection(2000, 3000);
       track.cut();
       addMarker(7000);
       track.regions.moveRegion(third.id, 500);
       track.regions.removeRegion(first.id);
+      const states = [
+        [1000, 2500, 6000, 9000],
+        [1000, 5000, 8000],
+        [1000, 5000, 7000, 8000],
+        [1000, 5500, 7000, 8000],
+        [5500, 7000, 8000],
+      ];
+      expect(markers()).toEqual(states[4]);
 
-      engine.undo();
+      for (const state of states.slice(0, -1).reverse()) {
+        engine.undo();
+        expect(markers()).toEqual(state);
+      }
+      for (const state of states.slice(1)) {
+        engine.redo();
+        expect(markers()).toEqual(state);
+      }
+      for (let i = 0; i < 4; i++) engine.undo();
+      expect(markers()).toEqual(states[0]);
+    });
 
-      expect(markers()).toEqual([2500, 6500, 8000, 9000]);
+    it('changed before and after a trim and a split are restored in any order', () => {
+      const [first] = track.regions.getAllRegions();
+      const state = () => engine.getAllTracks().map((t) => markers(t));
+      const states = [state()];
+      const change = (edit: () => void) => {
+        edit();
+        states.push(state());
+      };
+      change(() => track.regions.moveRegion(first.id, 200));
+      change(() => {
+        track.setSelection(1000, 7000);
+        track.trim();
+      });
+      change(() => track.regions.updateRegion(first.id, { startMs: 700, endMs: 700 }));
+      let secondHalf = track;
+      change(() => {
+        engine.getTimeline().playheadMs = 3000;
+        secondHalf = engine.splitAtPlayhead(track.id);
+      });
+      change(() => secondHalf.regions.moveRegion(secondHalf.regions.getAllRegions()[0].id, -300));
+      expect(states).toEqual([
+        [[1000, 2500, 6000, 9000]],
+        [[1200, 2500, 6000, 9000]],
+        [[200, 1500, 5000]],
+        [[700, 1500, 5000]],
+        [[700, 1500], [2000]],
+        [[700, 1500], [1700]],
+      ]);
+
+      for (let round = 0; round < 2; round++) {
+        for (const expected of states.slice(0, -1).reverse()) {
+          engine.undo();
+          expect(state()).toEqual(expected);
+        }
+        for (const expected of states.slice(1)) {
+          engine.redo();
+          expect(state()).toEqual(expected);
+        }
+      }
     });
 
     it('at the edges of a cut are kept', () => {
@@ -228,6 +284,143 @@ describe('KroppAudioEngine history', () => {
     });
   });
 
+  describe('of the regions', () => {
+    const regions = () =>
+      track.regions.getAllRegions().map(({ id, type, startMs, endMs, label }) => {
+        return { id, type, startMs, endMs, label };
+      });
+
+    it('undoes and redoes adding one with its name in one step, and keeps the same region', () => {
+      const chorus = track.regions.createRegion(1000, 1000, 'marker', 'Chorus');
+      const added = regions();
+      expect(added).toEqual([
+        { id: chorus.id, type: 'marker', startMs: 1000, endMs: 1000, label: 'Chorus' },
+      ]);
+
+      engine.undo();
+      expect(regions()).toEqual([]);
+      engine.redo();
+      expect(regions()).toEqual(added);
+      expect(track.regions.getRegion(chorus.id)).toBe(chorus);
+    });
+
+    it('undoes and redoes naming, moving, resizing and removing them', () => {
+      const { id } = track.regions.createRegion(1000, 2000, 'loop');
+      const states = [regions()];
+      for (const change of [
+        () => track.regions.updateRegion(id, { label: 'Verse' }),
+        () => track.regions.moveRegion(id, 500),
+        () => track.regions.updateRegion(id, { endMs: 4000 }),
+        () => track.regions.removeRegion(id),
+      ]) {
+        change();
+        states.push(regions());
+      }
+      expect(
+        states.map(([region]) => region && [region.startMs, region.endMs, region.label]),
+      ).toEqual([
+        [1000, 2000, undefined],
+        [1000, 2000, 'Verse'],
+        [1500, 2500, 'Verse'],
+        [1500, 4000, 'Verse'],
+        undefined,
+      ]);
+
+      for (const state of states.slice(0, -1).reverse()) {
+        engine.undo();
+        expect(regions()).toEqual(state);
+      }
+      for (const state of states.slice(1)) {
+        engine.redo();
+        expect(regions()).toEqual(state);
+      }
+    });
+
+    it('undoes in one step a marker that is being dragged or whose name is being typed', () => {
+      const { id } = track.regions.createRegion(1000, 1000, 'marker');
+      for (let i = 0; i < 3; i++) track.regions.moveRegion(id, 100);
+      for (const label of ['C', 'Ch', 'Cho']) track.regions.updateRegion(id, { label });
+
+      engine.undo();
+      expect(regions()[0]).toMatchObject({ startMs: 1300, label: undefined });
+      engine.undo();
+      expect(regions()[0]).toMatchObject({ startMs: 1000, endMs: 1000 });
+      engine.redo();
+      expect(regions()[0]).toMatchObject({ startMs: 1300, endMs: 1300 });
+      engine.redo();
+      expect(regions()[0]).toMatchObject({ startMs: 1300, label: 'Cho' });
+    });
+
+    it('removes several in one step', () => {
+      const ids = [1000, 2000, 3000].map(
+        (timeMs) => track.regions.createRegion(timeMs, timeMs, 'marker').id,
+      );
+      const before = regions();
+
+      track.regions.removeRegions([ids[0], ids[2], 'missing']);
+      expect(regions()).toEqual([before[1]]);
+
+      engine.undo();
+      expect(regions()).toEqual(before);
+      engine.redo();
+      expect(regions()).toEqual([before[1]]);
+    });
+
+    it('does not record a change that leaves them the same', () => {
+      const { id } = track.regions.createRegion(1000, 1000, 'marker', 'Chorus');
+      track.regions.updateRegion(id, { startMs: 1000, label: 'Chorus' });
+      track.regions.moveRegion(id, 0);
+      track.regions.removeRegion('missing');
+      track.regions.removeRegions([]);
+
+      engine.undo();
+      expect(regions()).toEqual([]);
+    });
+
+    it('emits track:changed, also when undoing and redoing', () => {
+      const changed = vi.fn();
+      engine.on('track:changed', changed);
+      track.regions.createRegion(1000, 1000, 'marker');
+      engine.undo();
+      engine.redo();
+
+      expect(changed).toHaveBeenCalledTimes(3);
+    });
+
+    it('leaves the selections out, also while they are dragged', () => {
+      const marker = track.regions.createRegion(1000, 1000, 'marker');
+      track.regions.moveRegion(marker.id, 100);
+      engine.undo();
+
+      const selection = track.regions.setSelection(1000, 2000);
+      const added = track.regions.addSelection(5000, 6000);
+      track.regions.updateRegion(selection.id, { endMs: 3000 });
+      track.regions.moveRegion(selection.id, 500);
+      track.regions.removeRegion(added.id);
+      expect(engine.canRedo()).toBe(true);
+
+      engine.redo();
+      engine.undo();
+      engine.undo();
+      expect(regions()).toEqual([
+        { id: selection.id, type: 'selection', startMs: 1500, endMs: 3500, label: undefined },
+      ]);
+      track.clearSelections();
+      expect(engine.canRedo()).toBe(true);
+    });
+
+    it('records only the markers when a selection is removed with them', () => {
+      const marker = track.regions.createRegion(1000, 1000, 'marker');
+      const selection = track.regions.setSelection(2000, 3000);
+      track.regions.removeRegions([marker.id, selection.id]);
+      expect([regions(), track.regions.hasSelection()]).toEqual([[], false]);
+
+      engine.undo();
+
+      expect(regions().map(({ id }) => id)).toEqual([marker.id]);
+    });
+  });
+
   describe('of the mix', () => {
     afterEach(() => {
       vi.useRealTimers();
@@ -241,6 +434,34 @@ describe('KroppAudioEngine history', () => {
       expect(track[property]).toBe(initial);
       engine.redo();
       expect(track[property]).toBe(0.5);
+    });
+
+    it.each(['muted', 'solo'] as const)('undoes and redoes every toggle of %s', (property) => {
+      track[property] = true;
+      track[property] = false;
+      track[property] = false;
+
+      engine.undo();
+      expect(track[property]).toBe(true);
+      engine.undo();
+      expect(track[property]).toBe(false);
+      engine.redo();
+      expect(track[property]).toBe(true);
+    });
+
+    it('undoes and redoes the name, in one step while it is typed', () => {
+      vi.useFakeTimers();
+      for (const name of ['G', 'Gu', 'Guitar']) track.name = name;
+      vi.advanceTimersByTime(1000);
+      track.name = 'Bass';
+      track.name = 'Bass';
+
+      engine.undo();
+      expect(track.name).toBe('Guitar');
+      engine.undo();
+      expect(track.name).toBe('Voice');
+      engine.redo();
+      expect(track.name).toBe('Guitar');
     });
 
     it('undoes in one step the changes of a slider that is being dragged', () => {
@@ -616,6 +837,23 @@ describe('KroppAudioEngine history', () => {
     expect(trackIds()).toEqual([track.id, second.id, third.id]);
     engine.redo();
     expect(trackIds()).toEqual([track.id, third.id]);
+  });
+
+  it('puts a removed track back with its name, its markers and its mix', () => {
+    track.name = 'Lead';
+    track.muted = true;
+    track.solo = true;
+    const marker = track.regions.createRegion(1000, 1000, 'marker', 'Chorus');
+    engine.removeTrack(track.id);
+
+    engine.undo();
+
+    const [restored] = engine.getAllTracks();
+    expect(restored).toMatchObject({ name: 'Lead', muted: true, solo: true });
+    expect(restored.regions.getAllRegions()).toEqual([marker]);
+    for (let i = 0; i < 4; i++) engine.undo();
+    expect(restored).toMatchObject({ name: 'Voice', muted: false, solo: false });
+    expect(restored.regions.getAllRegions()).toEqual([]);
   });
 
   it('undoes and redoes reordering tracks', () => {

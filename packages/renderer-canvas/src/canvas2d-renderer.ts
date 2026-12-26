@@ -17,6 +17,10 @@ const REDRAW_EVENTS: (keyof KroppAudioEvents)[] = [
   'timeline:changed',
 ];
 
+const MOVED_TRACK_SHADE_COLOR = 'rgba(0, 0, 0, 0.5)';
+const DROP_LINE_COLOR = '#ffb400';
+const DROP_LINE_WIDTH = 4;
+
 const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   waveColor: '#4a90d9',
   selectionColor: 'rgba(255, 180, 0, 0.3)',
@@ -74,7 +78,7 @@ export class Canvas2DRenderer implements RendererAdapter {
     });
     this.playhead = new Playhead({ color: this.options.playheadColor });
 
-    this.mouseControls = new MouseControls(engine, this, this.options);
+    this.mouseControls = new MouseControls(engine, this, this.options, () => this.requestRender());
     this.screenReader = new ScreenReader(engine, this.canvas, container);
     this.keyboardControls = new KeyboardControls(
       engine,
@@ -131,6 +135,7 @@ export class Canvas2DRenderer implements RendererAdapter {
       const playedPercentage = Math.max(0, Math.min(playedMs / lane.durationMs, 1));
       this.trackLane.draw(this.ctx, lane, 0, y, displayWidth, playedPercentage, scrollMs, zoom);
     }
+    this.drawTrackMove(displayWidth, displayHeight);
     this.ctx.restore();
 
     if (durationMs > 0) {
@@ -139,6 +144,25 @@ export class Canvas2DRenderer implements RendererAdapter {
         this.playhead.draw(this.ctx, playheadX, displayHeight);
       }
     }
+  }
+
+  /** Shades the track that is being dragged, and draws a line on the edge where it will land. */
+  private drawTrackMove(displayWidth: number, displayHeight: number): void {
+    const { trackMove } = this.mouseControls;
+    if (!trackMove) return;
+
+    const { timeRulerHeight, trackHeight } = this.options;
+    const { fromIndex, toIndex } = trackMove;
+    const topOf = (index: number) => timeRulerHeight - this.scrollTop + index * trackHeight;
+    this.ctx.fillStyle = MOVED_TRACK_SHADE_COLOR;
+    this.ctx.fillRect(0, topOf(fromIndex), displayWidth, trackHeight);
+    if (toIndex === fromIndex) return;
+
+    const edgeY = topOf(toIndex > fromIndex ? toIndex + 1 : toIndex);
+    const maxY = displayHeight - DROP_LINE_WIDTH;
+    const lineY = Math.max(timeRulerHeight, Math.min(edgeY - DROP_LINE_WIDTH / 2, maxY));
+    this.ctx.fillStyle = DROP_LINE_COLOR;
+    this.ctx.fillRect(0, lineY, displayWidth, DROP_LINE_WIDTH);
   }
 
   private getLaneData(track: Track): TrackLaneData {
@@ -151,11 +175,12 @@ export class Canvas2DRenderer implements RendererAdapter {
       peaks: clip ? this.engine.getPeakProvider().getClipPeaks(clip).peaks : undefined,
       durationMs: track.durationMs,
       offsetMs: clip?.getOffsetMs(),
-      regions: track.regions.getAllRegions().map(({ id, startMs, endMs, type }) => ({
+      regions: track.regions.getAllRegions().map(({ id, startMs, endMs, type, label }) => ({
         id,
         startMs,
         endMs,
         type,
+        label,
         isSelected: selectedIds.has(id),
         isFocused: id === this.keyboardControls.focusedRegionId,
       })),
