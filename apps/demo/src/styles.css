@@ -44,6 +44,21 @@ body {
   gap: 10px;
 }
 
+.url-form,
+.export-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.field {
+  background: #22223a;
+  color: #c8c8d4;
+  border: 1px solid #3a3a5c;
+  border-radius: 3px;
+  font-size: 11px;
+  padding: 3px 4px;
+}
+
 .file-name {
   font-size: 13px;
   color: #8888a0;
@@ -55,6 +70,7 @@ body {
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 6px 12px;
@@ -255,7 +271,8 @@ body {
   border-color: #339933;
 }
 
-.btn-remove-track {
+.btn-remove-track,
+.btn-move {
   background: transparent;
   border: none;
   color: #555;
@@ -267,6 +284,30 @@ body {
 
 .btn-remove-track:hover {
   color: #ff4444;
+}
+
+.btn-move:hover:not(:disabled) {
+  color: #c8c8d4;
+}
+
+.btn-move:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.track-offset,
+.eff-param {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #888;
+}
+
+.field[type="number"] {
+  width: 52px;
+  font-size: 10px;
+  padding: 1px 3px;
 }
 
 .volume-slider {
@@ -458,6 +499,8 @@ body {
 
 .effect-item {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   align-items: center;
   justify-content: space-between;
   background: #1a1a2e;

@@ -1,12 +1,21 @@
-import { type EffectType, KroppAudioEngine, type Track } from '@kropp-audio/core';
+import {
+  type Effect,
+  type EffectType,
+  KroppAudioEngine,
+  type Track,
+  type TrackOptions,
+} from '@kropp-audio/core';
 
 import { Canvas2DRenderer } from '@kropp-audio/renderer-canvas';
 
 const fileInput = document.getElementById('audio-file') as HTMLInputElement;
+const urlForm = document.getElementById('url-form') as HTMLFormElement;
+const urlInput = document.getElementById('audio-url') as HTMLInputElement;
 const fileName = document.getElementById('file-name') as HTMLSpanElement;
 const container = document.getElementById('editor-container') as HTMLDivElement;
 const trackList = document.getElementById('track-list') as HTMLDivElement;
 const loading = document.getElementById('loading') as HTMLDivElement;
+const loadingText = document.getElementById('loading-text') as HTMLSpanElement;
 
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnPlaySelection = document.getElementById('btn-play-selection') as HTMLButtonElement;
@@ -16,11 +25,14 @@ const masterVolumeSlider = document.getElementById('master-volume') as HTMLInput
 const btnCut = document.getElementById('btn-cut') as HTMLButtonElement;
 const btnTrim = document.getElementById('btn-trim') as HTMLButtonElement;
 const btnSplit = document.getElementById('btn-split') as HTMLButtonElement;
+const btnMarker = document.getElementById('btn-marker') as HTMLButtonElement;
+const btnClearMarkers = document.getElementById('btn-clear-markers') as HTMLButtonElement;
 const btnFadeIn = document.getElementById('btn-fade-in') as HTMLButtonElement;
 const btnFadeOut = document.getElementById('btn-fade-out') as HTMLButtonElement;
-const btnVolDrop = document.getElementById('btn-vol-drop') as HTMLButtonElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
+const exportBitDepth = document.getElementById('export-bit-depth') as HTMLSelectElement;
+const exportSampleRate = document.getElementById('export-sample-rate') as HTMLSelectElement;
 const btnExport = document.getElementById('btn-export') as HTMLButtonElement;
 const btnExportMix = document.getElementById('btn-export-mix') as HTMLButtonElement;
 const btnZoomIn = document.getElementById('btn-zoom-in') as HTMLButtonElement;
@@ -43,6 +55,33 @@ const TRACK_COLORS = [
   '#d9d9d9',
 ];
 
+interface NumberControl {
+  param: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}
+
+interface ChoiceControl {
+  param: string;
+  label: string;
+  /** The value of each one is its position. */
+  choices: string[];
+}
+
+const FADE_CONTROLS: (NumberControl | ChoiceControl)[] = [
+  { param: 'durationMs', label: 'ms', min: 0, max: 60000, step: 100 },
+  { param: 'curve', label: 'Curve', choices: ['Linear', 'Exponential', 'S-curve'] },
+];
+
+const EFFECT_CONTROLS: Partial<Record<EffectType, (NumberControl | ChoiceControl)[]>> = {
+  gain: [{ param: 'amount', label: 'Gain', min: 0, max: 4, step: 0.1 }],
+  'fade-in': FADE_CONTROLS,
+  'fade-out': FADE_CONTROLS,
+  normalize: [{ param: 'target', label: 'Peak', min: 0, max: 1, step: 0.05 }],
+};
+
 let engine: KroppAudioEngine | null = null;
 let renderer: Canvas2DRenderer | null = null;
 let activeTrackId: string | null = null;
@@ -64,17 +103,41 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-function enableToolbar() {
-  btnPlay.disabled = false;
-  btnPlaySelection.disabled = false;
-  btnPause.disabled = false;
-  btnStop.disabled = false;
-  btnSplit.disabled = false;
-  btnExport.disabled = false;
-  btnExportMix?.removeAttribute('disabled');
-  btnZoomIn.disabled = false;
-  btnZoomOut.disabled = false;
-  btnZoomFit.disabled = false;
+function getActiveTrack(): Track | undefined {
+  return activeTrackId ? engine?.getTrack(activeTrackId) : undefined;
+}
+
+function getMarkers(track: Track) {
+  return track.regions.getAllRegions().filter((region) => region.type === 'marker');
+}
+
+/** Enables each button only when there is something for it to act on. */
+function updateToolbar() {
+  const tracks = engine?.getAllTracks() ?? [];
+  for (const button of [
+    btnPlay,
+    btnPause,
+    btnStop,
+    btnExportMix,
+    btnZoomIn,
+    btnZoomOut,
+    btnZoomFit,
+  ]) {
+    button.disabled = tracks.length === 0;
+  }
+
+  const activeTrack = getActiveTrack();
+  for (const button of [btnSplit, btnMarker, btnFadeIn, btnFadeOut, btnExport]) {
+    button.disabled = !activeTrack;
+  }
+  btnClearMarkers.disabled = !activeTrack || getMarkers(activeTrack).length === 0;
+
+  const hasActiveSelection = (activeTrack?.getSelectedRegions().length ?? 0) > 0;
+  btnPlaySelection.disabled = !hasActiveSelection;
+  btnTrim.disabled = !hasActiveSelection;
+  btnExport.textContent = hasActiveSelection ? 'Export Selection' : 'Export WAV';
+  btnCut.disabled = !tracks.some((track) => track.getSelectedRegions().length > 0);
+
   updateUndoButtons();
 }
 
@@ -94,33 +157,64 @@ function updateInfoBar() {
     infoDuration.textContent = 'Duration: --:--';
   }
 
-  if (activeTrackId) {
-    const track = engine.getTrack(activeTrackId);
-    if (track) {
-      const regions = track.getSelectedRegions();
-      if (regions.length > 0) {
-        const ranges = regions
-          .map((r) => `${formatTime(r.startMs)} - ${formatTime(r.endMs)}`)
-          .join(', ');
-        infoSelection.textContent = `Selection: ${ranges}`;
-        btnCut.disabled = false;
-        btnTrim.disabled = false;
-        btnExport.textContent = 'Export Selection';
-      } else {
-        infoSelection.textContent = 'Selection: none';
-        btnCut.disabled = true;
-        btnTrim.disabled = true;
-        btnExport.textContent = 'Export WAV';
-      }
-    }
-  } else {
-    infoSelection.textContent = 'Selection: none';
-    btnCut.disabled = true;
-    btnTrim.disabled = true;
-    btnExport.textContent = 'Export WAV';
+  const activeTrack = getActiveTrack();
+  const offsetMs = activeTrack?.getClip()?.getOffsetMs() ?? 0;
+  const regions = activeTrack?.getSelectedRegions() ?? [];
+  const ranges = regions.map(
+    (r) => `${formatTime(offsetMs + r.startMs)} - ${formatTime(offsetMs + r.endMs)}`,
+  );
+  infoSelection.textContent = `Selection: ${ranges.join(', ') || 'none'}`;
+
+  updateToolbar();
+}
+
+/** Limits what has been typed to the range of the field. Returns null if it is not a number. */
+function readNumber(input: HTMLInputElement): number | null {
+  const value = input.valueAsNumber;
+  if (Number.isNaN(value)) return null;
+  const min = input.min === '' ? -Infinity : Number(input.min);
+  const max = input.max === '' ? Infinity : Number(input.max);
+  return Math.max(min, Math.min(max, value));
+}
+
+function createEffectControl(
+  track: Track,
+  effect: Effect,
+  control: NumberControl | ChoiceControl,
+): HTMLLabelElement {
+  const { param, label } = control;
+  const row = document.createElement('label');
+  row.className = 'eff-param';
+  row.append(label);
+
+  if ('choices' in control) {
+    const select = document.createElement('select');
+    select.append(...control.choices.map((name, value) => new Option(name, String(value))));
+    select.value = String(effect.params[param]);
+    select.addEventListener('change', () => {
+      track.effects.updateEffectParams(effect.id, { [param]: Number(select.value) });
+    });
+    select.dataset.param = param;
+    select.className = 'field';
+    row.append(select);
+    return row;
   }
 
-  updateUndoButtons();
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = String(control.min);
+  input.max = String(control.max);
+  input.step = String(control.step);
+  input.value = String(effect.params[param]);
+  input.dataset.param = param;
+  input.className = 'field';
+  input.addEventListener('change', () => {
+    const value = readNumber(input);
+    if (value !== null) track.effects.updateEffectParams(effect.id, { [param]: value });
+    input.value = String(effect.params[param]);
+  });
+  row.append(input);
+  return row;
 }
 
 function renderEffectsList(container: HTMLDivElement, track: Track) {
@@ -129,12 +223,13 @@ function renderEffectsList(container: HTMLDivElement, track: Track) {
   const countSpan = container.parentElement?.querySelector('.effects-header span');
   if (countSpan) countSpan.textContent = `Effects (${effects.length})`;
 
-  effects.forEach((eff) => {
+  effects.forEach((eff, index) => {
     const el = document.createElement('div');
     el.className = 'effect-item';
     el.innerHTML = `
       <span class="eff-name">${eff.type}</span>
       <div class="eff-actions">
+        <button class="btn-move eff-move" title="Apply before the previous effect" ${index === 0 ? 'disabled' : ''}>\u2191</button>
         <button class="btn btn-small eff-bypass ${eff.bypassed ? 'active' : ''}" title="Bypass">B</button>
         <button class="btn-remove-track eff-remove" title="Remove">\u00d7</button>
       </div>
@@ -143,17 +238,44 @@ function renderEffectsList(container: HTMLDivElement, track: Track) {
     el.querySelector('.eff-bypass')?.addEventListener('click', (e) => {
       e.stopPropagation();
       track.effects.setBypassed(eff.id, !eff.bypassed);
-      renderEffectsList(container, track);
     });
 
     el.querySelector('.eff-remove')?.addEventListener('click', (e) => {
       e.stopPropagation();
       track.removeEffect(eff.id);
+    });
+
+    el.querySelector('.eff-move')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      track.effects.moveEffect(eff.id, index - 1);
       renderEffectsList(container, track);
     });
 
+    for (const control of EFFECT_CONTROLS[eff.type] ?? []) {
+      el.append(createEffectControl(track, eff, control));
+    }
+
     container.appendChild(el);
   });
+}
+
+function updateEffectsList(trackId: string) {
+  const track = engine?.getTrack(trackId);
+  const list = trackList.querySelector<HTMLDivElement>(
+    `[data-track-id="${trackId}"] .effects-list`,
+  );
+  if (track && list) renderEffectsList(list, track);
+}
+
+/** Moves a track up or down in the list. */
+function moveTrack(trackId: string, step: 1 | -1) {
+  if (!engine) return;
+  const ids = engine.getAllTracks().map((track) => track.id);
+  const index = ids.indexOf(trackId);
+  const target = index + step;
+  if (target < 0 || target >= ids.length) return;
+  [ids[index], ids[target]] = [ids[target], ids[index]];
+  engine.reorderTracks(ids);
 }
 
 function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
@@ -173,6 +295,11 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
     <div class="track-controls">
       <button class="btn btn-small btn-mute" data-action="mute">M</button>
       <button class="btn btn-small btn-solo" data-action="solo">S</button>
+      <button class="btn-move" data-action="move-up" title="Move up">\u2191</button>
+      <button class="btn-move" data-action="move-down" title="Move down">\u2193</button>
+      <label class="track-offset" title="Where the track starts, in seconds">
+        Start <input type="number" class="field" min="0" step="0.1" data-field="offset" />
+      </label>
     </div>
     <div class="track-sliders">
       <div class="slider-row">
@@ -192,6 +319,9 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
         <select class="add-effect-select" data-field="add-effect">
           <option value="">+ Add...</option>
           <option value="gain">Gain</option>
+          <option value="fade-in">Fade In</option>
+          <option value="fade-out">Fade Out</option>
+          <option value="normalize">Normalize</option>
           <option value="eq" disabled title="Not available yet">EQ</option>
           <option value="compressor" disabled title="Not available yet">Compressor</option>
         </select>
@@ -205,6 +335,26 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   nameInput.addEventListener('change', () => {
     const t = engine?.getTrack(trackId);
     if (t) t.name = nameInput.value;
+  });
+
+  const offsetInput = header.querySelector('[data-field="offset"]') as HTMLInputElement;
+  const showOffset = () => {
+    offsetInput.value = String((track.getClip()?.getOffsetMs() ?? 0) / 1000);
+  };
+  showOffset();
+  offsetInput.addEventListener('change', () => {
+    const seconds = readNumber(offsetInput);
+    if (seconds !== null) track.setOffset(seconds * 1000);
+    showOffset();
+    keepAudioInView();
+    updateInfoBar();
+  });
+
+  header.querySelector('[data-action="move-up"]')?.addEventListener('click', () => {
+    moveTrack(trackId, -1);
+  });
+  header.querySelector('[data-action="move-down"]')?.addEventListener('click', () => {
+    moveTrack(trackId, 1);
   });
 
   header.querySelector('[data-action="remove"]')?.addEventListener('click', (e) => {
@@ -258,7 +408,6 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
     if (!t || !effectSelect.value) return;
     t.addEffect(effectSelect.value as EffectType);
     effectSelect.value = '';
-    renderEffectsList(header.querySelector('.effects-list') as HTMLDivElement, t);
   });
 
   if (engineTrack) {
@@ -336,6 +485,10 @@ function initEngine() {
     },
   });
 
+  engine.on('decode:progress', ({ percent }) => {
+    loadingText.textContent = `Decoding audio... ${percent}%`;
+  });
+
   engine.on('decode:complete', ({ trackId, duration }) => {
     const durationMs = duration * 1000;
 
@@ -343,7 +496,6 @@ function initEngine() {
     updateTrackHeaders();
     setActiveTrack(trackId);
     updateInfoBar();
-    enableToolbar();
     handleResize();
     infoStatus.textContent = `Loaded (${formatTime(durationMs)})`;
   });
@@ -416,6 +568,14 @@ function initEngine() {
     updateInfoBar();
   });
 
+  engine.on('effect:added', ({ trackId }) => updateEffectsList(trackId));
+  engine.on('effect:removed', ({ trackId }) => updateEffectsList(trackId));
+  engine.on('effect:bypassed', ({ trackId }) => updateEffectsList(trackId));
+
+  engine.on('export:progress', ({ percent }) => {
+    infoStatus.textContent = `Exporting... ${percent}%`;
+  });
+
   engine.on('export:complete', ({ blob }) => {
     downloadBlob(blob, 'kropp-audio-export.wav');
     infoStatus.textContent = 'Export complete!';
@@ -435,21 +595,17 @@ function initEngine() {
   (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine = engine;
 }
 
-fileInput.addEventListener('change', async (e) => {
-  // The file picker does not guarantee any order.
-  const files = [...((e.target as HTMLInputElement).files ?? [])].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { numeric: true }),
-  );
-  const [firstFile] = files;
-  if (!firstFile || !engine) return;
+/** Shows the progress of loading a track, and makes it the active one. */
+async function loadTrack(name: string, load: (options: TrackOptions) => Promise<Track>) {
+  if (!engine) return;
 
+  loadingText.textContent = 'Decoding audio...';
   loading.hidden = false;
   infoStatus.textContent = 'Decoding...';
 
   try {
     const color = TRACK_COLORS[engine.getAllTracks().length % TRACK_COLORS.length];
-    const name = files.length > 1 ? `${firstFile.name} + ${files.length - 1} more` : firstFile.name;
-    const track = await engine.addTrackFromFiles(files, { name, color });
+    const track = await load({ name, color });
     fileName.textContent = name;
     updateTrackHeaders();
     setActiveTrack(track.id);
@@ -457,25 +613,46 @@ fileInput.addEventListener('change', async (e) => {
     infoStatus.textContent = `Error: ${(err as Error).message}`;
   } finally {
     loading.hidden = true;
-    fileInput.value = '';
   }
+}
+
+fileInput.addEventListener('change', async (e) => {
+  // The file picker does not guarantee any order.
+  const files = [...((e.target as HTMLInputElement).files ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
+  const [firstFile] = files;
+  const editor = engine;
+  if (!firstFile || !editor) return;
+
+  const name = files.length > 1 ? `${firstFile.name} + ${files.length - 1} more` : firstFile.name;
+  await loadTrack(name, (options) => editor.addTrackFromFiles(files, options));
+  fileInput.value = '';
+});
+
+urlForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = urlInput.value.trim();
+  const editor = engine;
+  if (!url || !editor) return;
+
+  const [path] = url.split(/[?#]/);
+  const name = path.split('/').at(-1) || url;
+  await loadTrack(name, (options) => editor.addTrackFromUrl(url, options));
 });
 
 btnPlay.addEventListener('click', () => engine?.play());
-btnPlaySelection.addEventListener('click', (e) => engine?.playSelection({ loop: e.shiftKey }));
+btnPlaySelection.addEventListener('click', (e) => {
+  const trackId = getActiveTrack()?.id;
+  if (trackId) engine?.playSelection({ trackId, loop: e.shiftKey });
+});
 btnPause.addEventListener('click', () => engine?.pause());
 btnStop.addEventListener('click', () => engine?.stop());
 masterVolumeSlider.addEventListener('input', () => {
   if (engine) engine.masterVolume = masterVolumeSlider.valueAsNumber / 100;
 });
 
-btnCut.addEventListener('click', () => {
-  if (!engine || !activeTrackId) return;
-  const track = engine.getTrack(activeTrackId);
-  if (track && track.getSelectedRegions().length > 0) {
-    track.cut();
-  }
-});
+btnCut.addEventListener('click', () => engine?.cutSelections());
 
 btnTrim.addEventListener('click', () => {
   if (!engine || !activeTrackId) return;
@@ -494,37 +671,31 @@ btnSplit.addEventListener('click', () => {
   }
 });
 
-btnFadeIn.addEventListener('click', () => {
-  if (!engine || !activeTrackId) return;
-  const track = engine.getTrack(activeTrackId);
-  if (track) {
-    track.setFadeIn(2000, 'linear');
-    infoStatus.textContent = 'Fade In applied';
+btnMarker.addEventListener('click', () => {
+  const track = getActiveTrack();
+  if (!engine || !track) return;
+  const timeMs = engine.getTimeline().playheadMs - (track.getClip()?.getOffsetMs() ?? 0);
+  if (timeMs < 0 || timeMs > track.durationMs) {
+    infoStatus.textContent = 'The playhead is outside the active track';
+    return;
   }
+  const label = String(getMarkers(track).length + 1);
+  const marker = track.regions.createRegion(timeMs, timeMs, 'marker');
+  track.regions.updateRegion(marker.id, { label });
+  infoStatus.textContent = `Marker ${label} added`;
+  updateToolbar();
 });
 
-btnFadeOut.addEventListener('click', () => {
-  if (!engine || !activeTrackId) return;
-  const track = engine.getTrack(activeTrackId);
-  if (track) {
-    track.setFadeOut(2000, 'linear');
-    infoStatus.textContent = 'Fade Out applied';
-  }
+btnClearMarkers.addEventListener('click', () => {
+  const track = getActiveTrack();
+  if (!track) return;
+  for (const { id } of getMarkers(track)) track.regions.removeRegion(id);
+  infoStatus.textContent = 'Markers removed';
+  updateToolbar();
 });
 
-btnVolDrop.addEventListener('click', () => {
-  if (!engine || !activeTrackId) return;
-  const track = engine.getTrack(activeTrackId);
-  if (track) {
-    const start = engine.getTimeline().playheadMs;
-    // Simple ducking automation example
-    track.addVolumePoint(start, track.volume);
-    track.addVolumePoint(start + 500, track.volume * 0.2);
-    track.addVolumePoint(start + 2500, track.volume * 0.2);
-    track.addVolumePoint(start + 3000, track.volume);
-    infoStatus.textContent = 'Volume drop automation added';
-  }
-});
+btnFadeIn.addEventListener('click', () => getActiveTrack()?.addEffect('fade-in'));
+btnFadeOut.addEventListener('click', () => getActiveTrack()?.addEffect('fade-out'));
 
 btnUndo.addEventListener('click', () => {
   engine?.undo();
@@ -536,13 +707,20 @@ btnRedo.addEventListener('click', () => {
   updateUndoButtons();
 });
 
-btnExport.addEventListener('click', async (e) => {
+function getExportFormat() {
+  return {
+    bitDepth: Number(exportBitDepth.value) as 16 | 24 | 32,
+    sampleRate: Number(exportSampleRate.value),
+  };
+}
+
+btnExport.addEventListener('click', async () => {
   if (!engine || !activeTrackId) return;
 
   const trackId = activeTrackId;
   const track = engine.getTrack(trackId);
   const regions = track?.getSelectedRegions() ?? [];
-  const bitDepth = (e as MouseEvent).shiftKey ? 24 : 16;
+  const format = getExportFormat();
 
   infoStatus.textContent = 'Exporting...';
   try {
@@ -550,11 +728,11 @@ btnExport.addEventListener('click', async (e) => {
       const offsetMs = track?.getClip()?.getOffsetMs() ?? 0;
       const startMs = offsetMs + Math.min(...regions.map((r) => r.startMs));
       const endMs = offsetMs + Math.max(...regions.map((r) => r.endMs));
-      await engine.exportWAV({ bitDepth, trackId, region: { startMs, endMs } });
-      infoStatus.textContent = `Exported ${bitDepth}-bit selection!`;
+      await engine.exportWAV({ ...format, trackId, region: { startMs, endMs } });
+      infoStatus.textContent = `Exported ${format.bitDepth}-bit selection!`;
     } else {
-      await engine.exportWAV({ bitDepth, trackId });
-      infoStatus.textContent = `Exported ${bitDepth}-bit WAV!`;
+      await engine.exportWAV({ ...format, trackId });
+      infoStatus.textContent = `Exported ${format.bitDepth}-bit WAV!`;
     }
   } catch (err) {
     infoStatus.textContent = `Export error: ${(err as Error).message}`;
@@ -563,12 +741,12 @@ btnExport.addEventListener('click', async (e) => {
 
 document.getElementById('btn-add-track')?.addEventListener('click', () => fileInput.click());
 
-btnExportMix?.addEventListener('click', async () => {
+btnExportMix.addEventListener('click', async () => {
   if (!engine) return;
   infoStatus.textContent = 'Exporting mixdown...';
   try {
-    await engine.exportWAV({ bitDepth: 16, mixdown: true });
-    infoStatus.textContent = 'Mixdown exported!';
+    await engine.exportWAV({ ...getExportFormat(), mixdown: true });
+    infoStatus.textContent = 'Exported mixdown!';
   } catch (err) {
     infoStatus.textContent = `Export error: ${(err as Error).message}`;
   }

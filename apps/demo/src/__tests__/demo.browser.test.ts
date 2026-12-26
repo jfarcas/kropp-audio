@@ -1,0 +1,284 @@
+import { encodeWAV, type KroppAudioEngine, type Track } from '@kropp-audio/core';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import page from '../../index.html?raw';
+
+const SAMPLE_RATE = 44100;
+const LEVEL = 0.4;
+const WAV_HEADER_BYTES = 44;
+
+let engine: KroppAudioEngine;
+
+function find<T extends HTMLElement>(selector: string, root: ParentNode = document): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error(`Not found: ${selector}`);
+  return element;
+}
+
+const button = (id: string) => find<HTMLButtonElement>(`#${id}`);
+const status = () => find('#info-status').textContent;
+const trackNames = () => engine.getAllTracks().map((track) => track.name);
+const headerOf = (track: Track) => find(`[data-track-id="${track.id}"]`);
+
+function enter(input: HTMLInputElement | HTMLSelectElement, value: string) {
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** Constant audio, so the level of each exported sample is what the effects have done to it. */
+function createWAV(durationMs: number): Blob {
+  const length = (durationMs / 1000) * SAMPLE_RATE;
+  const buffer = new AudioBuffer({ length, sampleRate: SAMPLE_RATE, numberOfChannels: 1 });
+  buffer.getChannelData(0).fill(LEVEL);
+  return encodeWAV(buffer, 32);
+}
+
+async function openFile(name: string, durationMs = 1000): Promise<Track> {
+  const files = new DataTransfer();
+  files.items.add(new File([createWAV(durationMs)], name, { type: 'audio/wav' }));
+  const input = find<HTMLInputElement>('#audio-file');
+  const count = engine.getAllTracks().length;
+  input.files = files.files;
+  input.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => {
+    expect(engine.getAllTracks()).toHaveLength(count + 1);
+    expect(find('#loading').hidden).toBe(true);
+  });
+  return engine.getAllTracks()[count];
+}
+
+async function exportLevels(track: Track): Promise<Float32Array> {
+  const blob = await engine.exportWAV({ trackId: track.id, bitDepth: 32 });
+  return new Float32Array(await blob.arrayBuffer(), WAV_HEADER_BYTES);
+}
+
+function addEffect(track: Track, type: string) {
+  enter(find<HTMLSelectElement>('[data-field="add-effect"]', headerOf(track)), type);
+}
+
+const effectControl = (track: Track, param: string) =>
+  find<HTMLInputElement>(`[data-param="${param}"]`, headerOf(track));
+
+beforeAll(async () => {
+  const { body } = new DOMParser().parseFromString(page, 'text/html');
+  for (const script of body.querySelectorAll('script')) script.remove();
+  document.body.replaceChildren(...body.childNodes);
+  await import('../styles.css');
+  await import('../main');
+  engine = (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine as KroppAudioEngine;
+});
+
+beforeEach(() => {
+  engine.stop();
+  for (const track of engine.getAllTracks()) engine.removeTrack(track.id);
+});
+
+describe('toolbar', () => {
+  it('disables what needs a track when there are none', async () => {
+    const ids = ['btn-play', 'btn-split', 'btn-export', 'btn-export-mix', 'btn-marker'];
+    const track = await openFile('a.wav');
+    expect(ids.filter((id) => button(id).disabled)).toEqual([]);
+
+    engine.removeTrack(track.id);
+
+    expect(ids.filter((id) => !button(id).disabled)).toEqual([]);
+  });
+
+  it('cuts the selections of all the tracks as one edit', async () => {
+    const first = await openFile('a.wav');
+    const second = await openFile('b.wav');
+    first.setSelection(0, 200);
+
+    button('btn-cut').click();
+    expect([first.durationMs, second.durationMs]).toEqual([800, 1000]);
+
+    first.setSelection(0, 200);
+    second.setSelection(0, 300);
+    button('btn-cut').click();
+    expect([first.durationMs, second.durationMs]).toEqual([600, 700]);
+
+    button('btn-undo').click();
+    expect([first.durationMs, second.durationMs]).toEqual([800, 1000]);
+  });
+
+  it('plays the selection of the active track', async () => {
+    const first = await openFile('a.wav');
+    const active = await openFile('b.wav');
+    first.setSelection(0, 200);
+    expect(button('btn-play-selection').disabled).toBe(true);
+    active.setSelection(600, 900);
+
+    button('btn-play-selection').click();
+    await vi.waitFor(() => expect(engine.isPlaying).toBe(true));
+
+    await vi.waitFor(() => expect(engine.getTimeline().playheadMs).toBeGreaterThanOrEqual(600));
+  });
+});
+
+describe('loading', () => {
+  it('loads a track from a URL', async () => {
+    const url = URL.createObjectURL(createWAV(500));
+    enter(find<HTMLInputElement>('#audio-url'), url);
+    find<HTMLFormElement>('#url-form').requestSubmit();
+
+    await vi.waitFor(() => expect(trackNames()).toEqual([url.split('/').at(-1)]));
+    expect(engine.getAllTracks()[0].durationMs).toBe(500);
+  });
+
+  it('shows how much has been decoded', async () => {
+    const shown: (string | null)[] = [];
+    engine.once('decode:progress', () => {
+      queueMicrotask(() => shown.push(find('#loading-text').textContent));
+    });
+
+    await openFile('a.wav');
+
+    expect(shown).toEqual(['Decoding audio... 0%']);
+  });
+});
+
+describe('tracks', () => {
+  it('moves a track in time', async () => {
+    const track = await openFile('a.wav');
+
+    enter(find<HTMLInputElement>('[data-field="offset"]', headerOf(track)), '1.5');
+
+    expect(track.getClip()?.getOffsetMs()).toBe(1500);
+    expect(find('#info-duration').textContent).toBe('Duration: 00:02.500');
+  });
+
+  it('shows the selection in the time of the ruler', async () => {
+    const track = await openFile('a.wav');
+    track.setOffset(1500);
+
+    track.setSelection(200, 400);
+
+    expect(find('#info-selection').textContent).toBe('Selection: 00:01.700 - 00:01.900');
+  });
+
+  it('reorders the tracks', async () => {
+    const first = await openFile('a.wav');
+    const second = await openFile('b.wav');
+
+    find('[data-action="move-down"]', headerOf(first)).click();
+    expect(trackNames()).toEqual(['b.wav', 'a.wav']);
+    expect(find('#track-list').firstElementChild).toBe(headerOf(second));
+
+    find('[data-action="move-up"]', headerOf(first)).click();
+    expect(trackNames()).toEqual(['a.wav', 'b.wav']);
+  });
+
+  it('adds markers at the playhead and removes them', async () => {
+    const track = await openFile('a.wav');
+    track.setOffset(500);
+    engine.seek(700);
+
+    button('btn-marker').click();
+    const [marker] = track.regions.getAllRegions();
+    expect(marker).toMatchObject({ type: 'marker', startMs: 200, endMs: 200, label: '1' });
+
+    track.setSelection(0, 100);
+    button('btn-clear-markers').click();
+    expect(track.regions.getAllRegions().map(({ type }) => type)).toEqual(['selection']);
+  });
+
+  it('does not add a marker outside the audio of the track', async () => {
+    const track = await openFile('a.wav');
+    track.setOffset(500);
+    engine.seek(100);
+
+    button('btn-marker').click();
+
+    expect(track.regions.getAllRegions()).toEqual([]);
+    expect(status()).toBe('The playhead is outside the active track');
+  });
+});
+
+describe('effects', () => {
+  it('changes the gain', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'gain');
+
+    enter(effectControl(track, 'amount'), '0.5');
+
+    expect((await exportLevels(track))[0]).toBeCloseTo(LEVEL / 2);
+  });
+
+  it('limits a parameter to its range and ignores an empty one', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'gain');
+    const amount = effectControl(track, 'amount');
+    const [effect] = track.effects.getAllEffects();
+
+    enter(amount, '50');
+    expect([effect.params.amount, amount.value]).toEqual([4, '4']);
+
+    enter(amount, '');
+    expect([effect.params.amount, amount.value]).toEqual([4, '4']);
+  });
+
+  it('normalizes', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'normalize');
+
+    enter(effectControl(track, 'target'), '0.8');
+
+    expect((await exportLevels(track))[0]).toBeCloseTo(0.8);
+  });
+
+  it('fades in and out from the toolbar', async () => {
+    const track = await openFile('a.wav');
+
+    button('btn-fade-in').click();
+    enter(effectControl(track, 'durationMs'), '500');
+    enter(effectControl(track, 'curve'), '1');
+    const fadedIn = await exportLevels(track);
+    expect(fadedIn[SAMPLE_RATE / 4]).toBeCloseTo(LEVEL / 4);
+    expect(fadedIn.at(-1)).toBeCloseTo(LEVEL);
+
+    button('btn-fade-out').click();
+    expect((await exportLevels(track)).at(-1)).toBeCloseTo(0);
+  });
+
+  it('reorders the effects', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'gain');
+    addEffect(track, 'normalize');
+
+    const moveUp = headerOf(track).querySelectorAll<HTMLButtonElement>('.eff-move');
+    expect([...moveUp].map((b) => b.disabled)).toEqual([true, false]);
+    moveUp[1].click();
+
+    expect(track.effects.getAllEffects().map(({ type }) => type)).toEqual(['normalize', 'gain']);
+    const names = [...headerOf(track).querySelectorAll('.eff-name')].map((e) => e.textContent);
+    expect(names).toEqual(['normalize', 'gain']);
+  });
+});
+
+describe('export', () => {
+  it.each(['btn-export', 'btn-export-mix'])('uses the chosen format with %s', async (id) => {
+    await openFile('a.wav');
+    enter(find<HTMLSelectElement>('#export-bit-depth'), '32');
+    enter(find<HTMLSelectElement>('#export-sample-rate'), '48000');
+    const exported = new Promise<Blob>((resolve) =>
+      engine.once('export:complete', ({ blob }) => resolve(blob)),
+    );
+
+    button(id).click();
+
+    const header = new DataView(await (await exported).arrayBuffer());
+    expect([header.getUint32(24, true), header.getUint16(34, true)]).toEqual([48000, 32]);
+  });
+
+  it('shows the progress', async () => {
+    await openFile('a.wav');
+    const shown: (string | null)[] = [];
+    const stopListening = engine.on('export:progress', () => shown.push(status()));
+
+    button('btn-export').click();
+    await vi.waitFor(() => expect(status()).toMatch(/^Exported/));
+    stopListening();
+
+    expect(shown).toEqual(['Exporting... 50%', 'Exporting... 100%']);
+  });
+});

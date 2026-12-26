@@ -13,13 +13,17 @@
         <div class="file-input">
           <label for="audio-file" class="btn btn-primary" title="Several files are joined in one track, sorted by name">Open Audio Files</label>
           <input type="file" id="audio-file" accept="audio/*" multiple hidden />
+          <form id="url-form" class="url-form">
+            <input type="text" id="audio-url" class="field" placeholder="Audio URL" aria-label="Audio URL" required />
+            <button type="submit" class="btn">Load URL</button>
+          </form>
           <span id="file-name" class="file-name">No file loaded</span>
         </div>
       </header>
 
       <div class="toolbar" id="toolbar">
         <button type="button" id="btn-play" class="btn" disabled>Play</button>
-        <button type="button" id="btn-play-selection" class="btn" disabled title="Play selected region (Shift+click to loop)">Play Sel.</button>
+        <button type="button" id="btn-play-selection" class="btn" disabled title="Play the selection of the active track (Shift+click to loop)">Play Sel.</button>
         <button type="button" id="btn-pause" class="btn" disabled>Pause</button>
         <button type="button" id="btn-stop" class="btn" disabled>Stop</button>
         <label class="slider-row" title="Listening volume. It does not affect the export">
@@ -27,19 +31,33 @@
           <input type="range" id="master-volume" class="volume-slider" min="0" max="100" value="100" />
         </label>
         <div class="separator"></div>
-        <button type="button" id="btn-cut" class="btn btn-danger" disabled>Cut</button>
+        <button type="button" id="btn-cut" class="btn btn-danger" disabled title="Cut the selected regions of all the tracks">Cut</button>
         <button type="button" id="btn-trim" class="btn btn-warning" disabled>Trim</button>
         <button type="button" id="btn-split" class="btn btn-warning" disabled title="Split at Playhead">Split</button>
+        <button type="button" id="btn-marker" class="btn" disabled title="Add a marker to the active track at the playhead">Marker</button>
+        <button type="button" id="btn-clear-markers" class="btn" disabled title="Remove the markers of the active track">Clear Markers</button>
         <div class="separator"></div>
-        <button type="button" id="btn-fade-in" class="btn" disabled title="Fade In (not available yet)">Fade In</button>
-        <button type="button" id="btn-fade-out" class="btn" disabled title="Fade Out (not available yet)">Fade Out</button>
+        <button type="button" id="btn-fade-in" class="btn" disabled title="Add a fade in to the active track. It is heard the next time it plays">Fade In</button>
+        <button type="button" id="btn-fade-out" class="btn" disabled title="Add a fade out to the active track. It is heard the next time it plays">Fade Out</button>
         <button type="button" id="btn-vol-drop" class="btn" disabled title="Automate Vol Drop (not available yet)">Vol. Drop</button>
         <div class="separator"></div>
         <button type="button" id="btn-undo" class="btn" disabled>Undo</button>
         <button type="button" id="btn-redo" class="btn" disabled>Redo</button>
         <div class="separator"></div>
-        <button type="button" id="btn-export" class="btn btn-success" disabled>Export WAV</button>
-        <button type="button" id="btn-export-mix" class="btn btn-success" disabled>Export Mixdown</button>
+        <div class="export-controls">
+          <select id="export-bit-depth" class="field" aria-label="Export bit depth">
+            <option value="16">16-bit</option>
+            <option value="24">24-bit</option>
+            <option value="32">32-bit float</option>
+          </select>
+          <select id="export-sample-rate" class="field" aria-label="Export sample rate">
+            <option value="44100">44.1 kHz</option>
+            <option value="48000">48 kHz</option>
+            <option value="96000">96 kHz</option>
+          </select>
+          <button type="button" id="btn-export" class="btn btn-success" disabled>Export WAV</button>
+          <button type="button" id="btn-export-mix" class="btn btn-success" disabled>Export Mixdown</button>
+        </div>
         <div class="separator"></div>
         <button type="button" id="btn-zoom-in" class="btn" disabled title="Zoom In">+Zoom</button>
         <button type="button" id="btn-zoom-out" class="btn" disabled title="Zoom Out">-Zoom</button>
@@ -58,7 +76,7 @@
           <div class="editor-container" id="editor-container">
             <div class="loading" id="loading" hidden>
               <div class="spinner"></div>
-              <span>Decoding audio...</span>
+              <span id="loading-text">Decoding audio...</span>
             </div>
           </div>
         </div>

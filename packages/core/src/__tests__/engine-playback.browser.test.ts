@@ -541,6 +541,26 @@ describe('KroppAudioEngine playback in a real browser', () => {
       expect(ended).toBe(false);
     });
 
+    it('plays the selection of the given track', async () => {
+      addRamp().setSelection(100, 300);
+      const chosen = addRamp();
+      chosen.setSelection(600, 900);
+
+      await engine.playSelection({ trackId: chosen.id });
+      const sounds = await listen(100);
+
+      expectClose(sounds[0].playheadMs, 600);
+    });
+
+    it('does nothing when the given track has no selection', async () => {
+      addRamp().setSelection(100, 300);
+      const other = addRamp();
+
+      await engine.playSelection({ trackId: other.id });
+
+      expect(engine.isPlaying).toBe(false);
+    });
+
     it('replaces the playback in progress', async () => {
       const track = addRamp();
       track.setSelection(600, 900);

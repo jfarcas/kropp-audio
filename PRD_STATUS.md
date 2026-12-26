@@ -76,7 +76,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 |---|---|---|---|---|
 | 2.1.1 | P0 | Agregar múltiples pistas al proyecto | 🟡 | Sin aviso al superar 16 pistas |
 | 2.1.2 | P0 | Remover pistas | ✅ | La demo pide confirmación |
-| 2.1.3 | P1 | Reordenar pistas (drag & drop visual) | 🟡 | Por API; sin arrastrar |
+| 2.1.3 | P1 | Reordenar pistas (drag & drop visual) | 🟡 | Por API, y con botones en la demo; sin arrastrar |
 | 2.1.4 | P0 | Nombrar/renombrar pistas | 🟡 | El nombre por defecto usa el identificador interno, no «Track 1» |
 | 2.1.5 | P1 | Pistas con colores diferenciados | ✅ |  |
 | 2.1.6 | P0 | Vista de pistas apiladas verticalmente | ✅ |  |

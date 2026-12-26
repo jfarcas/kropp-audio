@@ -51,6 +51,8 @@ export interface TrackOptions {
 }
 
 export interface PlaySelectionOptions {
+  /** Track whose selection is played. Without it, the first one with a selection. */
+  trackId?: string;
   /** Repeats the selection until playback is stopped. */
   loop?: boolean;
 }

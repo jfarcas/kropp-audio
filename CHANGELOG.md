@@ -4,6 +4,11 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.15.0: `playSelection({ trackId })` reproduce la selección de esa pista. Sin `trackId`, la de la primera pista que tenga una, como hasta ahora.
+- Demo: mover una pista en el tiempo, reordenar las pistas, cargar audio desde una URL y añadir marcadores.
+- Demo: efectos de fade in, fade out y normalizar, controles para los parámetros de cada efecto y orden de los efectos. Los cambios se oyen la próxima vez que se reproduce.
+- Demo: formato de la exportación (16, 24 o 32 bits, y 44,1, 48 o 96 kHz) y progreso de la carga y de la exportación.
+- Demo: tests en Chromium, también en la CI.
 - `@kropp-audio/core` 0.14.0: `engine.addTrackFromFiles(files)` une varios archivos seguidos en una sola pista, en el orden en que se pasan. Un corte puede ir de un archivo al siguiente, y el hueco se cierra. Si uno no se puede cargar, no se añade nada. Para que no se oiga la unión, el engine tiene que usar la misma frecuencia de muestreo que los archivos (opción `sampleRate`).
 - `@kropp-audio/core` 0.14.0: `Clip.join(clips)` une clips sin copiar su audio, y cada trozo de un clip indica de qué audio sale (`source`).
 - `@kropp-audio/core` 0.14.0: `UnsupportedFormatError` incluye el nombre del archivo que no se puede decodificar (`fileName`).
@@ -34,6 +39,8 @@
 
 ### Cambiado
 
+- Demo: los botones «Fade In» y «Fade Out» están activos y añaden el efecto a la pista activa. «Vol. Drop», EQ y compresor siguen desactivados.
+- Demo: los bits de la exportación se eligen en una lista, en lugar de con Mayús + clic, y también se aplican a la mezcla.
 - Demo: usa el teclado del renderer, así que los atajos solo funcionan cuando el editor tiene el foco. Supr corta las regiones seleccionadas de todas las pistas, no solo las de la activa.
 - Demo: usa la edición con el ratón del renderer. Para añadir una región se usa Ctrl en lugar de Mayús, y al pulsar sobre una pista pasa a ser la activa.
 - `@kropp-audio/angular` 0.0.3: los movimientos del ratón sobre el editor no activan la detección de cambios.
@@ -67,6 +74,11 @@
 
 ### Corregido
 
+- Demo: el efecto de ganancia cambia el sonido. Antes se añadía con valor 1 y no se podía ajustar.
+- Demo: «Cut» corta las regiones seleccionadas de todas las pistas, igual que Supr. Antes solo cortaba las de la activa.
+- Demo: «Play Sel.» reproduce la selección de la pista activa, la misma que se muestra y se exporta.
+- Demo: la barra inferior muestra la selección en el tiempo del timeline. Antes no contaba el offset de la pista.
+- Demo: los botones que necesitan una pista se desactivan cuando no queda ninguna.
 - `@kropp-audio/core` 0.13.1: reproducir, saltar a otro punto o cortar durante la reproducción ya no bloquea la página ni copia todo el audio cuando la pista tiene cortes. Con 60 minutos en estéreo tardaba medio segundo y ocupaba 1,2 GB cada vez. Las pistas con efectos activos se siguen copiando.
 - `@kropp-audio/renderer-canvas` 0.4.1: Supr con regiones en varias pistas se deshace y se rehace con una sola pulsación. Antes hacía falta una por pista.
 - Demo: escribir en un campo ya no corta audio con Supr o Retroceso.

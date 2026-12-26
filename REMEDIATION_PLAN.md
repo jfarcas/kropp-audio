@@ -162,6 +162,7 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Evitar que Supr y Retroceso corten audio mientras se escribe en un campo.
 - [x] Desactivar los botones de fade y automatización hasta M4: hoy dicen «aplicado», pero no cambian el sonido.
 - [x] Desactivar también EQ y compresor: el EQ actual cambia el volumen por tramos de tiempo, no por frecuencia.
+- [x] Mostrar todo lo que ya funciona en la librería. Los botones de fade vuelven a estar activos con los efectos `fade-in` y `fade-out`, que sí cambian el sonido. `setFadeIn`, `setFadeOut` y la automatización siguen pendientes de M4.
 
 **Terminado cuando:** el recorrido completo funciona en la demo en Chrome y Firefox, con dos pistas, una de ellas con offset. Hay tests en navegador de la posición de las ondas y de la conversión entre píxel y tiempo.
 

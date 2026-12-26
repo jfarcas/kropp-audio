@@ -367,9 +367,15 @@ export class KroppAudioEngine {
     });
   }
 
-  /** Plays from the start of the first selected region to the end of the last one. */
+  /**
+   * Plays from the start of the first selected region of a track to the end of the last one. The
+   * other tracks also sound.
+   */
   async playSelection(options?: PlaySelectionOptions): Promise<void> {
-    const track = this.getAllTracks().find((t) => t.getSelectedRegions().length > 0);
+    const trackId = options?.trackId;
+    const track = this.getAllTracks().find(
+      (t) => (trackId === undefined || t.id === trackId) && t.getSelectedRegions().length > 0,
+    );
     const clip = track?.getClip();
     if (!track || !clip) return;
 
