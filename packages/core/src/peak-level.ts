@@ -1,4 +1,5 @@
 import type { Clip, ClipSegment } from './clip';
+import { getDecodedAudio } from './media-audio';
 
 const BLOCK_SAMPLES = 4096;
 
@@ -10,7 +11,8 @@ export function getPeakLevel({ segments }: Clip): number {
   return segments.reduce((max, segment) => Math.max(max, getSegmentPeak(segment)), 0);
 }
 
-function getSegmentPeak({ source, startSample, endSample }: ClipSegment): number {
+function getSegmentPeak({ startSample, endSample, ...segment }: ClipSegment): number {
+  const source = getDecodedAudio(segment.source);
   const firstBlock = Math.ceil(startSample / BLOCK_SAMPLES);
   const lastBlock = Math.floor(endSample / BLOCK_SAMPLES);
   if (lastBlock <= firstBlock) return measurePeak(source, startSample, endSample);

@@ -18,6 +18,8 @@ import { measureCompressor } from './effect-nodes';
 import type { Effect } from './effects';
 import type { IEventBus } from './event-bus';
 import { EventBus } from './event-bus';
+import { MediaAudio, type MediaAudioSource, NotDecodedError } from './media-audio';
+import { MediaPlayer } from './media-player';
 import { mergeIntervals } from './merge-intervals';
 import { createMixdown } from './mixdown';
 import { PeakProvider } from './peak-provider';
@@ -70,6 +72,8 @@ export interface KroppAudioEvents {
   'playback:stopped': undefined;
   'playback:time': { timeMs: number };
   'playback:ended': undefined;
+  /** The audio of `addTrackFromMedia` cannot start or stops arriving. Playback has been paused. */
+  'playback:error': { error: Error };
   'edit:cut': { trackId: string; regions: Region[] };
   'edit:trim': { trackId: string; regions: Region[] };
   'edit:split': { trackId: string; timeMs: number };
@@ -109,6 +113,8 @@ interface Playback {
   /** Time of the audio context at which the current tracks have replaced the previous ones. */
   replacedAt: number;
   scheduledTracks: ScheduledTrack[];
+  /** It plays instead of the scheduled tracks when the audio is not decoded. */
+  mediaPlayer: MediaPlayer | null;
   timer: ReturnType<typeof setInterval>;
 }
 
@@ -225,6 +231,24 @@ export class KroppAudioEngine {
     }
   }
 
+  /**
+   * Adds long audio without decoding it, so it takes little memory. It has to be the only track.
+   * It cannot be cut or exported, and has no pan, effects or automation.
+   *
+   * For exact positions, use WAV or MP3 with a constant bit rate. In Chrome, an MP3 with a variable
+   * one can sound seconds away from the playhead after seeking.
+   */
+  async addTrackFromMedia(source: MediaAudioSource, options?: TrackOptions): Promise<Track> {
+    if (options?.pan) throw new NotDecodedError('pan');
+    const audio = await MediaAudio.load(source);
+    try {
+      return this.addTrack(new Clip(audio), options);
+    } catch (error) {
+      audio.release();
+      throw error;
+    }
+  }
+
   addTrack(clip: Clip, options?: TrackOptions): Track {
     const track = this.createTrack(crypto.randomUUID(), clip, options);
     const index = this.trackOrder.length;
@@ -323,7 +347,14 @@ export class KroppAudioEngine {
     return splitTrack;
   }
 
+  private getMediaTrack(): Track | undefined {
+    return this.getAllTracks().find((track) => track.getClip()?.media);
+  }
+
   private createTrack(trackId: string, clip: Clip, options?: TrackOptions): Track {
+    if (this.tracks.size > 0 && (clip.media || this.getMediaTrack())) {
+      throw new Error('Audio that is not decoded has to be the only track');
+    }
     const bus = this.eventBus as unknown as IEventBus<Record<string, unknown>>;
     const name = options?.name ?? this.getDefaultTrackName();
     const track = new Track(trackId, bus, { ...options, name }, this.trackOwner);
@@ -452,9 +483,12 @@ export class KroppAudioEngine {
       .slice(1)
       .map(([startMs], i) => ({ startMs: regions[i][1], endMs: startMs }));
 
+    const skipGaps = options?.skipGaps ?? false;
+    if (skipGaps && clip.media) throw new NotDecodedError('skipGaps');
+
     await this.resumeAudioContext();
     this.stopPlayback();
-    this.startPlayback({ range, gaps: options?.skipGaps ? gaps : [], loop: options?.loop });
+    this.startPlayback({ range, gaps: skipGaps ? gaps : [], loop: options?.loop });
   }
 
   /** The regions have whole samples, so each one starts exactly where the previous one ends. */
@@ -548,8 +582,24 @@ export class KroppAudioEngine {
       tracksOutput,
       replacedAt: startTime,
       scheduledTracks: startTracks(prepared, tracksOutput, schedule, { startTime }),
+      mediaPlayer: this.startMediaPlayer(tracksOutput, { range, loop }),
       timer: setInterval(() => this.updatePlayback(), 16),
     };
+  }
+
+  private startMediaPlayer(
+    destination: AudioNode,
+    options: Pick<Playback, 'range' | 'loop'>,
+  ): MediaPlayer | null {
+    const track = this.getMediaTrack();
+    const audio = track?.getClip()?.media;
+    if (!track || !audio) return null;
+
+    const onError = (error: Error) => {
+      this.pause();
+      this.eventBus.emit('playback:error', { error });
+    };
+    return new MediaPlayer(track, audio, destination, { ...options, onError });
   }
 
   private prepareTracks(schedule: TrackSchedule): PreparedTrack[] {
@@ -599,7 +649,9 @@ export class KroppAudioEngine {
     if (!this.playback) return;
     const { currentTime } = this.getAudioContext();
     const isReplaced = currentTime >= this.playback.replacedAt;
-    if (this.playback.isStale && isReplaced) this.refreshPlayback(this.playback);
+    const { mediaPlayer } = this.playback;
+    if (mediaPlayer) mediaPlayer.update();
+    else if (this.playback.isStale && isReplaced) this.refreshPlayback(this.playback);
     scheduleCurves(this.playback.scheduledTracks, currentTime);
 
     const { range, loop, scheduledTracks } = this.playback;
@@ -608,17 +660,22 @@ export class KroppAudioEngine {
     this.eventBus.emit('playback:time', { timeMs });
 
     // A loop never reaches its end, so it ends when an edit leaves its range without audio.
-    const isFinished = loop ? scheduledTracks.length === 0 : timeMs >= range.endMs;
-    if (!this.hasAudio() || isFinished) {
+    const areTracksFinished = loop ? scheduledTracks.length === 0 : timeMs >= range.endMs;
+    const isFinished = mediaPlayer?.isFinished ?? areTracksFinished;
+    // Decoded and not decoded audio play in different ways, so one cannot replace the other.
+    const isOtherAudio = mediaPlayer?.track !== this.getMediaTrack();
+    if (!this.hasAudio() || isFinished || isOtherAudio) {
       this.stop();
       this.eventBus.emit('playback:ended', undefined as never);
     }
   }
 
   private getPlaybackPosition(
-    { range, gaps, loop, startTime, fromMs }: Playback,
+    { range, gaps, loop, startTime, fromMs, mediaPlayer }: Playback,
     contextTime = this.getAudioContext().currentTime,
   ): number {
+    if (mediaPlayer) return mediaPlayer.positionMs;
+
     const ranges = getPlayedRanges({ range, gaps });
     const playedMs = toPlayedMs(ranges, fromMs) + (contextTime - startTime) * 1000;
     const elapsedMs = Math.max(0, playedMs);
@@ -630,6 +687,7 @@ export class KroppAudioEngine {
 
     clearInterval(this.playback.timer);
     stopTracks(this.playback.scheduledTracks);
+    this.playback.mediaPlayer?.stop();
     this.playback.output.disconnect();
     this.playback = null;
   }
@@ -686,12 +744,14 @@ export class KroppAudioEngine {
       const track = this.tracks.get(options.trackId);
       if (!track) throw new Error(`Track not found: ${options.trackId}`);
       if (!track.hasAudio()) throw new Error('Track has no audio to export');
+      if (track.getClip()?.media) throw new NotDecodedError('exportWAV');
       return [track];
     }
 
     if (this.tracks.size === 0) throw new Error('No tracks to export');
     const audibleTracks = this.getAudibleTracks();
     if (audibleTracks.length === 0) throw new Error('No audible tracks to export');
+    if (this.getMediaTrack()) throw new NotDecodedError('exportWAV');
     return options?.mixdown === false ? audibleTracks.slice(0, 1) : audibleTracks;
   }
 
@@ -781,6 +841,7 @@ export class KroppAudioEngine {
   destroy(): void {
     this.stop();
     this.eventBus.emit('engine:destroy', undefined as never);
+    for (const track of this.getAllTracks()) track.getClip()?.media?.release();
     this.tracks.clear();
     this.trackOrder = [];
     this.peakProvider.clearCache();

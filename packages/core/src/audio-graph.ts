@@ -9,6 +9,7 @@ import {
   getPreparationSeconds,
   getWarmUpSeconds,
 } from './effect-nodes';
+import { getDecodedAudio } from './media-audio';
 import { getPlayedRanges, toPlayedMs, toTimelineMs } from './played-ranges';
 import { getSegmentSamples } from './segment-samples';
 import type { Track } from './track';
@@ -73,7 +74,7 @@ export function isAudible(track: Track, tracks: readonly Track[]): boolean {
 }
 
 /**
- * Gets the audio of the tracks that sound in the range. It can take long enough to be heard, so
+ * Gets the audio of the decoded tracks that sound in the range. It can take long enough to be heard, so
  * choose the start time after calling it.
  */
 export function prepareTracks(
@@ -86,7 +87,7 @@ export function prepareTracks(
 
   for (const track of tracks) {
     const clip = track.getClip();
-    if (!clip || clip.isEmpty) continue;
+    if (!clip || clip.isEmpty || clip.media) continue;
 
     const startMs = clip.getOffsetMs();
     const endMs = startMs + clip.durationMs;
@@ -253,11 +254,11 @@ function startSegments(
     if (rangeEnd <= rangeStart) continue;
 
     let position = 0;
-    for (const { source: buffer, startSample, endSample } of segments) {
+    for (const { source: clipSource, startSample, endSample } of segments) {
       const from = Math.max(position, rangeStart);
       const to = Math.min(position + endSample - startSample, rangeEnd);
       if (to > from) {
-        const source = createSource(input, buffer);
+        const source = createSource(input, getDecodedAudio(clipSource));
         source.start(
           startTime + (playedSamples + from - rangeStart) / sampleRate,
           (startSample + from - position) / sampleRate,

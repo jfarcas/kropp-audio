@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.24.0: `engine.addTrackFromMedia({ url, peaks })` añade audio largo sin decodificarlo, con los picos que da la aplicación. Se puede dibujar, reproducir, buscar y seleccionar, y cambiar su volumen, su mute y sus fades. Tiene que ser la única pista, y el servidor tiene que aceptar peticiones de rango y CORS. Los cortes y `skipGaps` todavía no están disponibles. Lo que no se admite falla con `NotDecodedError`.
+- `@kropp-audio/core` 0.24.0: evento `playback:error` cuando el audio de `addTrackFromMedia` no puede empezar o deja de llegar. La reproducción se pausa donde estaba.
 - `@kropp-audio/core` 0.23.0: `playSelection({ skipGaps: true })` reproduce solo las regiones seleccionadas, una detrás de otra, y se puede combinar con `loop`. Las demás pistas también saltan lo que hay entre ellas. Suena igual que después de recortar, salvo los fades, que siguen en los extremos del clip. Por defecto se sigue reproduciendo desde la primera región hasta la última.
 - Demo: la casilla «Skip gaps» reproduce solo las regiones seleccionadas al pulsar «Play Sel.».
 - `@kropp-audio/core` 0.22.0: `track.getEdit()` describe con datos los cortes y los fades de una pista, para repetirlos fuera del navegador. Los tiempos son siempre los del audio original, también si la pista une varios archivos y uno se ha cortado entero. Falla si la pista tiene volumen, pan, automatización o efectos activos, que no puede describir.
@@ -65,6 +67,7 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.24.0: el `source` de cada trozo de un clip (`clip.segments`) es `AudioBuffer | MediaAudio`. En las pistas decodificadas sigue siendo un `AudioBuffer`. `clip.sourceBuffer` y `clip.getAudioBuffer()` conservan su tipo y fallan si el audio no está decodificado. `clip.media` indica cuál de los dos es.
 - `@kropp-audio/core` 0.19.0: las pistas sin nombre se llaman «Track 1», «Track 2»…, con el primer número libre, en lugar de usar su identificador interno.
 - `@kropp-audio/core` 0.19.0: asignar a `name`, `muted`, `solo` o a una región que no es una selección el valor que ya tiene no emite `track:changed`.
 - Demo: «Clear Markers» se deshace en un solo paso, y una pista no se puede quedar sin nombre.

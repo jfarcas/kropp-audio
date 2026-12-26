@@ -1,4 +1,10 @@
-import { Clip, KroppAudioEngine, type Track, type TrackOptions } from '@kropp-audio/core';
+import {
+  Clip,
+  KroppAudioEngine,
+  MediaAudio,
+  type Track,
+  type TrackOptions,
+} from '@kropp-audio/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas2DRenderer } from '../canvas2d-renderer';
 import type { RendererOptions } from '../types';
@@ -215,6 +221,34 @@ describe('Canvas2DRenderer in a real browser', () => {
       expect(pixelAtTime(1_100, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
       expect(pixelAtTime(2_900, FIRST_LANE_Y)).toEqual(FIRST_TRACK);
       expect(pixelAtTime(3_100, FIRST_LANE_Y)).toEqual(BACKGROUND);
+    });
+
+    it('draws long audio that is not decoded with the peaks it was given', () => {
+      const minute = 60_000;
+      const durationMs = 130 * minute;
+      const peaksPerMinute = 600;
+      const loudFromMinute = 60;
+      const audio = new MediaAudio(new Audio(), {
+        peaks: [new Float32Array(130 * peaksPerMinute).fill(1, loudFromMinute * peaksPerMinute)],
+        samplesPerPeak: (60 * SAMPLE_RATE) / peaksPerMinute,
+        durationMs,
+        sampleRate: SAMPLE_RATE,
+        channels: 1,
+      });
+      addTrack(new Clip(audio));
+      const timeline = engine.getTimeline();
+
+      timeline.zoomToFit(400);
+      renderer.render();
+      expect(pixelAtTime(50 * minute, FIRST_LANE_Y - 20)).toEqual(BACKGROUND);
+      expect(pixelAtTime(70 * minute, FIRST_LANE_Y - 20)).toEqual(FIRST_TRACK);
+      expect(pixelAtTime(129 * minute, FIRST_LANE_Y - 20)).toEqual(FIRST_TRACK);
+
+      timeline.zoom = 100;
+      timeline.scrollMs = 60 * minute - 1_000;
+      renderer.render();
+      expect(pixelAtTime(60 * minute - 200, FIRST_LANE_Y - 20)).toEqual(BACKGROUND);
+      expect(pixelAtTime(60 * minute + 200, FIRST_LANE_Y - 20)).toEqual(FIRST_TRACK);
     });
 
     it('keeps each part of the waveform at its time with any zoom and scroll', () => {

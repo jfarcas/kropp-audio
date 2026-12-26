@@ -1,3 +1,4 @@
+import { type ClipSource, getDecodedAudio, MediaAudio, NotDecodedError } from './media-audio';
 import { mergeIntervals } from './merge-intervals';
 import { getSegmentSamples } from './segment-samples';
 import type { TimeRange } from './types';
@@ -10,7 +11,7 @@ export interface SampleRange {
 
 /** A stretch of the source audio. */
 export interface ClipSegment extends SampleRange {
-  readonly source: AudioBuffer;
+  readonly source: ClipSource;
   /** Sample of the original audio where the source starts. It is not 0 only in joined clips. */
   readonly sourceOffset: number;
 }
@@ -23,30 +24,30 @@ export class Clip {
   readonly id: string;
   readonly segments: readonly ClipSegment[];
   readonly numberOfSamples: number;
-  /** The first source of a joined clip. Each segment has its own `source`. */
-  readonly sourceBuffer: AudioBuffer;
+  /** The first one of a joined clip. Each segment has its own. */
+  private readonly source: ClipSource;
   /** Length of the audio before any cut, with all the sources of a joined clip. */
   readonly originalNumberOfSamples: number;
   private offsetMs: number;
 
   constructor(
-    sourceBuffer: AudioBuffer,
+    source: ClipSource,
     options?: {
       offsetMs?: number;
       id?: string;
-      /** Without `source`, they belong to `sourceBuffer`. */
+      /** Without `source`, they belong to the source of the clip. */
       segments?: readonly (SampleRange & Partial<ClipSegment>)[];
-      /** The length of `sourceBuffer` by default. */
+      /** The length of the source by default. */
       originalNumberOfSamples?: number;
     },
   ) {
-    this.sourceBuffer = sourceBuffer;
-    this.originalNumberOfSamples = options?.originalNumberOfSamples ?? sourceBuffer.length;
+    this.source = source;
+    this.originalNumberOfSamples = options?.originalNumberOfSamples ?? source.length;
     this.offsetMs = options?.offsetMs ?? 0;
     this.id = options?.id ?? crypto.randomUUID();
-    const segments = options?.segments ?? [{ startSample: 0, endSample: sourceBuffer.length }];
+    const segments = options?.segments ?? [{ startSample: 0, endSample: source.length }];
     this.segments = segments.map((segment) => ({
-      source: sourceBuffer,
+      source,
       sourceOffset: 0,
       ...segment,
     }));
@@ -60,6 +61,7 @@ export class Clip {
     if (clips.some((clip) => clip.sampleRate !== first.sampleRate)) {
       throw new Error('Clips with different sample rates cannot be joined');
     }
+    if (clips.length > 1 && clips.some((clip) => clip.media)) throw new NotDecodedError('joining');
     let originalNumberOfSamples = 0;
     const segments: ClipSegment[] = [];
     for (const clip of clips) {
@@ -69,11 +71,21 @@ export class Clip {
       }
       originalNumberOfSamples += clip.originalNumberOfSamples;
     }
-    return new Clip(first.sourceBuffer, {
+    return new Clip(first.source, {
       offsetMs: first.offsetMs,
       segments,
       originalNumberOfSamples,
     });
+  }
+
+  /** The first source of a joined clip. Throws if the audio is not decoded. */
+  get sourceBuffer(): AudioBuffer {
+    return getDecodedAudio(this.source);
+  }
+
+  /** The audio when it is not decoded, or null when it is. */
+  get media(): MediaAudio | null {
+    return this.source instanceof MediaAudio ? this.source : null;
   }
 
   get durationMs(): number {
@@ -86,13 +98,13 @@ export class Clip {
   }
 
   get sampleRate(): number {
-    return this.sourceBuffer.sampleRate;
+    return this.source.sampleRate;
   }
 
   get channels(): number {
     return this.segments.reduce(
       (max, { source }) => Math.max(max, source.numberOfChannels),
-      this.sourceBuffer.numberOfChannels,
+      this.source.numberOfChannels,
     );
   }
 
@@ -100,10 +112,13 @@ export class Clip {
     return this.numberOfSamples === 0;
   }
 
-  /** Joins the segments on every call when the clip has more than one. Throws if the clip is empty. */
+  /**
+   * Joins the segments on every call when the clip has more than one. Throws if the clip is empty or
+   * its audio is not decoded.
+   */
   getAudioBuffer(): AudioBuffer {
     if (this.isEmpty) throw new Error('Clip is empty');
-    const [{ source }] = this.segments;
+    const source = getDecodedAudio(this.segments[0].source);
     const isUncut = this.segments.length === 1 && this.numberOfSamples === source.length;
     if (isUncut) return source;
 
@@ -187,7 +202,7 @@ export class Clip {
         position += segment.endSample - segment.startSample;
       }
     }
-    return new Clip(this.sourceBuffer, {
+    return new Clip(this.source, {
       offsetMs: this.offsetMs,
       segments,
       originalNumberOfSamples: this.originalNumberOfSamples,

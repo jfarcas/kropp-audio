@@ -4,6 +4,7 @@ import type { Effect, EffectType } from './effects';
 import { EffectsChain } from './effects-chain';
 import type { IEventBus } from './event-bus';
 import type { FadeCurve, Fades } from './fade';
+import { NotDecodedError } from './media-audio';
 import { mergeIntervals } from './merge-intervals';
 import type { Region } from './region';
 import { RegionManager } from './region-manager';
@@ -54,6 +55,7 @@ export class Track {
       (...edit) => this.applyEdit(...edit),
     );
     this.effectsChain = new EffectsChain(id, eventBus, (description, execute, undo, key) => {
+      this.requireDecodedAudio('effects');
       const withNotice = (change: () => void) => () => {
         change();
         this.notifyMixChange();
@@ -75,9 +77,16 @@ export class Track {
 
   private createAutomation(): Automation {
     return new Automation(
-      (...edit) => this.applyEdit(...edit),
+      (...edit) => {
+        this.requireDecodedAudio('automation');
+        this.applyEdit(...edit);
+      },
       () => this.notifyMixChange(),
     );
+  }
+
+  private requireDecodedAudio(operation: string): void {
+    if (this.clip?.media) throw new NotDecodedError(operation);
   }
 
   private notifyMixChange(): void {
@@ -106,6 +115,7 @@ export class Track {
   }
 
   set pan(value: number) {
+    this.requireDecodedAudio('pan');
     this.changeLevel('pan', Math.max(-1, Math.min(1, value)));
   }
 
@@ -169,6 +179,7 @@ export class Track {
   /** Moves the start of the clip on the timeline. */
   setOffset(ms: number): void {
     if (!this.clip) throw new Error('No clip loaded');
+    this.requireDecodedAudio('moving the track');
     const previous = this.clip.getOffsetMs();
     if (ms === previous) return;
 
@@ -346,6 +357,7 @@ export class Track {
   ): Pick<UndoAction, 'execute' | 'undo'> {
     const original = this.clip;
     if (!original) throw new Error('No clip loaded');
+    this.requireDecodedAudio('cuts');
 
     // The regions can change after the edit, and redoing it needs the original times.
     const ranges = removed.map(({ startMs, endMs }) => ({ startMs, endMs }));

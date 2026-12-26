@@ -1,4 +1,5 @@
 import type { Clip } from './clip';
+import { type ClipSource, MediaAudio } from './media-audio';
 
 export interface PeakData {
   peaks: Float32Array[];
@@ -68,18 +69,20 @@ export class PeakProvider {
     return peakData;
   }
 
-  private getSourcePeaks(sourceBuffer: AudioBuffer): PeakData {
-    let peakData = this.sourcePeaks.get(sourceBuffer);
+  private getSourcePeaks(source: ClipSource): PeakData {
+    if (source instanceof MediaAudio) return source.peaks;
+
+    let peakData = this.sourcePeaks.get(source);
     if (!peakData) {
-      peakData = this.computePeaks(sourceBuffer);
-      this.sourcePeaks.set(sourceBuffer, peakData);
+      peakData = this.computePeaks(source);
+      this.sourcePeaks.set(source, peakData);
     }
     return peakData;
   }
 
   private joinSegmentPeaks(clip: Clip): PeakData {
     const { sampleRate, channels, durationMs } = clip;
-    const samplesPerPeak = getDefaultSamplesPerPeak(sampleRate);
+    const samplesPerPeak = clip.media?.peaks.samplesPerPeak ?? getDefaultSamplesPerPeak(sampleRate);
     const numPeaks = Math.ceil(clip.numberOfSamples / samplesPerPeak);
 
     const peaks = Array.from({ length: channels }, (_, channel) => {
@@ -91,13 +94,12 @@ export class PeakProvider {
         const channelPeaks = sourcePeaks[Math.min(channel, sourcePeaks.length - 1)];
         const toSource = startSample - position;
         const segmentEnd = position + endSample - startSample;
-        while (position < segmentEnd) {
-          const index = Math.floor(position / samplesPerPeak);
+        for (let index = Math.floor(position / samplesPerPeak); position < segmentEnd; index++) {
           const end = Math.min((index + 1) * samplesPerPeak, segmentEnd);
           const firstPeak = Math.floor((position + toSource) / samplesPerPeak);
           const endPeak = Math.ceil((end + toSource) / samplesPerPeak);
           for (let i = firstPeak; i < endPeak; i++) {
-            joined[index] = Math.max(joined[index], channelPeaks[i]);
+            joined[index] = Math.max(joined[index], channelPeaks[i] ?? 0);
           }
           position = end;
         }

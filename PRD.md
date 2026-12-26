@@ -530,6 +530,7 @@ const engine = new KroppAudioEngine({
 
 // Cargar audio
 const track = await engine.addTrackFromFile(file);
+const longTrack = await engine.addTrackFromMedia({ url, peaks }); // sin decodificar, como única pista
 
 // Crear selección
 track.setSelection(5000, 15000); // 5s a 15s (selección única)

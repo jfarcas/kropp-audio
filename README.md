@@ -86,6 +86,24 @@ They work while the canvas has the focus:
 | Left and right arrows | Scroll the timeline |
 | Tab and Shift + Tab | Go through the regions, and then leave the editor |
 
+## Long audio
+
+`addTrackFromMedia` adds audio without decoding it. 130 minutes of decoded stereo take about 2.75 GB of memory; this way the browser only downloads what it plays. The application gives the peaks, because the library does not read the whole file.
+
+```ts
+const track = await engine.addTrackFromMedia({
+  url: 'https://example.com/long.mp3',
+  peaks: { peaks: [new Float32Array(values)], samplesPerPeak: 1024, durationMs, sampleRate, channels: 1 },
+});
+engine.on('playback:error', ({ error }) => {}); // for example, when the URL expires
+```
+
+- The server has to accept range requests, or seeking does not work. If it is on another origin, it also has to allow CORS.
+- Use WAV, or MP3 with a constant bit rate. In Chrome, an MP3 with a variable bit rate can sound seconds away from the playhead after seeking.
+- Tested in Chrome and Firefox. Playback has not been checked in Safari.
+- It has to be the only track. Drawing, playing, seeking, selecting, volume, mute and fades work.
+- Cuts and `skipGaps` are not available yet. Pan, effects, automation, moving the track and `exportWAV` are not available either. All of them throw `NotDecodedError`.
+
 ## Producing the file outside the browser
 
 `track.getEdit()` describes the cuts and fades of a track as plain data, so an application can send them to its own backend. The library never calls one.
