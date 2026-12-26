@@ -1,3 +1,7 @@
+import type { Fades } from '@kropp-audio/core';
+import { type AutomationDrawInfo, drawAutomation } from './automation-overlay';
+import type { ClipView } from './clip-view';
+import { drawFadeHandles, drawFades } from './fade-overlay';
 import { type RegionDrawInfo, RegionOverlay } from './region-overlay';
 import { WaveformDrawer } from './waveform-drawer';
 
@@ -10,6 +14,8 @@ export interface TrackLaneData {
   offsetMs?: number;
   /** In clip time: 0 is the start of the clip. */
   regions: RegionDrawInfo[];
+  fades?: Fades;
+  automations?: AutomationDrawInfo[];
   volume: number;
   muted: boolean;
   solo: boolean;
@@ -80,6 +86,13 @@ export class TrackLane {
 
     const pixelsPerSecond = zoom ?? (waveformWidth * 1000) / data.durationMs;
     const clipScrollMs = scrollMs - (data.offsetMs ?? 0);
+    const view: ClipView = {
+      width: waveformWidth,
+      height: waveformHeight,
+      durationMs: data.durationMs,
+      scrollMs: clipScrollMs,
+      zoom: pixelsPerSecond,
+    };
 
     ctx.save();
     ctx.beginPath();
@@ -101,6 +114,8 @@ export class TrackLane {
       ctx.restore();
     }
 
+    if (data.fades) drawFades(ctx, data.fades, view);
+
     if (data.regions.length > 0) {
       this.regionOverlay.drawRegions(
         ctx,
@@ -112,6 +127,9 @@ export class TrackLane {
         pixelsPerSecond,
       );
     }
+
+    for (const automation of data.automations ?? []) drawAutomation(ctx, automation, view);
+    if (data.fades) drawFadeHandles(ctx, data.fades, view);
 
     ctx.restore();
   }

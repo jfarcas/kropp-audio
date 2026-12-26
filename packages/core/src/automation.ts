@@ -43,13 +43,29 @@ export class Automation {
     this.onChange = onChange;
   }
 
+  /** Dragging the point just after adding it is part of the same step of the history. */
   addPoint(timeMs: number, value: number): AutomationPoint {
     const point = createPoint(timeMs, value);
-    this.edit('add-automation-point', () => {
-      this.points.push(point);
-      this.sortPoints();
-    });
+    this.insertPoints([point], getUpdateKey(point.id, { timeMs, value }));
     return point;
+  }
+
+  /** Adds all of them in one step of the history, and returns them in the same order. */
+  addPoints(points: readonly Omit<AutomationPoint, 'id'>[]): AutomationPoint[] {
+    const added = points.map(({ timeMs, value }) => createPoint(timeMs, value));
+    if (added.length > 0) this.insertPoints(added);
+    return added;
+  }
+
+  private insertPoints(points: AutomationPoint[], mergeKey?: string): void {
+    this.edit(
+      'add-automation-point',
+      () => {
+        this.points.push(...points);
+        this.sortPoints();
+      },
+      mergeKey,
+    );
   }
 
   removePoint(pointId: string): void {
@@ -71,7 +87,7 @@ export class Automation {
         Object.assign(point, { timeMs, value });
         this.sortPoints();
       },
-      `${pointId}:${Object.keys(updates).join()}`,
+      getUpdateKey(pointId, updates),
     );
   }
 
@@ -304,6 +320,11 @@ export class Automation {
 
 function createPoint(timeMs: number, value: number): AutomationPoint {
   return { id: `ap-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, timeMs, value };
+}
+
+/** Consecutive updates of the same properties of a point are a single step. */
+function getUpdateKey(pointId: string, updates: { timeMs?: number; value?: number }): string {
+  return `${pointId}:${Object.keys(updates).join()}`;
 }
 
 function smoothStep(t: number): number {

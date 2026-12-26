@@ -175,7 +175,7 @@ Después de M2 se revisa el resultado. M3 está confirmado. M4 se confirmó el 2
 | Hito | Contenido | Condición para hacerlo |
 |---|---|---|
 | **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Confirmado. Antes de diseñarlo hay que concretar qué backend lo va a usar |
-| **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Confirmado. El sonido está hecho; falta editar los fades y la automatización con el ratón |
+| **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Hecho: el sonido, y la edición de los fades y la automatización con el ratón |
 | **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Hay una aplicación que lo va a integrar |
 | **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
 

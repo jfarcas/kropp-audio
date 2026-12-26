@@ -475,6 +475,52 @@ describe('KroppAudioEngine history', () => {
       expect(values()).toEqual([[1000, 1]]);
     });
 
+    it('undoes in one step a point that is added and dragged', () => {
+      track[automation].addPoint(3000, 1);
+      const point = track[automation].addPoint(1000, 1);
+      for (const value of [0.9, 0.8]) {
+        track[automation].updatePoint(point.id, { timeMs: 1000 * value, value });
+      }
+
+      engine.undo();
+      expect(values()).toEqual([[3000, 1]]);
+      engine.redo();
+      expect(values()).toEqual([
+        [800, 0.8],
+        [3000, 1],
+      ]);
+    });
+
+    it('adds several points in one step', () => {
+      track[automation].addPoint(2000, 0.5);
+
+      const added = track[automation].addPoints([
+        { timeMs: 3000, value: 0 },
+        { timeMs: 1000, value: 1 },
+      ]);
+      const all = [
+        [1000, 1],
+        [2000, 0.5],
+        [3000, 0],
+      ];
+      expect(added.map(({ timeMs, value }) => [timeMs, value])).toEqual([all[2], all[0]]);
+      expect(values()).toEqual(all);
+
+      engine.undo();
+      expect(values()).toEqual([[2000, 0.5]]);
+      engine.redo();
+      expect(values()).toEqual(all);
+    });
+
+    it('does not record adding no points', () => {
+      track[automation].addPoint(1000, 1);
+      track[automation].addPoints([]);
+
+      engine.undo();
+
+      expect(values()).toEqual([]);
+    });
+
     it('does not record a change that leaves them the same', () => {
       const point = track[automation].addPoint(1000, 1);
       track[automation].updatePoint(point.id, { timeMs: 1000, value: 1 });

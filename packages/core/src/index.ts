@@ -5,6 +5,7 @@ export * from './effects';
 export * from './effects-chain';
 export * from './engine';
 export * from './event-bus';
+export { type FadeCurve, type Fades, getFadeValue } from './fade';
 export * from './local-processor';
 export * from './peak-provider';
 export * from './processor';

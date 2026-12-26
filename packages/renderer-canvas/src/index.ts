@@ -1,3 +1,4 @@
+export type { AutomatedParameter, AutomationDrawInfo } from './automation-overlay';
 export { Canvas2DRenderer } from './canvas2d-renderer';
 export { Playhead, type PlayheadOptions } from './playhead';
 export { type RegionDrawInfo, RegionOverlay, type RegionStyle } from './region-overlay';

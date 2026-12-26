@@ -43,6 +43,7 @@ bun run test       # Run tests
 
 | Action | Result |
 |--------|--------|
+| Drag the handle at the top of the start or the end of a clip | Changes the length of its fade in or fade out |
 | Drag | Selects that part of the track, instead of the current selection |
 | Ctrl/Cmd + drag | Adds a region to the selection |
 | Drag the edge or the middle of a region | Adjusts or moves it |
@@ -50,6 +51,16 @@ bun run test       # Run tests
 | Click anywhere else | Moves the playhead and clears the selection (Ctrl/Cmd keeps it) |
 | Wheel | Zooms around the pointer |
 | Shift + wheel | Scrolls the tracks up and down |
+
+`renderer.editMode` chooses what the mouse edits, `'selection'` by default. With `'volume'` or `'pan'`, it edits the points of that automation instead of the selection:
+
+| Action | Result |
+|--------|--------|
+| Click or drag on a clip | Adds a point there, and moves it |
+| Drag a point | Moves it, without passing the points next to it |
+| Double-click a point | Removes it |
+
+Volume goes from 0 at the bottom to 2 at the top, and pan from left at the top to right at the bottom.
 
 ## Keyboard controls
 
@@ -72,7 +83,7 @@ bun run build
 cd apps/demo && bun run dev   # http://localhost:3000
 ```
 
-It shows everything that works in the core and the renderer. Volume automation has only an example, the "Vol. Drop" button, because there is no editor for its points yet.
+It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan.
 
 ## License
 

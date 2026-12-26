@@ -37,9 +37,15 @@
         <button type="button" id="btn-marker" class="btn" disabled title="Add a marker to the active track at the playhead">Marker</button>
         <button type="button" id="btn-clear-markers" class="btn" disabled title="Remove the markers of the active track">Clear Markers</button>
         <div class="separator"></div>
-        <button type="button" id="btn-fade-in" class="btn" disabled title="Add a fade in to the active track">Fade In</button>
-        <button type="button" id="btn-fade-out" class="btn" disabled title="Add a fade out to the active track">Fade Out</button>
+        <button type="button" id="btn-fade-in" class="btn" disabled title="Fade in the first second of the active track. Drag its handle to change it">Fade In</button>
+        <button type="button" id="btn-fade-out" class="btn" disabled title="Fade out the last second of the active track. Drag its handle to change it">Fade Out</button>
         <button type="button" id="btn-vol-drop" class="btn" disabled title="Lower the volume of the active track for 2 seconds from the playhead">Vol. Drop</button>
+        <div class="separator"></div>
+        <select id="edit-mode" class="field" aria-label="What the mouse edits" title="Volume and pan: click to add a point, drag to move it, double-click to remove it">
+          <option value="selection">Mouse: selection</option>
+          <option value="volume">Mouse: volume</option>
+          <option value="pan">Mouse: pan</option>
+        </select>
         <div class="separator"></div>
         <button type="button" id="btn-undo" class="btn" disabled>Undo</button>
         <button type="button" id="btn-redo" class="btn" disabled>Redo</button>

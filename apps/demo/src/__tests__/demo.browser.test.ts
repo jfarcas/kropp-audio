@@ -250,17 +250,17 @@ describe('effects', () => {
     expect((await exportLevels(track))[0]).toBeCloseTo(0.8);
   });
 
-  it('fades in and out from the toolbar', async () => {
+  it('fades in and out', async () => {
     const track = await openFile('a.wav');
 
-    button('btn-fade-in').click();
+    addEffect(track, 'fade-in');
     enter(effectControl(track, 'durationMs'), '500');
     enter(effectControl(track, 'curve'), '1');
     const fadedIn = await exportLevels(track);
     expect(fadedIn[SAMPLE_RATE / 4]).toBeCloseTo(LEVEL / 4);
     expect(fadedIn.at(-1)).toBeCloseTo(LEVEL);
 
-    button('btn-fade-out').click();
+    addEffect(track, 'fade-out');
     expect((await exportLevels(track)).at(-1)).toBeCloseTo(0);
   });
 
@@ -318,6 +318,75 @@ describe('effects', () => {
   });
 });
 
+describe('editing with the mouse', () => {
+  const RULER_HEIGHT = 30;
+  const LANE_HEIGHT = 200;
+  const HANDLE_Y = RULER_HEIGHT + 6;
+
+  const timeToX = (timeMs: number) => engine.getTimeline().timeToPixels(timeMs);
+
+  function drag(from: [timeMs: number, y: number], to: [timeMs: number, y: number]) {
+    const canvas = find<HTMLCanvasElement>('#editor-container canvas');
+    const { left, top } = canvas.getBoundingClientRect();
+    const send = (type: string, [timeMs, y]: [number, number]) =>
+      canvas.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          buttons: type === 'mouseup' ? 0 : 1,
+          clientX: left + timeToX(timeMs),
+          clientY: top + y,
+        }),
+      );
+    send('mousedown', from);
+    send('mousemove', to);
+    send('mouseup', to);
+  }
+
+  it('sets the fades of the track from the toolbar, which can then be dragged', async () => {
+    const track = await openFile('a.wav', 4000);
+
+    button('btn-fade-in').click();
+    button('btn-fade-out').click();
+    expect([track.fadeInMs, track.fadeOutMs]).toEqual([1000, 1000]);
+    expect(track.effects.getAllEffects()).toEqual([]);
+
+    drag([1000, HANDLE_Y], [2000, HANDLE_Y]);
+    expect(track.fadeInMs / 2000).toBeCloseTo(1, 1);
+  });
+
+  it('edits what is chosen in the toolbar', async () => {
+    const track = await openFile('a.wav', 4000);
+    const middle = RULER_HEIGHT + LANE_HEIGHT / 2;
+    const editMode = find<HTMLSelectElement>('#edit-mode');
+    const counts = () => [
+      track.volumeAutomationPoints.getPoints().length,
+      track.panAutomationPoints.getPoints().length,
+      track.getSelectedRegions().length,
+    ];
+
+    enter(editMode, 'volume');
+    drag([1000, middle], [2000, middle]);
+    expect(counts()).toEqual([1, 0, 0]);
+    enter(editMode, 'pan');
+    drag([1000, middle], [2000, middle]);
+    expect(counts()).toEqual([1, 1, 0]);
+    enter(editMode, 'selection');
+    drag([1000, middle], [2000, middle]);
+    expect(counts()).toEqual([1, 1, 1]);
+  });
+
+  it('can undo a change made on the tracks', async () => {
+    const track = await openFile('a.wav', 4000);
+    drag([0, HANDLE_Y], [1000, HANDLE_Y]);
+
+    button('btn-undo').click();
+    expect(track.fadeInMs).toBe(0);
+    expect(button('btn-redo').disabled).toBe(false);
+    drag([0, HANDLE_Y], [1000, HANDLE_Y]);
+    expect(button('btn-redo').disabled).toBe(true);
+  });
+});
+
 describe('volume drop', () => {
   it('lowers the volume from the playhead and then restores it', async () => {
     const track = await openFile('a.wav', 5000);
@@ -336,6 +405,16 @@ describe('volume drop', () => {
       [4500, 1],
     ];
     for (const [ms, level] of expected) expect(levelAt(ms), `at ${ms} ms`).toBeCloseTo(level, 3);
+  });
+
+  it('is undone in one step', async () => {
+    const track = await openFile('a.wav', 5000);
+    button('btn-vol-drop').click();
+    expect(track.volumeAutomationPoints.getPoints()).toHaveLength(4);
+
+    button('btn-undo').click();
+
+    expect(track.volumeAutomationPoints.getPoints()).toEqual([]);
   });
 
   it('does nothing when the playhead is outside the track', async () => {

@@ -4,6 +4,11 @@
 
 ### Añadido
 
+- `@kropp-audio/renderer-canvas` 0.5.0: los fades se dibujan sobre la onda, con la forma de su curva y sombreando lo que atenúan. Un tirador en cada extremo del clip cambia su duración con el ratón y conserva la curva.
+- `@kropp-audio/renderer-canvas` 0.5.0: editor de la automatización de volumen y pan. `renderer.editMode`, o la opción `editMode`, elige lo que edita el ratón: `'selection'` (por defecto), `'volume'` o `'pan'`. Pulsar sobre una pista añade un punto, arrastrarlo lo mueve y un doble clic lo quita. Mientras se edita la selección, la automatización que tiene puntos también se ve.
+- `@kropp-audio/core` 0.18.0: `Automation.addPoints(points)` añade varios puntos en un solo paso de deshacer.
+- `@kropp-audio/core` 0.18.0: `getFadeValue(t, curve)` y los tipos `Fades` y `FadeCurve` son públicos, para dibujar los fades con la misma curva que se oye.
+- Demo: una lista elige lo que edita el ratón: la selección, el volumen o el pan.
 - `@kropp-audio/core` 0.17.0: `setFadeIn()` y `setFadeOut()` cambian el sonido al reproducir y al exportar, con sus tres curvas. Los fades siguen en los extremos del clip después de cortar o recortar. Al dividir, la primera mitad conserva el fade in y la segunda el fade out.
 - `@kropp-audio/core` 0.17.0: la automatización de volumen y pan cambia el sonido, con las tres interpolaciones. La de volumen multiplica el volumen de la pista y la de pan se suma a su pan. Va en el tiempo del clip y sigue en el mismo audio al mover, cortar, recortar o dividir.
 - `@kropp-audio/core` 0.17.0: el efecto `pan` mueve el sonido. Antes no hacía nada.
@@ -46,6 +51,8 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.18.0: añadir un punto de automatización y arrastrarlo a continuación es un solo paso de deshacer.
+- Demo: «Fade In» y «Fade Out» ponen un fade de 1 s en la pista activa, que se ve y se puede arrastrar, en lugar de añadir un efecto. Los efectos de fade siguen en la lista de efectos.
 - `@kropp-audio/core` 0.17.0: los efectos son nodos del grafo de audio. Cambiar sus parámetros, añadirlos, quitarlos, moverlos o desactivarlos se oye al momento y sin clics, y las pistas con efectos ya no copian todo su audio.
 - `@kropp-audio/core` 0.17.0: exportar 12 pistas de 5 min en estéreo, con ecualizador y compresor en 4, y fades y automatización en 6, bloquea la página 0,04 s en lugar de 1,3 s. Tarda 7,8 s en lugar de 3,4 s, porque ahora los efectos se procesan de verdad. Sin efectos tarda lo mismo que antes.
 - `@kropp-audio/core` 0.17.0: con un compresor, la reproducción empieza unos 0,1 s después, y añadir, quitar o mover efectos y editar se oye unos 0,2 s después.
@@ -89,6 +96,8 @@
 
 ### Corregido
 
+- Demo: «Vol. Drop» se deshace con una sola pulsación. Antes hacían falta cuatro.
+- Demo: «Undo» y «Redo» se activan y desactivan con cualquier cambio de una pista, también al mover el volumen o el pan.
 - `@kropp-audio/core` 0.17.0: el efecto `eq` es un ecualizador de tres bandas, separadas en 300 y 3000 Hz. Antes cambiaba el volumen por tramos de tiempo.
 - `@kropp-audio/core` 0.17.0: el efecto `compressor` usa `attack` y `release`. El audio por debajo del umbral mantiene su nivel, y la pista sigue sincronizada con las demás.
 - `@kropp-audio/core` 0.17.0: mover un efecto durante la reproducción se oye.

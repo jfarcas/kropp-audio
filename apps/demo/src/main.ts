@@ -6,7 +6,7 @@ import {
   type TrackOptions,
 } from '@kropp-audio/core';
 
-import { Canvas2DRenderer } from '@kropp-audio/renderer-canvas';
+import { Canvas2DRenderer, type EditMode } from '@kropp-audio/renderer-canvas';
 
 const fileInput = document.getElementById('audio-file') as HTMLInputElement;
 const urlForm = document.getElementById('url-form') as HTMLFormElement;
@@ -30,6 +30,7 @@ const btnClearMarkers = document.getElementById('btn-clear-markers') as HTMLButt
 const btnFadeIn = document.getElementById('btn-fade-in') as HTMLButtonElement;
 const btnFadeOut = document.getElementById('btn-fade-out') as HTMLButtonElement;
 const btnVolDrop = document.getElementById('btn-vol-drop') as HTMLButtonElement;
+const editModeSelect = document.getElementById('edit-mode') as HTMLSelectElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const exportBitDepth = document.getElementById('export-bit-depth') as HTMLSelectElement;
@@ -55,6 +56,9 @@ const TRACK_COLORS = [
   '#4a4ad9',
   '#d9d9d9',
 ];
+
+/** Length of the fades that the buttons set. */
+const FADE_MS = 1000;
 
 interface NumberControl {
   param: string;
@@ -503,6 +507,7 @@ function initEngine() {
     timeRulerHeight: 30,
     headerWidth: 0,
     minZoom: 0.01,
+    editMode: editModeSelect.value as EditMode,
     onVerticalScroll: (scrollTop) => {
       trackList.scrollTop = scrollTop;
     },
@@ -617,6 +622,7 @@ function initEngine() {
     updateInfoBar();
   });
   engine.on('track:reordered', () => updateTrackHeaders());
+  engine.on('track:changed', updateUndoButtons);
   (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine = engine;
 }
 
@@ -725,20 +731,25 @@ btnClearMarkers.addEventListener('click', () => {
   updateToolbar();
 });
 
-btnFadeIn.addEventListener('click', () => getActiveTrack()?.addEffect('fade-in'));
-btnFadeOut.addEventListener('click', () => getActiveTrack()?.addEffect('fade-out'));
+btnFadeIn.addEventListener('click', () => getActiveTrack()?.setFadeIn(FADE_MS));
+btnFadeOut.addEventListener('click', () => getActiveTrack()?.setFadeOut(FADE_MS));
+
+editModeSelect.addEventListener('change', () => {
+  if (renderer) renderer.editMode = editModeSelect.value as EditMode;
+});
 
 btnVolDrop.addEventListener('click', () => {
   const track = getActiveTrack();
   if (!track) return;
   const timeMs = getPlayheadInClip(track);
   if (timeMs === null) return;
-  track.addVolumePoint(timeMs, 1);
-  track.addVolumePoint(timeMs + 500, 0.2);
-  track.addVolumePoint(timeMs + 2500, 0.2);
-  track.addVolumePoint(timeMs + 3000, 1);
+  track.volumeAutomationPoints.addPoints([
+    { timeMs, value: 1 },
+    { timeMs: timeMs + 500, value: 0.2 },
+    { timeMs: timeMs + 2500, value: 0.2 },
+    { timeMs: timeMs + 3000, value: 1 },
+  ]);
   infoStatus.textContent = 'Volume drop added';
-  updateUndoButtons();
 });
 
 btnUndo.addEventListener('click', () => {

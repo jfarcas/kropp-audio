@@ -111,6 +111,9 @@ describe('Canvas2DRenderer in a real browser', () => {
       ['a track moves', (track) => track.setOffset(500)],
       ['the selection changes', (track) => track.setSelection(500, 1_000)],
       ['a marker is added', (track) => track.regions.createRegion(500, 500, 'marker')],
+      ['a fade changes', (track) => track.setFadeIn(500)],
+      ['an automation point is added', (track) => track.addVolumePoint(500, 0.5)],
+      ['the mouse edits something else', () => (renderer.editMode = 'pan')],
       ['the playhead moves', () => engine.seek(500)],
       ['the zoom changes', () => engine.getTimeline().zoomIn()],
       ['the view scrolls', () => (engine.getTimeline().scrollMs = 500)],
@@ -384,6 +387,212 @@ describe('Canvas2DRenderer in a real browser', () => {
       renderer.render();
 
       expect(pixelAtTime(1_000, regionY)).toEqual(BACKGROUND);
+    });
+  });
+
+  describe('fades', () => {
+    /** Height in the first lane of a level, from 0 at the bottom to 1 at the top. */
+    const yOfLevel = (level: number) => RULER_HEIGHT + (1 - level) * (TRACK_HEIGHT - 1);
+    const isShaded = (timeMs: number, level: number) => {
+      const [red, green] = pixelAtTime(timeMs, yOfLevel(level));
+      return red < FIRST_TRACK[0] && green < FIRST_TRACK[1];
+    };
+
+    it('shades what is above the curve, only during the fade', () => {
+      const track = addTrack();
+      track.setFadeIn(1_000);
+      track.setFadeOut(500);
+      renderer.render();
+
+      expect([isShaded(500, 0.6), isShaded(500, 0.4)]).toEqual([true, false]);
+      expect([isShaded(1_750, 0.6), isShaded(1_750, 0.4)]).toEqual([true, false]);
+      expect([isShaded(1_250, 0.6), isShaded(1_250, 0.95)]).toEqual([false, false]);
+    });
+
+    it.each([
+      ['linear', 500, 0.5],
+      ['exponential', 500, 0.25],
+      ['s-curve', 250, 0.15],
+    ] as const)('draws the shape of a %s curve', (curve, timeMs, level) => {
+      const track = addTrack();
+      track.setFadeIn(1_000, curve);
+      track.setFadeOut(1_000, curve);
+      renderer.render();
+
+      for (const time of [timeMs, 2_000 - timeMs]) {
+        expect(isShaded(time, level + 0.1)).toBe(true);
+        expect(isShaded(time, level - 0.1)).toBe(false);
+      }
+    });
+
+    it('follows the offset, the scroll and the zoom', () => {
+      const track = addTrack();
+      track.setFadeIn(1_000);
+      track.setOffset(1_000);
+      Object.assign(engine.getTimeline(), { zoom: 200, scrollMs: 1_200 });
+      renderer.render();
+
+      expect([isShaded(1_500, 0.6), isShaded(1_500, 0.4)]).toEqual([true, false]);
+      expect(isShaded(2_100, 0.6)).toBe(false);
+    });
+
+    it('is as long as the clip when it is longer', () => {
+      addTrack().setFadeIn(8_000);
+      renderer.render();
+
+      expect([isShaded(1_000, 0.6), isShaded(1_000, 0.4)]).toEqual([true, false]);
+    });
+
+    it('draws a handle at the end of the fade in and at the start of the fade out', () => {
+      const HANDLE = [255, 255, 255];
+      const handleY = RULER_HEIGHT + 6;
+      const track = addTrack();
+      renderer.render();
+      expect(pixelAtTime(60, handleY)).toEqual(HANDLE);
+      expect(pixelAtTime(1_940, handleY)).toEqual(HANDLE);
+
+      track.setFadeIn(700);
+      track.setFadeOut(500);
+      renderer.render();
+      expect(pixelAtTime(700, handleY)).toEqual(HANDLE);
+      expect(pixelAtTime(1_500, handleY)).toEqual(HANDLE);
+      expect(pixelAtTime(60, handleY)).not.toEqual(HANDLE);
+    });
+
+    it('draws no handles when there is no audio', () => {
+      const track = addTrack();
+      track.setSelection(0, 2_000);
+      track.cut();
+      renderer.render();
+
+      expect(pixelAtTime(60, RULER_HEIGHT + 6)).toEqual(BACKGROUND);
+    });
+  });
+
+  describe('automation', () => {
+    const MARGIN = 18;
+    const RANGE_HEIGHT = TRACK_HEIGHT - 1 - 2 * MARGIN;
+    /** `ratio` goes from 0 at the top of the scale to 1 at the bottom. */
+    const yAt = (ratio: number) => RULER_HEIGHT + MARGIN + ratio * RANGE_HEIGHT;
+    const yOfVolume = (volume: number) => yAt((2 - volume) / 2);
+    const yOfPan = (pan: number) => yAt((pan + 1) / 2);
+    const isLine = (timeMs: number, y: number) =>
+      pixelAtTime(timeMs, y).join() !== FIRST_TRACK.join();
+
+    it.each([
+      ['volume', yOfVolume],
+      ['pan', yOfPan],
+    ] as const)('draws the %s line of a track with points, whatever the mouse edits', (parameter, yOf) => {
+      const track = addTrack();
+      track[`${parameter}AutomationPoints`].addPoints([
+        { timeMs: 500, value: 0 },
+        { timeMs: 1_500, value: 1 },
+      ]);
+
+      for (const editMode of ['selection', parameter] as const) {
+        renderer.editMode = editMode;
+        renderer.render();
+
+        expect(isLine(250, yOf(0))).toBe(true);
+        expect(isLine(1_000, yOf(0.5))).toBe(true);
+        expect(isLine(1_750, yOf(1))).toBe(true);
+        expect(isLine(1_000, yOf(1))).toBe(false);
+        expect(isLine(1_000, yOf(0))).toBe(false);
+      }
+    });
+
+    it('draws nothing without points while the mouse edits the selection', () => {
+      addTrack();
+      renderer.render();
+
+      expect(isLine(1_000, yOfVolume(1))).toBe(false);
+    });
+
+    it.each([
+      ['volume', yOfVolume(1)],
+      ['pan', yOfPan(0)],
+    ] as const)('draws a flat neutral %s line in every track with audio', (editMode, y) => {
+      createRenderer({ editMode });
+      addTrack();
+      addTrack();
+      const empty = addTrack();
+      empty.setSelection(0, 2_000);
+      empty.cut();
+      renderer.render();
+
+      for (const timeMs of [100, 1_000, 1_900]) {
+        expect(isLine(timeMs, y)).toBe(true);
+        expect(isLine(timeMs, y + TRACK_HEIGHT)).toBe(true);
+        expect(pixelAtTime(timeMs, y + 2 * TRACK_HEIGHT)).toEqual(BACKGROUND);
+      }
+      expect(pixelAtTime(2_100, y)).toEqual(BACKGROUND);
+    });
+
+    it('only draws the line that the mouse edits', () => {
+      const track = addTrack();
+      track.addVolumePoint(0, 0);
+      track.addPanPoint(0, -1);
+
+      renderer.editMode = 'volume';
+      renderer.render();
+
+      expect(isLine(1_000, yOfVolume(0))).toBe(true);
+      expect(isLine(1_000, yOfPan(-1))).toBe(false);
+    });
+
+    it('draws the value of a single point along all the clip', () => {
+      addTrack().addVolumePoint(1_000, 0.5);
+      renderer.render();
+
+      expect(isLine(100, yOfVolume(0.5))).toBe(true);
+      expect(isLine(1_900, yOfVolume(0.5))).toBe(true);
+    });
+
+    it('draws the interpolation', () => {
+      const automation = addTrack().volumeAutomationPoints;
+      automation.addPoints([
+        { timeMs: 0, value: 2 },
+        { timeMs: 2_000, value: 0 },
+      ]);
+      const atQuarter = () =>
+        [2, 1.69, 1.5].map((value) => {
+          return isLine(500, yOfVolume(value));
+        });
+
+      renderer.render();
+      expect(atQuarter()).toEqual([false, false, true]);
+      automation.setInterpolation('smooth');
+      renderer.render();
+      expect(atQuarter()).toEqual([false, true, false]);
+      automation.setInterpolation('step');
+      renderer.render();
+      expect(atQuarter()).toEqual([true, false, false]);
+    });
+
+    it('follows the offset, the scroll and the zoom', () => {
+      const track = addTrack();
+      track.volumeAutomationPoints.addPoints([
+        { timeMs: 0, value: 0 },
+        { timeMs: 2_000, value: 2 },
+      ]);
+      track.setOffset(1_000);
+      Object.assign(engine.getTimeline(), { zoom: 200, scrollMs: 1_500 });
+      renderer.render();
+
+      expect(isLine(2_000, yOfVolume(1))).toBe(true);
+      expect(isLine(2_500, yOfVolume(1.5))).toBe(true);
+      expect(isLine(2_500, yOfVolume(1))).toBe(false);
+    });
+
+    it('draws the points only while the mouse edits them', () => {
+      addTrack().addVolumePoint(1_000, 1);
+      const abovePoint = yOfVolume(1) - 5;
+
+      renderer.render();
+      expect(isLine(1_000, abovePoint)).toBe(false);
+      renderer.editMode = 'volume';
+      renderer.render();
+      expect(isLine(1_000, abovePoint)).toBe(true);
     });
   });
 });

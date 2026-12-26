@@ -1,11 +1,12 @@
 import type { KroppAudioEngine, KroppAudioEvents, Track } from '@kropp-audio/core';
+import { type AutomationDrawInfo, getAutomation } from './automation-overlay';
 import { KeyboardControls } from './keyboard-controls';
 import { MouseControls } from './mouse-controls';
 import { Playhead } from './playhead';
 import { ScreenReader } from './screen-reader';
 import { TimeRuler } from './time-ruler';
 import { TrackLane, type TrackLaneData } from './track-lane';
-import type { RendererAdapter, RendererOptions } from './types';
+import type { EditMode, RendererAdapter, RendererOptions } from './types';
 
 /** Every change that is visible in the canvas emits one of these. */
 const REDRAW_EVENTS: (keyof KroppAudioEvents)[] = [
@@ -26,6 +27,7 @@ const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   headerWidth: 150,
   minZoom: 1,
   maxZoom: 1000,
+  editMode: 'selection',
   snapToGrid: false,
   gridSizeMs: 1000,
   onVerticalScroll: () => {},
@@ -142,6 +144,7 @@ export class Canvas2DRenderer implements RendererAdapter {
   private getLaneData(track: Track): TrackLaneData {
     const clip = track.getClip();
     const selectedIds = track.regions.getSelectedRegionIds();
+    const { fadeInMs, fadeInCurve, fadeOutMs, fadeOutCurve } = track;
     return {
       trackId: track.id,
       trackName: track.name,
@@ -156,6 +159,8 @@ export class Canvas2DRenderer implements RendererAdapter {
         isSelected: selectedIds.has(id),
         isFocused: id === this.keyboardControls.focusedRegionId,
       })),
+      fades: { fadeInMs, fadeInCurve, fadeOutMs, fadeOutCurve },
+      automations: this.getVisibleAutomations(track),
       volume: track.volume,
       muted: track.muted,
       solo: track.solo,
@@ -163,8 +168,34 @@ export class Canvas2DRenderer implements RendererAdapter {
     };
   }
 
+  /** The one that the mouse edits, or all the ones with points while it edits the selection. */
+  private getVisibleAutomations(track: Track): AutomationDrawInfo[] {
+    const { editMode } = this.options;
+    if (editMode !== 'selection') {
+      const automation = getAutomation(track, editMode);
+      return [{ parameter: editMode, automation, isEditable: true }];
+    }
+    return (['volume', 'pan'] as const)
+      .map((parameter) => ({
+        parameter,
+        automation: getAutomation(track, parameter),
+        isEditable: false,
+      }))
+      .filter(({ automation }) => automation.getPoints().length > 0);
+  }
+
   private getDisplayHeight(): number {
     return this.canvas.height / (window.devicePixelRatio || 1);
+  }
+
+  /** What the mouse edits on the tracks. The handles of the fades are always available. */
+  get editMode(): EditMode {
+    return this.options.editMode;
+  }
+
+  set editMode(value: EditMode) {
+    this.options.editMode = value;
+    this.requestRender();
   }
 
   /** Pixels of the tracks that are hidden above, from 0 until the last track is in view. */

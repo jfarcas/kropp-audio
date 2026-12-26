@@ -14,9 +14,9 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 |---|---|---|---|---|
 | Fase 1 — Corte mono-track | 25 | 17 | 5 | 0 |
 | Fase 2 — Multi-track | 16 | 5 | 9 | 1 |
-| Fase 3 — Efectos y automatización | 11 | 1 | 6 | 0 |
+| Fase 3 — Efectos y automatización | 14 | 1 | 3 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **53** | **29** | **26** | **1** |
+| **Total** | **56** | **29** | **23** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -119,14 +119,14 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 3.1.7 | P0 | Reordenar efectos en la cadena | ✅ | Por API |
 | 3.1.8 | P0 | Bypass individual de efectos | ✅ |  |
 | 3.1.9 | P1 | Efectos via plugins (reverb, delay, etc.) | ❌ |  |
-| 3.2.1 | P0 | Fade in visual sobre el waveform | ❌ |  |
-| 3.2.2 | P0 | Fade out visual sobre el waveform | ❌ |  |
+| 3.2.1 | P0 | Fade in visual sobre el waveform | ✅ | Con el ratón |
+| 3.2.2 | P0 | Fade out visual sobre el waveform | ✅ | Con el ratón |
 | 3.2.3 | P1 | Curvas de fade configurables (linear, exponential, S-curve) | ✅ | Por API, y como efecto en la demo |
 | 3.2.4 | P0 | Fade via API programática | ✅ | `Track.setFadeIn` y `Track.setFadeOut` |
-| 3.3.1 | P0 | Puntos de automatización para volumen | ✅ | Por API |
-| 3.3.2 | P1 | Puntos de automatización para pan | ✅ | Por API |
-| 3.3.3 | P0 | Editor visual de curvas de automatización | ❌ |  |
-| 3.3.4 | P1 | Interpolación entre puntos (linear, smooth) | ✅ | También `step` |
+| 3.3.1 | P0 | Puntos de automatización para volumen | ✅ |  |
+| 3.3.2 | P1 | Puntos de automatización para pan | ✅ |  |
+| 3.3.3 | P0 | Editor visual de curvas de automatización | ✅ | Con el ratón. `editMode` elige volumen o pan |
+| 3.3.4 | P1 | Interpolación entre puntos (linear, smooth) | ✅ | Por API. También `step` |
 | 3.3.5 | P2 | Automatización para parámetros de efectos | ❌ |  |
 
 ## Fase 4 — Frameworks

@@ -1,5 +1,6 @@
 import { Clip, KroppAudioEngine, type Track } from '@kropp-audio/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { Canvas2DRenderer } from '../canvas2d-renderer';
 import type { RendererOptions } from '../types';
 
@@ -11,6 +12,14 @@ const RULER_Y = RULER_HEIGHT / 2;
 const FIRST_LANE_Y = RULER_HEIGHT + TRACK_HEIGHT / 2;
 const SECOND_LANE_Y = FIRST_LANE_Y + TRACK_HEIGHT;
 const BELOW_LANES_Y = SECOND_LANE_Y + TRACK_HEIGHT;
+const FADE_HANDLE_Y = RULER_HEIGHT + 6;
+
+const AUTOMATION_MARGIN = 18;
+const AUTOMATION_HEIGHT = TRACK_HEIGHT - 1 - 2 * AUTOMATION_MARGIN;
+/** In the first lane. */
+const yOfVolume = (volume: number) =>
+  RULER_HEIGHT + AUTOMATION_MARGIN + ((2 - volume) / 2) * AUTOMATION_HEIGHT;
+const yOfPan = (pan: number) => yOfVolume(1 - pan);
 
 describe('mouse controls', () => {
   let container: HTMLDivElement;
@@ -331,6 +340,19 @@ describe('mouse controls', () => {
       expect(cursorAt(750, SECOND_LANE_Y)).toBe('crosshair');
       expect(cursorAt(-500, FIRST_LANE_Y)).toBe('default');
     });
+
+    it('shows what can be dragged in the fades and the automation', () => {
+      first.setSelection(500, 1_000);
+      first.setFadeIn(750);
+      first.addVolumePoint(1_500, 1);
+      expect(cursorAt(750, FADE_HANDLE_Y)).toBe('ew-resize');
+      expect(cursorAt(1_500, yOfVolume(1))).toBe('crosshair');
+
+      renderer.editMode = 'volume';
+      expect(cursorAt(750, FADE_HANDLE_Y)).toBe('ew-resize');
+      expect(cursorAt(1_500, yOfVolume(1))).toBe('grab');
+      expect(cursorAt(750, FIRST_LANE_Y)).toBe('crosshair');
+    });
   });
 
   describe('wheel', () => {
@@ -390,6 +412,279 @@ describe('mouse controls', () => {
       expect(renderer.scrollTop).toBe(0);
       expect(onVerticalScroll).not.toHaveBeenCalled();
     });
+  });
+
+  describe('dragging a fade handle', () => {
+    const fadesOf = (track: Track) => [track.fadeInMs, track.fadeOutMs];
+
+    it('creates a fade from each edge of the clip', () => {
+      drag(0, 500, FADE_HANDLE_Y);
+      drag(2_000, 1_700, FADE_HANDLE_Y);
+
+      expect(fadesOf(first)).toEqual([500, 300]);
+      expect(fadesOf(second)).toEqual([0, 0]);
+    });
+
+    it('changes the duration and keeps the curve', () => {
+      first.setFadeIn(500, 's-curve');
+      first.setFadeOut(500, 'exponential');
+      drag(500, 800, FADE_HANDLE_Y);
+      drag(1_500, 1_600, FADE_HANDLE_Y);
+
+      expect(fadesOf(first)).toEqual([800, 400]);
+      expect([first.fadeInCurve, first.fadeOutCurve]).toEqual(['s-curve', 'exponential']);
+    });
+
+    it('keeps the fades between zero and the length of the clip', () => {
+      drag(0, 5_000, FADE_HANDLE_Y);
+      expect(first.fadeInMs).toBe(2_000);
+      drag(2_000, -500, FADE_HANDLE_Y);
+      expect(first.fadeInMs).toBe(0);
+
+      drag(2_000, -500, FADE_HANDLE_Y);
+      expect(first.fadeOutMs).toBe(2_000);
+      first.setFadeIn(1_000);
+      drag(0, 5_000, FADE_HANDLE_Y);
+      expect(first.fadeOutMs).toBe(0);
+    });
+
+    it('starts from what is heard of a fade that is longer than the clip', () => {
+      first.setFadeIn(8_000);
+      drag(2_000, 1_500, FADE_HANDLE_Y);
+
+      expect(first.fadeInMs).toBe(1_500);
+    });
+
+    it('works with an offset, scroll and zoom', () => {
+      first.setFadeIn(500);
+      first.setOffset(1_000);
+      Object.assign(engine.getTimeline(), { zoom: 200, scrollMs: 800 });
+      drag(1_500, 1_700, FADE_HANDLE_Y);
+
+      expect(first.fadeInMs).toBeCloseTo(700);
+    });
+
+    it('has priority over a region, only on the handle', () => {
+      first.setFadeIn(500);
+      first.setSelection(500, 1_000);
+      drag(500, 600, FADE_HANDLE_Y);
+      expect(selectionOf(first)).toEqual([[500, 1_000]]);
+      expect(first.fadeInMs).toBe(600);
+
+      drag(500, 400, FIRST_LANE_Y);
+      expect(selectionOf(first)).toEqual([[400, 1_000]]);
+      expect(first.fadeInMs).toBe(600);
+    });
+
+    it.each(['selection', 'volume', 'pan'] as const)('works while the mouse edits: %s', (mode) => {
+      renderer.editMode = mode;
+      drag(0, 500, FADE_HANDLE_Y);
+
+      expect(first.fadeInMs).toBe(500);
+      expect(first.volumeAutomationPoints.getPoints()).toEqual([]);
+      expect(first.panAutomationPoints.getPoints()).toEqual([]);
+    });
+
+    it('is undone in one step', () => {
+      first.setFadeIn(500);
+      first.setFadeOut(100);
+      drag(500, 800, FADE_HANDLE_Y);
+      engine.undo();
+
+      expect(fadesOf(first)).toEqual([500, 100]);
+    });
+
+    it('does nothing with a click', () => {
+      first.setFadeIn(500);
+      first.setSelection(500, 1_000);
+      click(500, FADE_HANDLE_Y);
+
+      expect(first.fadeInMs).toBe(500);
+      expect(selectionOf(first)).toEqual([[500, 1_000]]);
+      expect(engine.getTimeline().playheadMs).toBe(0);
+    });
+
+    it('ends when the button was released outside the window', () => {
+      press(0, FADE_HANDLE_Y);
+      moveTo(500, FADE_HANDLE_Y);
+      moveTo(800, FADE_HANDLE_Y, { buttons: 0 });
+      moveTo(900, FADE_HANDLE_Y);
+
+      expect(first.fadeInMs).toBe(500);
+    });
+  });
+
+  describe.each([
+    ['volume', yOfVolume, 2],
+    ['pan', yOfPan, -1],
+  ] as const)('editing the %s automation', (parameter, yOf, topValue) => {
+    const bottomValue = parameter === 'volume' ? 0 : 1;
+    const automationOf = (track: Track) => track[`${parameter}AutomationPoints`];
+    const pointsOf = (track: Track) =>
+      automationOf(track)
+        .getPoints()
+        .map(({ timeMs, value }) => [timeMs, value]);
+    /** Mouse events have whole pixels, and each one is almost 0.05 of the value. */
+    const near = (timeMs: number, value: number) => [
+      expect.closeTo(timeMs, 5),
+      expect.closeTo(value, 1),
+    ];
+
+    /** With the real mouse, so the browser counts the clicks. */
+    const doubleClick = (timeMs: number, y: number) =>
+      userEvent.dblClick(renderer.getCanvas(), {
+        position: { x: renderer.getXFromTime(timeMs), y },
+      });
+
+    beforeEach(() => {
+      renderer.editMode = parameter;
+    });
+
+    it('adds a point where the track is pressed', () => {
+      click(500, yOf(0.5));
+      click(1_200, yOf(0.2) + TRACK_HEIGHT);
+
+      expect(pointsOf(first)).toEqual([near(500, 0.5)]);
+      expect(pointsOf(second)).toEqual([near(1_200, 0.2)]);
+      expect(engine.getTimeline().playheadMs).toBe(0);
+    });
+
+    it('limits the value of a point that is added in the margins', () => {
+      click(500, yOf(topValue) - 10);
+      click(1_500, yOf(bottomValue) + 10);
+
+      expect(pointsOf(first)).toEqual([near(500, topValue), near(1_500, bottomValue)]);
+    });
+
+    it('drags the point that has just been added, in one step', () => {
+      automationOf(first).addPoint(1_800, 0);
+      press(500, yOf(0.5));
+      moveTo(600, yOf(0.4));
+      moveTo(700, yOf(0.2));
+      release(700, yOf(0.2));
+      expect(pointsOf(first)).toEqual([near(700, 0.2), near(1_800, 0)]);
+
+      engine.undo();
+      expect(pointsOf(first)).toEqual([near(1_800, 0)]);
+    });
+
+    it('moves a point as far as the pointer, also only up or down', () => {
+      automationOf(first).addPoint(1_000, 0.5);
+      press(1_040, yOf(0.5) + 3);
+      moveTo(1_040, yOf(0.2) + 3);
+      release(1_040, yOf(0.2) + 3);
+      expect(pointsOf(first)).toEqual([near(1_000, 0.2)]);
+
+      drag(1_000, 1_300, yOf(0.2));
+      expect(pointsOf(first)).toEqual([near(1_300, 0.2)]);
+    });
+
+    it('does not move a point with a click', () => {
+      automationOf(first).addPoint(1_000, 0.5);
+      press(1_000, yOf(0.5));
+      moveTo(1_010, yOf(0.5) + 1);
+      release(1_010, yOf(0.5) + 1);
+
+      expect(pointsOf(first)).toEqual([[1_000, 0.5]]);
+    });
+
+    it('keeps a point between its neighbours, the edges of the clip and the limits', () => {
+      automationOf(first).addPoints([
+        { timeMs: 500, value: 0.5 },
+        { timeMs: 1_000, value: 0.5 },
+        { timeMs: 1_500, value: 0.5 },
+      ]);
+      const dragPoint = (fromMs: number, toMs: number, y: number) => {
+        press(fromMs, yOf(0.5));
+        moveTo(toMs, y);
+        release(toMs, y);
+      };
+
+      dragPoint(1_000, 1_800, 300);
+      expect(pointsOf(first)[1]).toEqual(near(1_500, bottomValue));
+      engine.undo();
+      dragPoint(1_000, 200, 0);
+      expect(pointsOf(first)[1]).toEqual(near(500, topValue));
+      engine.undo();
+      dragPoint(500, -500, yOf(0.5));
+      dragPoint(1_500, 4_000, yOf(0.5));
+      expect(pointsOf(first)).toEqual([near(0, 0.5), near(1_000, 0.5), near(2_000, 0.5)]);
+    });
+
+    it('works in clip time with an offset, scroll and zoom', () => {
+      first.setOffset(1_000);
+      Object.assign(engine.getTimeline(), { zoom: 200, scrollMs: 800 });
+      drag(1_500, 1_700, yOf(0.5));
+
+      expect(pointsOf(first)).toEqual([near(700, 0.5)]);
+    });
+
+    it('works after scrolling the tracks', () => {
+      for (let i = 0; i < 4; i++) addTrack();
+      renderer.scrollTop = TRACK_HEIGHT + 10;
+      click(500, yOf(0.5) - 10);
+
+      expect(pointsOf(first)).toEqual([]);
+      expect(pointsOf(second)).toEqual([near(500, 0.5)]);
+    });
+
+    it('does not change the selection', () => {
+      first.setSelection(500, 1_000);
+      click(750, yOf(0.5));
+      drag(1_200, 1_600, yOf(0.5));
+
+      expect(selectionOf(first)).toEqual([[500, 1_000]]);
+    });
+
+    it('moves the playhead with a click where there is no audio, and selects nothing', () => {
+      click(3_000, FIRST_LANE_Y);
+      expect(engine.getTimeline().playheadMs).toBe(2_000);
+      click(500, RULER_Y);
+      expect(engine.getTimeline().playheadMs).toBe(500);
+
+      drag(3_000, 1_000, FIRST_LANE_Y);
+      expect(selectionOf(first)).toEqual([]);
+      expect(pointsOf(first)).toEqual([]);
+    });
+
+    it('removes a point with a double click, in one step', async () => {
+      automationOf(first).addPoints([
+        { timeMs: 500, value: 0.5 },
+        { timeMs: 1_000, value: 0.2 },
+      ]);
+      await doubleClick(500, yOf(0.5));
+      expect(pointsOf(first)).toEqual([[1_000, 0.2]]);
+
+      engine.undo();
+      expect(pointsOf(first)).toHaveLength(2);
+    });
+
+    it('adds only one point with a double click in an empty place', async () => {
+      await doubleClick(500, yOf(0.5));
+      expect(pointsOf(first)).toHaveLength(1);
+
+      engine.undo();
+      expect(pointsOf(first)).toEqual([]);
+      expect(engine.getTimeline().playheadMs).toBe(0);
+    });
+
+    it('ends when the button was released outside the window', () => {
+      press(500, yOf(0.5));
+      moveTo(700, yOf(0.5));
+      moveTo(900, yOf(0.5), { buttons: 0 });
+      moveTo(1_000, yOf(0.5));
+
+      expect(pointsOf(first)).toEqual([near(700, 0.5)]);
+    });
+  });
+
+  it('selects again after editing the automation', () => {
+    renderer.editMode = 'volume';
+    renderer.editMode = 'selection';
+    drag(500, 1_500, FIRST_LANE_Y);
+
+    expect(selectionOf(first)).toEqual([[500, 1_500]]);
+    expect(first.volumeAutomationPoints.getPoints()).toEqual([]);
   });
 
   it('acts on the track that is under the pointer after scrolling', () => {
