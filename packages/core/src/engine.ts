@@ -43,6 +43,9 @@ const REPLACEMENT_SECONDS = 0.01;
 /** The longest time that the effects process audio before they are heard after a change. */
 const MAX_WARM_UP_SECONDS = 0.1;
 
+/** With more tracks, playback and editing can be slow. It is not a limit. */
+const RECOMMENDED_MAX_TRACKS = 16;
+
 export interface KroppAudioEvents {
   'engine:ready': undefined;
   'engine:destroy': undefined;
@@ -51,6 +54,8 @@ export interface KroppAudioEvents {
   'track:reordered': { tracks: Track[] };
   /** Name, mix, clip, offset, effects or regions. An edit can emit it several times. */
   'track:changed': { track: Track };
+  /** Adding a track has just passed the recommended number. Undo and redo do not emit it. */
+  'track:count-high': { count: number; recommendedMax: number };
   /** Duration, playhead, zoom or scroll. */
   'timeline:changed': undefined;
   'selection:changed': { trackId: string; region: Region | null };
@@ -222,6 +227,7 @@ export class KroppAudioEngine {
       () => this.showTrack(track, index),
       () => this.hideTrack(track),
     );
+    this.reportHighTrackCount();
     return track;
   }
 
@@ -307,6 +313,7 @@ export class KroppAudioEngine {
       },
     );
     this.eventBus.emit('edit:split', { trackId, timeMs });
+    this.reportHighTrackCount();
     return splitTrack;
   }
 
@@ -338,7 +345,15 @@ export class KroppAudioEngine {
 
     this.eventBus.emit('decode:complete', { trackId, duration: clip.durationMs / 1000 });
     this.eventBus.emit('track:added', { track, index });
+    this.reportHighTrackCount();
     return track;
+  }
+
+  /** Has to be called after adding each track. Only the first one over the number is reported. */
+  private reportHighTrackCount(): void {
+    const count = this.tracks.size;
+    if (count !== RECOMMENDED_MAX_TRACKS + 1) return;
+    this.eventBus.emit('track:count-high', { count, recommendedMax: RECOMMENDED_MAX_TRACKS });
   }
 
   private insertTrack(track: Track, index: number): void {
@@ -470,9 +485,10 @@ export class KroppAudioEngine {
 
   private async resumeAudioContext(): Promise<void> {
     const context = this.getAudioContext();
-    // Some browsers only resume it during the user action, so nothing can be awaited before.
+    // Some browsers only resume it during the user action, so nothing can be awaited before. Safari
+    // also stops it while something else uses the audio, such as a phone call.
     await Promise.all([
-      context.state === 'suspended' ? context.resume() : undefined,
+      context.state === 'running' ? undefined : context.resume(),
       measureCompressor(),
     ]);
   }
@@ -569,12 +585,14 @@ export class KroppAudioEngine {
     if (this.playback.isStale && isReplaced) this.refreshPlayback(this.playback);
     scheduleCurves(this.playback.scheduledTracks, currentTime);
 
-    const { range, loop } = this.playback;
+    const { range, loop, scheduledTracks } = this.playback;
     const timeMs = this.getPlaybackPosition(this.playback);
     this.timeline.playheadMs = timeMs;
     this.eventBus.emit('playback:time', { timeMs });
 
-    if (!this.hasAudio() || (!loop && timeMs >= range.endMs)) {
+    // A loop never reaches its end, so it ends when an edit leaves its range without audio.
+    const isFinished = loop ? scheduledTracks.length === 0 : timeMs >= range.endMs;
+    if (!this.hasAudio() || isFinished) {
       this.stop();
       this.eventBus.emit('playback:ended', undefined as never);
     }

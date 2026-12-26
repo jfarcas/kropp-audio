@@ -94,7 +94,7 @@ bun run build
 cd apps/demo && bun run dev   # http://localhost:3000
 ```
 
-It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan. Its tracks have their own headers, which are reordered by dragging their grip or with their arrow buttons.
+It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan. "Play Sel." repeats the selection while "Loop selection" is checked, and the bar at the bottom warns when there are more than 16 tracks. Its tracks have their own headers, which are reordered by dragging their grip or with their arrow buttons.
 
 ## License
 

@@ -2,7 +2,7 @@
 
 > **Fecha:** 25 de diciembre de 2026
 > **Objetivo:** que cargar, cortar, deshacer, reproducir y exportar funcione de verdad en un navegador, y que la demo lo muestre bien.
-> **Alcance comprometido:** M0, M1, M2 y M3. El resto se decide después de M2.
+> **Alcance comprometido:** M0, M1, M2 y M3. El resto se decide después de M2. M3 y M5 esperan a que empiece el editor multimedia.
 > **Referencia:** [PRD.md](PRD.md)
 
 ## Punto de partida
@@ -170,13 +170,13 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 
 ## Parada: decidir si se continúa
 
-Después de M2 se revisa el resultado. M3 está confirmado. M4 se confirmó el 26/12/2026, después de los límites del core (exportación por partes, marcadores y más pasos de deshacer). M5 y M6 no están comprometidos: cada uno necesita un uso real que lo justifique.
+Después de M2 se revisa el resultado. M3 está confirmado, pero espera a que empiece el editor multimedia, igual que M5. M4 se confirmó el 26/12/2026, después de los límites del core (exportación por partes, marcadores y más pasos de deshacer). M5 y M6 no están comprometidos: cada uno necesita un uso real que lo justifique.
 
 | Hito | Contenido | Condición para hacerlo |
 |---|---|---|
-| **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Confirmado. Antes de diseñarlo hay que concretar qué backend lo va a usar |
+| **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Confirmado. Espera al editor multimedia, que mostrará qué backend lo va a usar |
 | **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Hecho: el sonido, y la edición de los fades y la automatización con el ratón |
-| **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Hay una aplicación que lo va a integrar |
+| **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Espera al editor multimedia, que mostrará qué framework hace falta |
 | **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
 
 ### Pendiente: integrar la librería en un editor multimedia
@@ -200,3 +200,7 @@ Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy n
 4. **Se eliminan `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`** en el bloque 1.1.
 5. **Se conservan los cambios de `apps/demo`.** El control de pan ya sirve, aunque solo se aplica al empezar a reproducir (1.3). Dividir y el panel de efectos funcionan desde que se corrigió el `AudioBuffer` (1.1): la reproducción fallaba después de usarlos. Los botones de fade y «Vol. Drop» no cambian el sonido hasta M4 y se desactivan en 2.4.
 6. **El procesamiento remoto (M3) se hará** después de M2. Los detalles del backend se concretan al llegar a ese hito.
+
+## Decisiones tomadas (26/12/2026)
+
+7. **M3 (remoto) y M5 (wrappers) esperan a que empiece el editor multimedia.** Con él se sabrá qué backend y qué framework hacen falta.

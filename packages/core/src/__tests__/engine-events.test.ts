@@ -224,6 +224,62 @@ describe('KroppAudioEngine events', () => {
     });
   });
 
+  describe('track:count-high', () => {
+    const addTrack = () =>
+      engine.addTrack(new Clip(createMockAudioBuffer({ length: 10, sampleRate: 1000 })));
+
+    function addTracksUntil(count: number) {
+      while (engine.getAllTracks().length < count) addTrack();
+    }
+
+    it('is emitted once when the tracks pass the recommended number', () => {
+      const countHigh = listen('track:count-high');
+
+      addTracksUntil(16);
+      expect(countHigh).not.toHaveBeenCalled();
+
+      addTracksUntil(20);
+      expect(countHigh.mock.calls).toEqual([[{ count: 17, recommendedMax: 16 }]]);
+      expect(engine.getAllTracks()).toHaveLength(20);
+    });
+
+    it('is emitted after everything else about the track', () => {
+      addTracksUntil(16);
+      const events: string[] = [];
+      for (const event of ['track:added', 'edit:split', 'track:count-high'] as const) {
+        engine.on(event, () => events.push(event));
+      }
+
+      engine.getTimeline().playheadMs = 5000;
+      engine.splitAtPlayhead(track.id);
+
+      expect(events).toEqual(['track:added', 'edit:split', 'track:count-high']);
+    });
+
+    it('is not repeated when undoing and redoing', () => {
+      addTracksUntil(17);
+      const countHigh = listen('track:count-high');
+
+      engine.undo();
+      engine.redo();
+      engine.removeTrack(track.id);
+      engine.undo();
+
+      expect(engine.getAllTracks()).toHaveLength(17);
+      expect(countHigh).not.toHaveBeenCalled();
+    });
+
+    it('is emitted again when a track is added after going back to the recommended number', () => {
+      addTracksUntil(17);
+      const countHigh = listen('track:count-high');
+
+      engine.removeTrack(track.id);
+      addTrack();
+
+      expect(countHigh).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('emits timeline:changed when the zoom, scroll, playhead or duration change', () => {
     const changed = listen('timeline:changed');
     const timeline = engine.getTimeline();

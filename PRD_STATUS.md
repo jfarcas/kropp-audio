@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 33 | 10 | 4 | 0 |
-| Fase 2 — Multi-track | 19 | 2 | 9 | 1 |
+| Fase 1 — Corte mono-track | 34 | 9 | 4 | 0 |
+| Fase 2 — Multi-track | 20 | 1 | 9 | 1 |
 | Fase 3 — Efectos y automatización | 14 | 1 | 3 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **67** | **19** | **22** | **1** |
+| **Total** | **69** | **17** | **22** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -49,7 +49,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | ✅ |  |
 | 1.4.3 | P1 | Dividir en el punto del cursor | ✅ | `engine.splitAtPlayhead(trackId)` |
 | 1.4.4 | P0 | Undo/Redo de operaciones de corte | ✅ |  |
-| 1.4.5 | P1 | Vista previa de la selección antes de cortar | 🟡 | Sin repetición en bucle |
+| 1.4.5 | P1 | Vista previa de la selección antes de cortar | ✅ | `playSelection()`, con repetición opcional. En la demo, con la casilla «Loop selection» |
 | 1.4.6 | P2 | Snap to zero-crossing al cortar | ❌ | Fuera del plan |
 | 1.4.7 | P0 | Undo/Redo de operaciones multi-región como acción atómica | ✅ |  |
 | 1.5.1 | P0 | Play/Pause toggle | ✅ |  |
@@ -74,7 +74,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | RF | Prioridad | Requisito | Estado | Detalle |
 |---|---|---|---|---|
-| 2.1.1 | P0 | Agregar múltiples pistas al proyecto | 🟡 | Sin aviso al superar 16 pistas |
+| 2.1.1 | P0 | Agregar múltiples pistas al proyecto | ✅ | Sin límite. El evento `track:count-high` avisa al pasar de 16 |
 | 2.1.2 | P0 | Remover pistas | ✅ | La demo pide confirmación |
 | 2.1.3 | P1 | Reordenar pistas (drag & drop visual) | ✅ | Arrastrando la cabecera. También por API, y con botones en la demo |
 | 2.1.4 | P0 | Nombrar/renombrar pistas | ✅ | Sin nombre, «Track 1», «Track 2»… |

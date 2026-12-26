@@ -4,6 +4,9 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.20.0: evento `track:count-high` al pasar de 16 pistas, con las que hay (`count`) y las recomendadas (`recommendedMax`). No es un límite: se pueden seguir añadiendo. Avisa una sola vez al añadir varias seguidas, y no al deshacer ni al rehacer.
+- Demo: la casilla «Loop selection» repite la selección al pulsar «Play Sel.», y también se puede usar con el teclado. Mayús + clic sigue funcionando.
+- Demo: aviso en la barra inferior al pasar de 16 pistas.
 - Tests en Firefox y WebKit para `@kropp-audio/core`, `@kropp-audio/renderer-canvas` y la demo, también en la CI: `bun run test:firefox` y `bun run test:webkit`.
 - `@kropp-audio/renderer-canvas` 0.6.0: los marcadores muestran su nombre junto a la línea, en la parte baja de la pista. Si no cabe antes del siguiente marcador, se recorta o se oculta.
 - `@kropp-audio/renderer-canvas` 0.6.0: arrastrar la cabecera de una pista la cambia de orden, en un solo paso de deshacer. Una línea indica dónde quedará.
@@ -107,6 +110,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.20.0: `play()` y `playSelection()` reanudan el audio que Safari interrumpe, por ejemplo con una llamada de teléfono. Antes podían quedarse en silencio. Está probado con una interrupción simulada, no en Safari.
+- `@kropp-audio/core` 0.20.0: la repetición de la selección termina si una edición deja sin audio la parte que se repite. Antes seguía en silencio hasta detenerla.
+- Demo: los botones que mueven, desactivan y quitan un efecto conservan el foco del teclado. Si el botón ya no se puede usar, el foco pasa al más cercano.
 - `@kropp-audio/core` 0.19.1: el compresor suena en Firefox igual que en los demás navegadores. Los agudos se comprimían aunque no llegaran al umbral, el audio suave empezaba a menos de la mitad de su nivel y se perdían los últimos 6 ms de la pista.
 - `@kropp-audio/core` 0.19.1: en Firefox, los fades y la automatización cambian el sonido en la muestra exacta. Antes podían ir hasta media muestra desplazados.
 - Demo: los botones que suben y bajan una pista conservan el foco del teclado después de moverla.

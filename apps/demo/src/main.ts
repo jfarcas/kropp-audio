@@ -20,6 +20,7 @@ const loadingText = document.getElementById('loading-text') as HTMLSpanElement;
 
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnPlaySelection = document.getElementById('btn-play-selection') as HTMLButtonElement;
+const loopSelection = document.getElementById('loop-selection') as HTMLInputElement;
 const btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
 const btnStop = document.getElementById('btn-stop') as HTMLButtonElement;
 const masterVolumeSlider = document.getElementById('master-volume') as HTMLInputElement;
@@ -279,6 +280,28 @@ function createEffectControl(
   return row;
 }
 
+type EffectAction = 'move' | 'bypass' | 'remove';
+
+/** For a change that creates `button` again. If it has the focus, `focusAgain` chooses the next one. */
+function changeKeepingFocus(button: Element, change: () => void, focusAgain: () => void) {
+  const isFocused = document.activeElement === button;
+  change();
+  if (isFocused) focusAgain();
+}
+
+/**
+ * Focuses a button of an effect, or of the last one if there are fewer. The first effect cannot be
+ * moved, so its bypass is focused instead. Without effects, the list that adds them is focused.
+ */
+function focusEffectButton(container: HTMLDivElement, index: number, action: EffectAction) {
+  const item = container.children[index] ?? container.lastElementChild;
+  const target =
+    item?.querySelector<HTMLElement>(`.eff-${action}:enabled`) ??
+    item?.querySelector<HTMLElement>('.eff-bypass') ??
+    container.parentElement?.querySelector<HTMLElement>('.add-effect-select');
+  target?.focus();
+}
+
 function renderEffectsList(container: HTMLDivElement, track: Track) {
   container.innerHTML = '';
   const effects = track.effects.getAllEffects();
@@ -297,21 +320,24 @@ function renderEffectsList(container: HTMLDivElement, track: Track) {
       </div>
     `;
 
-    el.querySelector('.eff-bypass')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      track.effects.setBypassed(eff.id, !eff.bypassed);
-    });
+    const onClick = (action: EffectAction, change: () => void, indexAfter = index) => {
+      const button = el.querySelector(`.eff-${action}`);
+      button?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        changeKeepingFocus(button, change, () => focusEffectButton(container, indexAfter, action));
+      });
+    };
 
-    el.querySelector('.eff-remove')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      track.removeEffect(eff.id);
-    });
-
-    el.querySelector('.eff-move')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      track.effects.moveEffect(eff.id, index - 1);
-      renderEffectsList(container, track);
-    });
+    onClick('bypass', () => track.effects.setBypassed(eff.id, !eff.bypassed));
+    onClick('remove', () => track.removeEffect(eff.id));
+    onClick(
+      'move',
+      () => {
+        track.effects.moveEffect(eff.id, index - 1);
+        renderEffectsList(container, track);
+      },
+      index - 1,
+    );
 
     for (const control of EFFECT_CONTROLS[eff.type] ?? []) {
       el.append(createEffectControl(track, eff, control));
@@ -463,9 +489,12 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   for (const action of ['move-up', 'move-down'] as const) {
     const button = header.querySelector(`[data-action="${action}"]`);
     button?.addEventListener('click', () => {
-      const isFocused = document.activeElement === button;
-      moveTrack(trackId, getTrackIds().indexOf(trackId) + (action === 'move-up' ? -1 : 1));
-      if (isFocused) focusMoveButton(trackId, action);
+      const toIndex = getTrackIds().indexOf(trackId) + (action === 'move-up' ? -1 : 1);
+      changeKeepingFocus(
+        button,
+        () => moveTrack(trackId, toIndex),
+        () => focusMoveButton(trackId, action),
+      );
     });
   }
 
@@ -713,6 +742,9 @@ function initEngine() {
     updateTrackHeaders();
     updateInfoBar();
   });
+  engine.on('track:count-high', ({ count, recommendedMax }) => {
+    infoStatus.textContent = `${count} tracks: with more than ${recommendedMax}, playback can be slow`;
+  });
   engine.on('track:reordered', () => updateTrackHeaders());
   engine.on('track:changed', updateUndoButtons);
   (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine = engine;
@@ -767,7 +799,7 @@ urlForm.addEventListener('submit', async (e) => {
 btnPlay.addEventListener('click', () => engine?.play());
 btnPlaySelection.addEventListener('click', (e) => {
   const trackId = getActiveTrack()?.id;
-  if (trackId) engine?.playSelection({ trackId, loop: e.shiftKey });
+  if (trackId) engine?.playSelection({ trackId, loop: loopSelection.checked || e.shiftKey });
 });
 btnPause.addEventListener('click', () => engine?.pause());
 btnStop.addEventListener('click', () => engine?.stop());
