@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EffectsChain } from '../effects-chain';
 import { EventBus } from '../event-bus';
-import { createMockAudioBuffer } from './test-utils';
 
 function createChain(): EffectsChain {
   const bus = new EventBus();
@@ -136,15 +135,6 @@ describe('EffectsChain', () => {
     it('should do nothing for non-existent effect', () => {
       const chain = createChain();
       expect(() => chain.moveEffect('nope', 0)).not.toThrow();
-    });
-  });
-
-  describe('applyEffects', () => {
-    it('should return original buffer when no active effects', () => {
-      const chain = createChain();
-      const buf = createMockAudioBuffer({ length: 100, sampleRate: 44100 });
-      const result = chain.applyEffects(buf);
-      expect(result).toBe(buf);
     });
   });
 });

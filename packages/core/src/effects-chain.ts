@@ -1,7 +1,6 @@
 import type { Effect, EffectType } from './effects';
 import { DEFAULT_EFFECT_PARAMS } from './effects';
 import type { IEventBus } from './event-bus';
-import { FADE_CURVES, getFadeValue } from './fade';
 import type { ApplyEdit } from './undo-stack';
 
 export class EffectsChain {
@@ -143,147 +142,10 @@ export class EffectsChain {
   }
 
   get hasActiveEffects(): boolean {
-    return this.getActiveEffects().length > 0;
-  }
-
-  private getActiveEffects(): Effect[] {
-    return this.getAllEffects().filter((fx) => !fx.bypassed);
-  }
-
-  applyEffects(audioBuffer: AudioBuffer): AudioBuffer {
-    const activeEffects = this.getActiveEffects();
-    if (activeEffects.length === 0) return audioBuffer;
-
-    const result = copyAudioBuffer(audioBuffer);
-
-    for (const effect of activeEffects) {
-      this.applyEffect(result, effect);
-    }
-
-    return result;
-  }
-
-  private applyEffect(buffer: AudioBuffer, effect: Effect): void {
-    switch (effect.type) {
-      case 'gain':
-        this.applyGain(buffer, effect.params.amount);
-        break;
-      case 'fade-in':
-        this.applyFadeIn(buffer, effect.params.durationMs, effect.params.curve);
-        break;
-      case 'fade-out':
-        this.applyFadeOut(buffer, effect.params.durationMs, effect.params.curve);
-        break;
-      case 'normalize':
-        this.applyNormalize(buffer, effect.params.target);
-        break;
-      case 'eq':
-        this.applySimpleEQ(buffer, effect.params.low, effect.params.mid, effect.params.high);
-        break;
-      case 'compressor':
-        this.applySimpleCompressor(buffer, effect.params.threshold, effect.params.ratio);
-        break;
-    }
-  }
-
-  private applyGain(buffer: AudioBuffer, amount: number): void {
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < data.length; i++) {
-        data[i] *= amount;
-      }
-    }
-  }
-
-  private applyFadeIn(buffer: AudioBuffer, durationMs: number, curve: number): void {
-    const fadeSamples = Math.min(
-      Math.floor((durationMs * buffer.sampleRate) / 1000),
-      buffer.length,
-    );
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < fadeSamples; i++) {
-        const t = i / fadeSamples;
-        data[i] *= getFadeValue(t, FADE_CURVES[curve]);
-      }
-    }
-  }
-
-  private applyFadeOut(buffer: AudioBuffer, durationMs: number, curve: number): void {
-    const fadeSamples = Math.min(
-      Math.floor((durationMs * buffer.sampleRate) / 1000),
-      buffer.length,
-    );
-    const startSample = buffer.length - fadeSamples;
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < fadeSamples; i++) {
-        const t = 1 - i / fadeSamples;
-        data[startSample + i] *= getFadeValue(t, FADE_CURVES[curve]);
-      }
-    }
-  }
-
-  private applyNormalize(buffer: AudioBuffer, target: number): void {
-    let maxAmp = 0;
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < data.length; i++) {
-        maxAmp = Math.max(maxAmp, Math.abs(data[i]));
-      }
-    }
-    if (maxAmp > 0) {
-      const scale = target / maxAmp;
-      this.applyGain(buffer, scale);
-    }
-  }
-
-  private applySimpleEQ(buffer: AudioBuffer, low: number, mid: number, high: number): void {
-    const lowRatio = 10 ** (low / 20);
-    const midRatio = 10 ** (mid / 20);
-    const highRatio = 10 ** (high / 20);
-
-    const lowEnd = Math.floor((300 * buffer.length) / buffer.sampleRate);
-    const highStart = Math.floor((3000 * buffer.length) / buffer.sampleRate);
-
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < buffer.length; i++) {
-        if (i < lowEnd) data[i] *= lowRatio;
-        else if (i < highStart) data[i] *= midRatio;
-        else data[i] *= highRatio;
-      }
-    }
-  }
-
-  private applySimpleCompressor(buffer: AudioBuffer, threshold: number, ratio: number): void {
-    const thresholdLinear = 10 ** (threshold / 20);
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < data.length; i++) {
-        const abs = Math.abs(data[i]);
-        if (abs > thresholdLinear) {
-          const sign = data[i] > 0 ? 1 : -1;
-          const excess = abs - thresholdLinear;
-          data[i] = sign * (thresholdLinear + excess / ratio);
-        }
-      }
-    }
+    return this.getAllEffects().some((fx) => !fx.bypassed);
   }
 }
 
 function createEffectId(): string {
   return `fx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function copyAudioBuffer(source: AudioBuffer): AudioBuffer {
-  const copy = new AudioBuffer({
-    length: source.length,
-    sampleRate: source.sampleRate,
-    numberOfChannels: source.numberOfChannels,
-  });
-  for (let ch = 0; ch < source.numberOfChannels; ch++) {
-    copy.copyToChannel(source.getChannelData(ch), ch);
-  }
-  return copy;
 }

@@ -179,6 +179,10 @@ Después de M2 se revisa el resultado. M3 está confirmado. M4 se confirmó el 2
 | **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Hay una aplicación que lo va a integrar |
 | **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
 
+### Pendiente: integrar la librería en un editor multimedia
+
+Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy no la usa ninguna aplicación. Este paso empieza cuando lo diseñado en la librería esté implementado y la demo funcione. Entonces Julian descargará varios proyectos con el contexto necesario.
+
 ### Fuera del plan
 
 - **Crossfade automático entre pistas (RF-2.3.4):** que las pistas se solapen es justo lo que hace una mezcla. Aplicarlo bajaría la música cada vez que entra la voz. Conviene quitarlo del PRD.

@@ -91,6 +91,7 @@
 
 ### Eliminado
 
+- `@kropp-audio/core` 0.18.0: `EffectsChain.applyEffects()`. Los efectos son nodos del grafo de audio desde la 0.17.0, así que ya no se aplican a un `AudioBuffer`. Para obtener el audio de una pista con sus efectos, `exportWAV({ trackId })`.
 - `@kropp-audio/renderer-canvas` 0.2.0: `setData()`, `startAnimation()`, `stopAnimation()` y el tipo `RendererState`. Ya no hacen falta, porque el renderer lee el estado del engine.
 - `@kropp-audio/core` 0.1.0: `Clip.extractRegion`, `Clip.removeRegion` y `Clip.concat`. En su lugar, `keepRanges()` y `removeRanges()`.
 
