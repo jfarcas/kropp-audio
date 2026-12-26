@@ -13,6 +13,8 @@
         <div class="file-input">
           <label for="audio-file" class="btn btn-primary" title="Several files are joined in one track, sorted by name">Open Audio Files</label>
           <input type="file" id="audio-file" accept="audio/*" multiple hidden />
+          <label for="long-audio-files" class="btn" title="Choose the audio and its peaks file together. It is not decoded, so it can last hours">Open Long Audio</label>
+          <input type="file" id="long-audio-files" accept="audio/*,.json" multiple hidden />
           <form id="url-form" class="toolbar-form">
             <input type="text" id="audio-url" class="field" placeholder="Audio URL" aria-label="Audio URL" required />
             <button type="submit" class="btn">Load URL</button>

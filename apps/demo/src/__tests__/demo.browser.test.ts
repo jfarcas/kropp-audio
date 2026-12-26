@@ -215,6 +215,116 @@ describe('loading', () => {
   });
 });
 
+describe('long audio', () => {
+  const DURATION_MS = 2000;
+
+  const createPeaks = () =>
+    JSON.stringify({
+      peaks: [new Array(200).fill(LEVEL)],
+      samplesPerPeak: SAMPLE_RATE / 100,
+      durationMs: DURATION_MS,
+      sampleRate: SAMPLE_RATE,
+      channels: 1,
+    });
+
+  function chooseFiles(...files: File[]) {
+    const chosen = new DataTransfer();
+    for (const file of files) chosen.items.add(file);
+    const input = find<HTMLInputElement>('#long-audio-files');
+    input.files = chosen.files;
+    input.dispatchEvent(new Event('change'));
+  }
+
+  const audioFile = () => new File([createWAV(DURATION_MS)], 'long.wav', { type: 'audio/wav' });
+  const peaksFile = (content = createPeaks()) => new File([content], 'long.wav.peaks.json');
+
+  async function openLongAudio(): Promise<Track> {
+    chooseFiles(peaksFile(), audioFile());
+    await vi.waitFor(() => expect(engine.getAllTracks()).toHaveLength(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(find('#loading').hidden).toBe(true));
+    return engine.getAllTracks()[0];
+  }
+
+  it('is opened with its peaks, without decoding it, and fits in the view', async () => {
+    const decode = vi.spyOn(BaseAudioContext.prototype, 'decodeAudioData');
+
+    const track = await openLongAudio();
+
+    expect(track.name).toBe('long.wav');
+    expect(track.getClip()?.media?.peaks.peaks[0]).toHaveLength(200);
+    expect(decode).not.toHaveBeenCalled();
+    decode.mockRestore();
+    expect(status()).toBe('Loaded (00:02.000)');
+    const timeline = engine.getTimeline();
+    expect(timeline.timeToPixels(DURATION_MS)).toBeCloseTo(find('canvas').clientWidth, 0);
+  });
+
+  it('is cut and undone from the toolbar', async () => {
+    const track = await openLongAudio();
+    track.setSelection(500, 1000);
+
+    button('btn-cut').click();
+    expect(track.getEdit().segments).toEqual([
+      { startMs: 0, endMs: 500 },
+      { startMs: 1000, endMs: DURATION_MS },
+    ]);
+
+    button('btn-undo').click();
+    expect(track.durationMs).toBe(DURATION_MS);
+  });
+
+  it('disables only what is not available for it', async () => {
+    const ids = ['btn-split', 'btn-vol-drop', 'btn-export', 'btn-export-mix'];
+    const fields = ['offset', 'pan', 'add-effect'];
+    const modes = find<HTMLSelectElement>('#edit-mode');
+    const getDisabled = (track: Track) => [
+      ...ids.filter((id) => button(id).disabled),
+      ...fields.filter(
+        (field) => find<HTMLInputElement>(`[data-field="${field}"]`, headerOf(track)).disabled,
+      ),
+      ...[...modes.options].filter(({ disabled }) => disabled).map(({ value }) => value),
+    ];
+    enter(modes, 'volume');
+
+    const long = await openLongAudio();
+    expect(getDisabled(long)).toEqual([...ids, ...fields, 'volume', 'pan']);
+    expect(modes.value).toBe('selection');
+    expect(['btn-play', 'btn-fade-in', 'btn-marker'].filter((id) => button(id).disabled)).toEqual(
+      [],
+    );
+
+    engine.removeTrack(long.id);
+    expect(getDisabled(await openFile('a.wav'))).toEqual([]);
+  });
+
+  it('asks for the file that is missing', async () => {
+    chooseFiles(audioFile());
+    expect(status()).toContain('peaks');
+
+    chooseFiles(peaksFile());
+    expect(status()).toContain('peaks');
+    expect(engine.getAllTracks()).toEqual([]);
+  });
+
+  it('tells when the peaks cannot be read', async () => {
+    chooseFiles(audioFile(), peaksFile('{}'));
+
+    await vi.waitFor(() => expect(status()).toMatch(/^Error: .*peaks/));
+    expect(engine.getAllTracks()).toEqual([]);
+  });
+
+  it('tells when it cannot be played', async () => {
+    const track = await openLongAudio();
+    const element = track.getClip()?.media?.element as HTMLAudioElement;
+    vi.spyOn(element, 'play').mockRejectedValue(new Error('Blocked'));
+
+    button('btn-play').click();
+
+    // Firefox can need 2 seconds to start the audio for the first time.
+    await vi.waitFor(() => expect(status()).toBe('Playback error: Blocked'), { timeout: 10_000 });
+  });
+});
+
 describe('tracks', () => {
   it('moves a track in time', async () => {
     const track = await openFile('a.wav');

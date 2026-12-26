@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "peaks": "bun scripts/peaks.ts",
     "test": "vitest run --project chromium",
     "test:firefox": "vitest run --project firefox",
     "test:webkit": "vitest run --project webkit"

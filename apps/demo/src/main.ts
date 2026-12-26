@@ -2,6 +2,7 @@ import {
   type Effect,
   type EffectType,
   KroppAudioEngine,
+  type PeakData,
   type TimeRange,
   type Track,
   type TrackOptions,
@@ -10,6 +11,7 @@ import {
 import { Canvas2DRenderer, type EditMode } from '@kropp-audio/renderer-canvas';
 
 const fileInput = document.getElementById('audio-file') as HTMLInputElement;
+const longAudioInput = document.getElementById('long-audio-files') as HTMLInputElement;
 const urlForm = document.getElementById('url-form') as HTMLFormElement;
 const urlInput = document.getElementById('audio-url') as HTMLInputElement;
 const fileName = document.getElementById('file-name') as HTMLSpanElement;
@@ -147,6 +149,11 @@ function getActiveTrack(): Track | undefined {
   return activeTrackId ? engine?.getTrack(activeTrackId) : undefined;
 }
 
+/** Long audio is not decoded, and some operations are not available for it. */
+function isLongAudio(track: Track): boolean {
+  return track.getClip()?.media != null;
+}
+
 function getMarkers(track: Track) {
   return track.regions.getAllRegions().filter((region) => region.type === 'marker');
 }
@@ -180,6 +187,10 @@ function updateToolbar() {
   ]) {
     control.disabled = !activeTrack;
   }
+  // Long audio is always the only track.
+  if (tracks.some(isLongAudio)) {
+    for (const button of [btnSplit, btnVolDrop, btnExport, btnExportMix]) button.disabled = true;
+  }
   btnClearMarkers.disabled = !activeTrack || getMarkers(activeTrack).length === 0;
 
   const hasActiveSelection = (activeTrack?.getSelectedRegions().length ?? 0) > 0;
@@ -189,6 +200,20 @@ function updateToolbar() {
   btnCut.disabled = !tracks.some((track) => track.getSelectedRegions().length > 0);
 
   updateUndoButtons();
+}
+
+/** The automation is not available for long audio. */
+function updateEditModes() {
+  const isLong = engine?.getAllTracks().some(isLongAudio) ?? false;
+  for (const option of editModeSelect.options) {
+    option.disabled = isLong && option.value !== 'selection';
+  }
+  if (isLong) setEditMode('selection');
+}
+
+function setEditMode(mode: EditMode) {
+  editModeSelect.value = mode;
+  if (renderer) renderer.editMode = mode;
 }
 
 function updateUndoButtons() {
@@ -545,6 +570,12 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
   });
 
   const effectSelect = header.querySelector('[data-field="add-effect"]') as HTMLSelectElement;
+  if (isLongAudio(track)) {
+    for (const control of [offsetInput, panSlider, effectSelect]) {
+      control.disabled = true;
+      control.title = 'Not available for long audio';
+    }
+  }
   effectSelect.addEventListener('change', () => {
     const t = engine?.getTrack(trackId);
     if (!t || !effectSelect.value) return;
@@ -587,6 +618,7 @@ function updateTrackHeaders() {
         createTrackHeader(track.id, track),
     );
   trackList.replaceChildren(...headers);
+  updateEditModes();
 }
 
 /** Shows the current values of the tracks when they have not been changed from their headers. */
@@ -688,6 +720,10 @@ function initEngine() {
     infoStatus.textContent = 'Finished';
   });
 
+  engine.on('playback:error', ({ error }) => {
+    infoStatus.textContent = `Playback error: ${error.message}`;
+  });
+
   engine.on('edit:cut', () => {
     infoStatus.textContent = 'Cut applied';
     keepAudioInView();
@@ -755,9 +791,9 @@ function initEngine() {
 async function loadTrack(name: string, load: (options: TrackOptions) => Promise<Track>) {
   if (!engine) return;
 
-  loadingText.textContent = 'Decoding audio...';
+  loadingText.textContent = 'Loading audio...';
   loading.hidden = false;
-  infoStatus.textContent = 'Decoding...';
+  infoStatus.textContent = 'Loading...';
 
   try {
     const color = TRACK_COLORS[engine.getAllTracks().length % TRACK_COLORS.length];
@@ -784,6 +820,40 @@ fileInput.addEventListener('change', async (e) => {
   const name = files.length > 1 ? `${firstFile.name} + ${files.length - 1} more` : firstFile.name;
   await loadTrack(name, (options) => editor.addTrackFromFiles(files, options));
   fileInput.value = '';
+});
+
+async function readPeaks(file: File): Promise<PeakData> {
+  const data = JSON.parse(await file.text());
+  if (!Array.isArray(data.peaks)) throw new Error(`There are no peaks in ${file.name}`);
+  return { ...data, peaks: data.peaks.map((channel: number[]) => Float32Array.from(channel)) };
+}
+
+longAudioInput.addEventListener('change', async () => {
+  const files = [...(longAudioInput.files ?? [])];
+  longAudioInput.value = '';
+  const peaksFile = files.find(({ name }) => name.endsWith('.json'));
+  const audioFile = files.find((file) => file !== peaksFile);
+  const editor = engine;
+  if (!editor) return;
+  if (!peaksFile || !audioFile) {
+    infoStatus.textContent =
+      'Choose the audio and its peaks file together. "bun run peaks <audio>" creates the peaks';
+    return;
+  }
+
+  await loadTrack(audioFile.name, async (options) => {
+    const peaks = await readPeaks(peaksFile);
+    const url = URL.createObjectURL(audioFile);
+    try {
+      const track = await editor.addTrackFromMedia({ url, peaks }, options);
+      fitTimeline();
+      infoStatus.textContent = `Loaded (${formatTime(track.durationMs)})`;
+      return track;
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
+  });
 });
 
 urlForm.addEventListener('submit', async (e) => {
@@ -893,7 +963,7 @@ btnFadeIn.addEventListener('click', () => getActiveTrack()?.setFadeIn(FADE_MS));
 btnFadeOut.addEventListener('click', () => getActiveTrack()?.setFadeOut(FADE_MS));
 
 editModeSelect.addEventListener('change', () => {
-  if (renderer) renderer.editMode = editModeSelect.value as EditMode;
+  setEditMode(editModeSelect.value as EditMode);
 });
 
 btnVolDrop.addEventListener('click', () => {

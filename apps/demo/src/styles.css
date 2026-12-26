@@ -112,7 +112,9 @@ body {
   background: #1a1a2e;
 }
 
-.btn:disabled {
+.btn:disabled,
+.track-header input:disabled,
+.track-header select:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }

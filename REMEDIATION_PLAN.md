@@ -184,7 +184,7 @@ Un PR para cada paso:
 - [x] `playSelection({ skipGaps: true })`: reproducir solo las regiones seleccionadas.
 - [x] `engine.addTrackFromMedia({ url, peaks })`: dibujar, reproducir, buscar y seleccionar sin decodificar el audio.
 - [x] Cortes, deshacer, fades, `getEdit()` y `skipGaps` en esas pistas. Lo que no admiten falla con un error claro.
-- [ ] La demo muestra un archivo largo.
+- [x] La demo muestra un archivo largo.
 - [ ] Preparar los paquetes para npm.
 
 ### Pendiente: integrar la librería en un editor multimedia

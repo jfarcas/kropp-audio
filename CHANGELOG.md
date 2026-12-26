@@ -4,6 +4,7 @@
 
 ### Añadido
 
+- Demo: «Open Long Audio» abre un audio de horas sin decodificarlo, junto con su archivo de picos, que crea `bun run peaks <audio>` con ffmpeg. Mientras está abierto, lo que no admite ese tipo de audio aparece desactivado.
 - `@kropp-audio/core` 0.25.0: las pistas de `addTrackFromMedia` se pueden cortar y recortar, también durante la reproducción, con deshacer y rehacer, y admiten `playSelection({ skipGaps: true })`. `getEdit()` da lo mismo que en una pista decodificada con los mismos cortes. Al llegar a un corte, la reproducción salta el audio quitado, que no se oye, y puede quedar un hueco corto. Mover la pista en el tiempo sigue sin estar disponible.
 - `@kropp-audio/core` 0.24.0: `engine.addTrackFromMedia({ url, peaks })` añade audio largo sin decodificarlo, con los picos que da la aplicación. Se puede dibujar, reproducir, buscar y seleccionar, y cambiar su volumen, su mute y sus fades. Tiene que ser la única pista, y el servidor tiene que aceptar peticiones de rango y CORS. Los cortes y `skipGaps` todavía no están disponibles. Lo que no se admite falla con `NotDecodedError`.
 - `@kropp-audio/core` 0.24.0: evento `playback:error` cuando el audio de `addTrackFromMedia` no puede empezar o deja de llegar. La reproducción se pausa donde estaba.

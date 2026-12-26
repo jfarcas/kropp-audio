@@ -129,6 +129,12 @@ cd apps/demo && bun run dev   # http://localhost:3000
 
 It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan. "Play Sel." repeats the selection while "Loop selection" is checked, and plays only the selected regions while "Skip gaps" is checked. The bar at the bottom warns when there are more than 16 tracks. Its tracks have their own headers, which are reordered by dragging their grip or with their arrow buttons.
 
+"Open Long Audio" opens a file of up to hours without decoding it. Choose the audio and its peaks together. This script writes the peaks next to the audio, and needs [ffmpeg](https://ffmpeg.org):
+
+```bash
+cd apps/demo && bun run peaks /path/to/long.mp3   # /path/to/long.mp3.peaks.json
+```
+
 ## License
 
 [MIT](LICENSE)
