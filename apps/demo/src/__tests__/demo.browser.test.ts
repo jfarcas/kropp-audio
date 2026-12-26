@@ -75,7 +75,14 @@ beforeEach(() => {
 
 describe('toolbar', () => {
   it('disables what needs a track when there are none', async () => {
-    const ids = ['btn-play', 'btn-split', 'btn-export', 'btn-export-mix', 'btn-marker'];
+    const ids = [
+      'btn-play',
+      'btn-split',
+      'btn-export',
+      'btn-export-mix',
+      'btn-marker',
+      'btn-vol-drop',
+    ];
     const track = await openFile('a.wav');
     expect(ids.filter((id) => button(id).disabled)).toEqual([]);
 
@@ -257,6 +264,45 @@ describe('effects', () => {
     expect((await exportLevels(track)).at(-1)).toBeCloseTo(0);
   });
 
+  it('pans', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'pan');
+
+    enter(effectControl(track, 'amount'), '-1');
+
+    const samples = await exportLevels(track);
+    expect([samples[2000], samples[2001]]).toEqual([expect.closeTo(LEVEL), expect.closeTo(0)]);
+  });
+
+  it('changes the bands of the equalizer', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'eq');
+
+    // Constant audio only has the lowest frequency.
+    enter(effectControl(track, 'high'), '-12');
+    enter(effectControl(track, 'mid'), '-12');
+    expect((await exportLevels(track)).at(-1)).toBeCloseTo(LEVEL);
+
+    enter(effectControl(track, 'low'), '-12');
+    expect((await exportLevels(track)).at(-1)).toBeCloseTo(LEVEL * 10 ** (-12 / 20));
+  });
+
+  it('compresses', async () => {
+    const track = await openFile('a.wav');
+    addEffect(track, 'compressor');
+
+    enter(effectControl(track, 'threshold'), '-40');
+    enter(effectControl(track, 'ratio'), '2');
+    enter(effectControl(track, 'attack'), '0.01');
+    enter(effectControl(track, 'release'), '0.1');
+
+    const [effect] = track.effects.getAllEffects();
+    expect(effect.params).toEqual({ threshold: -40, ratio: 2, attack: 0.01, release: 0.1 });
+    const levels = await exportLevels(track);
+    // Half the distance in dB between the level and the threshold.
+    expect(levels[SAMPLE_RATE / 2]).toBeCloseTo(Math.sqrt(LEVEL * 0.01), 3);
+  });
+
   it('reorders the effects', async () => {
     const track = await openFile('a.wav');
     addEffect(track, 'gain');
@@ -269,6 +315,38 @@ describe('effects', () => {
     expect(track.effects.getAllEffects().map(({ type }) => type)).toEqual(['normalize', 'gain']);
     const names = [...headerOf(track).querySelectorAll('.eff-name')].map((e) => e.textContent);
     expect(names).toEqual(['normalize', 'gain']);
+  });
+});
+
+describe('volume drop', () => {
+  it('lowers the volume from the playhead and then restores it', async () => {
+    const track = await openFile('a.wav', 5000);
+    track.setOffset(500);
+    engine.seek(1500);
+
+    button('btn-vol-drop').click();
+
+    const levels = await exportLevels(track);
+    const levelAt = (ms: number) => levels[Math.round((ms / 1000) * SAMPLE_RATE)] / LEVEL;
+    const expected = [
+      [1400, 1],
+      [1750, 0.6],
+      [2000, 0.2],
+      [4000, 0.2],
+      [4500, 1],
+    ];
+    for (const [ms, level] of expected) expect(levelAt(ms), `at ${ms} ms`).toBeCloseTo(level, 3);
+  });
+
+  it('does nothing when the playhead is outside the track', async () => {
+    const track = await openFile('a.wav');
+    track.setOffset(500);
+    engine.seek(100);
+
+    button('btn-vol-drop').click();
+
+    expect(track.volumeAutomationPoints.getPoints()).toEqual([]);
+    expect(status()).toBe('The playhead is outside the active track');
   });
 });
 

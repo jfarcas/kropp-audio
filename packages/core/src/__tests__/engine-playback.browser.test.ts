@@ -6,10 +6,12 @@ import { encodeWAV } from '../wav';
 import {
   createConstantAudioBuffer,
   createRampAudioBuffer,
+  createToneAudioBuffer,
   readMonoFloatWAV,
 } from './browser-test-utils';
 
 const TOLERANCE_MS = 60;
+const ONE_SECOND = { length: 44100, sampleRate: 44100 };
 
 interface Sound {
   playheadMs: number;
@@ -253,6 +255,118 @@ describe('KroppAudioEngine playback in a real browser', () => {
 
       track.solo = false;
       expect(await levelAfter(200)).toBeCloseTo(0.375, 3);
+    });
+  });
+
+  describe('changes of the sound during playback', () => {
+    const FREQUENCY = 100;
+    /** The largest difference between two samples of the tone. */
+    const TONE_STEP = (2 * Math.PI * FREQUENCY) / 44100;
+    let track: Track;
+
+    beforeEach(async () => {
+      const length = 44100 * 5;
+      track = engine.addTrack(
+        new Clip(createToneAudioBuffer({ length, sampleRate: 44100, frequency: FREQUENCY })),
+      );
+    });
+
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    /** What has sounded during the last `durationMs`. */
+    function getLastSamples(durationMs: number): Float32Array {
+      output.fftSize = 32768;
+      const samples = new Float32Array(output.fftSize);
+      output.getFloatTimeDomainData(samples);
+      return samples.subarray(-Math.round((durationMs / 1000) * 44100));
+    }
+
+    const getPeak = (samples: Float32Array) =>
+      samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+
+    it.each<[string, number | (() => number), () => void]>([
+      ['a fade', () => engine.getTimeline().playheadMs / 5000, () => track.setFadeIn(5000)],
+      ['a point of volume', 0.25, () => track.addVolumePoint(0, 0.25)],
+      ['the interpolation', 0.25, () => track.volumeAutomationPoints.setInterpolation('step')],
+      ['an effect', 0.5, () => track.addEffect('gain', { amount: 0.5 })],
+      ['the parameters of an effect', 0.5, () => setGain(0.5)],
+      ['the bypass of an effect', 1, () => bypassGain()],
+      ['the order of the effects', 0.25, () => moveNormalize()],
+    ])('applies %s without clicks', async (name, expected, change) => {
+      if (name.includes('interpolation')) {
+        track.addVolumePoint(0, 0.25);
+        track.addVolumePoint(4500, 1);
+      }
+      if (/parameters|bypass/.test(name)) {
+        track.addEffect('gain', { amount: name.includes('bypass') ? 0.25 : 1 });
+      }
+      if (name.includes('order')) {
+        track.addEffect('gain', { amount: 0.25 });
+        track.addEffect('normalize');
+      }
+      await engine.play();
+      await wait(300);
+
+      change();
+      await wait(250);
+
+      const samples = getLastSamples(450);
+      expect(getPeak(samples.subarray(-2205))).toBeCloseTo(
+        typeof expected === 'number' ? expected : expected(),
+        1.5,
+      );
+      const largestStep = samples.reduce(
+        (max, v, i) => (i === 0 ? 0 : Math.max(max, Math.abs(v - samples[i - 1]))),
+        0,
+      );
+      expect(largestStep).toBeLessThan(TONE_STEP * 1.5);
+    });
+
+    const setGain = (amount: number) =>
+      track.effects.updateEffectParams(track.effects.getAllEffects()[0].id, { amount });
+    const bypassGain = () => track.effects.setBypassed(track.effects.getAllEffects()[0].id, true);
+    const moveNormalize = () => track.effects.moveEffect(track.effects.getAllEffects()[1].id, 0);
+
+    it('keeps the level of a compressed track when another one is edited', async () => {
+      track.addEffect('compressor', { attack: 0.01, release: 1 });
+      const other = engine.addTrack(
+        new Clip(createConstantAudioBuffer({ ...ONE_SECOND, value: 0 })),
+      );
+      await engine.play();
+      await wait(400);
+      const before = getPeak(getLastSamples(100));
+
+      other.setOffset(500);
+      await wait(400);
+
+      expect(before).toBeLessThan(0.2);
+      expect(getPeak(getLastSamples(400))).toBeCloseTo(before, 2);
+    });
+
+    it.each([
+      0, 2000,
+    ])('keeps the level of quiet audio when a compressed track starts at %i ms', async (offsetMs) => {
+      engine.addTrack(new Clip(createConstantAudioBuffer({ ...ONE_SECOND, value: 0 })));
+      track.addEffect('gain', { amount: 0.05 });
+      const { id } = track.addEffect('compressor', { release: 1 });
+      track.setOffset(offsetMs);
+      // A context that has been running for a while does not process silence.
+      await engine.play();
+      await wait(2000);
+      engine.stop();
+
+      await engine.play();
+      await wait(offsetMs / 2);
+      if (offsetMs > 0) track.effects.updateEffectParams(id, { attack: 0.01, release: 0.9 });
+      await vi.waitFor(
+        () => expect(engine.getTimeline().playheadMs).toBeGreaterThan(offsetMs + 200),
+        { timeout: 5000, interval: 10 },
+      );
+
+      const samples = getLastSamples(500);
+      const start = samples.findIndex((v, i) => v !== 0 && samples[i - 1] === 0);
+      expect(start).toBeGreaterThan(0);
+      expect(getPeak(samples.subarray(start, start + 1000))).toBeCloseTo(0.05, 4);
     });
   });
 

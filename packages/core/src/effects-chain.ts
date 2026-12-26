@@ -1,6 +1,7 @@
 import type { Effect, EffectType } from './effects';
 import { DEFAULT_EFFECT_PARAMS } from './effects';
 import type { IEventBus } from './event-bus';
+import { FADE_CURVES, getFadeValue } from './fade';
 import type { ApplyEdit } from './undo-stack';
 
 export class EffectsChain {
@@ -203,7 +204,7 @@ export class EffectsChain {
       const data = buffer.getChannelData(ch);
       for (let i = 0; i < fadeSamples; i++) {
         const t = i / fadeSamples;
-        data[i] *= this.getFadeValue(t, curve);
+        data[i] *= getFadeValue(t, FADE_CURVES[curve]);
       }
     }
   }
@@ -218,19 +219,8 @@ export class EffectsChain {
       const data = buffer.getChannelData(ch);
       for (let i = 0; i < fadeSamples; i++) {
         const t = 1 - i / fadeSamples;
-        data[startSample + i] *= this.getFadeValue(t, curve);
+        data[startSample + i] *= getFadeValue(t, FADE_CURVES[curve]);
       }
-    }
-  }
-
-  private getFadeValue(t: number, curve: number): number {
-    switch (curve) {
-      case 1:
-        return t * t;
-      case 2:
-        return (1 - Math.cos(t * Math.PI)) / 2;
-      default:
-        return t;
     }
   }
 

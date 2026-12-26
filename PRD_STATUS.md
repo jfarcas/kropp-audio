@@ -13,10 +13,10 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
 | Fase 1 — Corte mono-track | 25 | 17 | 5 | 0 |
-| Fase 2 — Multi-track | 15 | 6 | 9 | 1 |
-| Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
+| Fase 2 — Multi-track | 16 | 5 | 9 | 1 |
+| Fase 3 — Efectos y automatización | 11 | 1 | 6 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **43** | **35** | **30** | **1** |
+| **Total** | **53** | **29** | **26** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -87,7 +87,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.2.5 | P2 | Indicador visual de nivel (VU meter) | ❌ | Fuera del plan |
 | 2.3.1 | P0 | Mezcla en tiempo real durante reproducción | ✅ |  |
 | 2.3.2 | P0 | Mixdown a WAV (exportar mezcla) | ✅ |  |
-| 2.3.3 | P0 | Mixdown respeta volumen, pan, mute/solo | 🟡 | Ignora la automatización y los fades |
+| 2.3.3 | P0 | Mixdown respeta volumen, pan, mute/solo | ✅ | También los fades, la automatización y los efectos |
 | 2.3.4 | P1 | Crossfade automático en solapes | ➖ | Se descarta: contradice lo que hace una mezcla |
 | 2.3.5 | P0 | Duración del proyecto = duración de la pista más larga | ✅ |  |
 | 2.3.6 | P1 | Exportar pista individual (solo) | ✅ | `exportWAV({ trackId })` |
@@ -95,7 +95,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.4.2 | P0 | Playhead global sincronizado | ✅ |  |
 | 2.4.3 | P0 | Regla de tiempo compartida | ✅ |  |
 | 2.4.4 | P2 | Snap to grid en el timeline | ❌ | Fuera del plan |
-| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones, pistas, volumen, pan, offset y efectos. No incluye mute, solo, nombre ni marcadores |
+| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones, pistas, volumen, pan, offset, fades, automatización y efectos. No incluye mute, solo, nombre ni marcadores |
 | 2.5.2 | P1 | Agrupar operaciones atómicas | ✅ |  |
 | 2.6.1 | P0 | Paquete `@kropp-audio/processor-remote` | ❌ | El paquete solo contiene tipos |
 | 2.6.2 | P0 | Job-based API: crear, consultar estado, obtener resultado, cancelar | ❌ |  |
@@ -110,23 +110,23 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | RF | Prioridad | Requisito | Estado | Detalle |
 |---|---|---|---|---|
-| 3.1.1 | P0 | Arquitectura de effects chain por pista | 🟡 | La cadena funciona, pero los cambios no se oyen hasta volver a reproducir |
-| 3.1.2 | P0 | Efectos built-in: Gain, Pan, Fade In/Out | 🟡 | El efecto de pan no hace nada |
-| 3.1.3 | P1 | Efecto built-in: 3-band EQ (low, mid, high) | ❌ | Cambia el volumen por tramos de tiempo, no por frecuencia |
-| 3.1.4 | P1 | Efecto built-in: Compressor | 🟡 | Ignora `attack` y `release` |
-| 3.1.5 | P1 | Efecto built-in: Normalización | 🟡 | Solo por pico |
+| 3.1.1 | P0 | Arquitectura de effects chain por pista | ✅ | Los cambios se oyen durante la reproducción |
+| 3.1.2 | P0 | Efectos built-in: Gain, Pan, Fade In/Out | ✅ |  |
+| 3.1.3 | P1 | Efecto built-in: 3-band EQ (low, mid, high) | ✅ | Bandas separadas en 300 y 3000 Hz |
+| 3.1.4 | P1 | Efecto built-in: Compressor | ✅ |  |
+| 3.1.5 | P1 | Efecto built-in: Normalización | 🟡 | Solo por pico. Cuenta la ganancia anterior, pero no el EQ, los fades ni la compresión anteriores |
 | 3.1.6 | P2 | Efecto built-in: Silence trimming | ❌ | Fuera del plan |
 | 3.1.7 | P0 | Reordenar efectos en la cadena | ✅ | Por API |
 | 3.1.8 | P0 | Bypass individual de efectos | ✅ |  |
 | 3.1.9 | P1 | Efectos via plugins (reverb, delay, etc.) | ❌ |  |
 | 3.2.1 | P0 | Fade in visual sobre el waveform | ❌ |  |
 | 3.2.2 | P0 | Fade out visual sobre el waveform | ❌ |  |
-| 3.2.3 | P1 | Curvas de fade configurables (linear, exponential, S-curve) | 🟡 | Solo como efecto |
-| 3.2.4 | P0 | Fade via API programática | ❌ | `setFadeIn` y `setFadeOut` guardan el valor, pero no se aplica |
-| 3.3.1 | P0 | Puntos de automatización para volumen | ❌ | Los puntos se guardan, pero no se aplican |
-| 3.3.2 | P1 | Puntos de automatización para pan | ❌ | Los puntos se guardan, pero no se aplican |
+| 3.2.3 | P1 | Curvas de fade configurables (linear, exponential, S-curve) | ✅ | Por API, y como efecto en la demo |
+| 3.2.4 | P0 | Fade via API programática | ✅ | `Track.setFadeIn` y `Track.setFadeOut` |
+| 3.3.1 | P0 | Puntos de automatización para volumen | ✅ | Por API |
+| 3.3.2 | P1 | Puntos de automatización para pan | ✅ | Por API |
 | 3.3.3 | P0 | Editor visual de curvas de automatización | ❌ |  |
-| 3.3.4 | P1 | Interpolación entre puntos (linear, smooth) | 🟡 | Se calcula, pero no se aplica |
+| 3.3.4 | P1 | Interpolación entre puntos (linear, smooth) | ✅ | También `step` |
 | 3.3.5 | P2 | Automatización para parámetros de efectos | ❌ |  |
 
 ## Fase 4 — Frameworks
@@ -151,7 +151,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Área | Estado |
 |---|---|
-| Rendimiento (6.1) | Exportar 48 min en estéreo: 4,2 s y 1,5 GB de pico en Chromium. El resto, sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
+| Rendimiento (6.1) | Exportar 48 min en estéreo: 4,2 s y 1,5 GB de pico en Chromium. Exportar 12 pistas de 5 min, con EQ y compresor en 4: 7,8 s. El resto, sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
 | Navegadores (6.2) | Tests automáticos solo en Chromium |
 | Accesibilidad (6.3) | Teclado, etiquetas ARIA y avisos, con textos en inglés. Sin comprobar el contraste ni probar con un lector de pantalla |
 | Seguridad (6.4) | Sin auditoría de dependencias en la CI |

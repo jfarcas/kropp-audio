@@ -1,11 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
-import { prepareTracks, startTracks, type TrackSchedule } from '../audio-graph';
+import {
+  getLeadSeconds,
+  prepareTracks,
+  scheduleCurves,
+  startTracks,
+  type TrackSchedule,
+  updateMix,
+} from '../audio-graph';
 import { Clip } from '../clip';
+import type { EffectType } from '../effects';
 import { EventBus } from '../event-bus';
 import { createMixdown } from '../mixdown';
 import { Track } from '../track';
 import type { TimeRange, TrackOptions } from '../types';
-import { createConstantAudioBuffer, createRampAudioBuffer } from './browser-test-utils';
+import {
+  createConstantAudioBuffer,
+  createRampAudioBuffer,
+  createToneAudioBuffer,
+  getLargestDifference,
+  getLevel,
+} from './browser-test-utils';
 
 const SAMPLE_RATE = 8000;
 const samplesIn = (ms: number) => (ms / 1000) * SAMPLE_RATE;
@@ -27,15 +41,8 @@ async function render(
   fromMs?: number,
 ): Promise<AudioBuffer> {
   const context = new OfflineAudioContext(2, samplesIn(durationMs), SAMPLE_RATE);
-  startTracks(
-    prepareTracks(tracks, schedule, { sampleRate: SAMPLE_RATE }),
-    context.destination,
-    schedule,
-    {
-      startTime: 0,
-      fromMs,
-    },
-  );
+  const prepared = prepareTracks(tracks, schedule, { sampleRate: SAMPLE_RATE });
+  startTracks(prepared, context.destination, schedule, { startTime: 0, fromMs });
   return context.startRendering();
 }
 
@@ -146,8 +153,9 @@ describe('audio graph', () => {
       return { track, clip, joined: clip.getAudioBuffer().getChannelData(0) };
     }
 
-    it('uses the original audio without copying it', () => {
+    it('uses the original audio without copying it, also with effects', () => {
       const { track } = createCutTrack();
+      track.addEffect('gain', { amount: 0.5 });
 
       const [prepared] = prepareTracks(
         [track],
@@ -347,5 +355,237 @@ describe('audio graph', () => {
 
     expect(result.getChannelData(0)[0]).toBeCloseTo(0, 5);
     expect(result.getChannelData(1)[0]).toBeCloseTo(0.75, 5);
+  });
+
+  describe('with fades and automation', () => {
+    function createShapedTrack(): Track {
+      const track = createTrack(constant, 100, { volume: 0.8 });
+      track.setFadeIn(400, 's-curve');
+      track.setFadeOut(500, 'exponential');
+      track.addVolumePoint(200, 1);
+      track.addVolumePoint(600, 0.5);
+      track.addPanPoint(300, 0);
+      track.addPanPoint(500, 1);
+      return track;
+    }
+    const range = { startMs: 250, endMs: 750 };
+
+    it('changes the level in the same place when it starts in the middle', async () => {
+      const [whole, part] = await Promise.all([
+        render([createShapedTrack()], 500, { range }),
+        render([createShapedTrack()], 250, { range }, 500),
+      ]);
+
+      const half = whole.getChannelData(1).subarray(samplesIn(250));
+      expect(half[0]).toBeGreaterThan(0.1);
+      expect(getLargestDifference(part.getChannelData(1), half)).toBeLessThan(1e-4);
+    });
+
+    it('repeats them in each pass of a loop', async () => {
+      const [once, repeated] = await Promise.all([
+        render([createShapedTrack()], 500, { range }),
+        render([createShapedTrack()], 1750, { range, loop: true }, 500),
+      ]);
+
+      for (const channel of [0, 1]) {
+        const pass = once.getChannelData(channel);
+        const expected = new Float32Array(samplesIn(1750));
+        expected.set(pass.subarray(samplesIn(250)));
+        for (let ms = 250; ms < 1750; ms += 500) expected.set(pass, samplesIn(ms));
+        expect(getLargestDifference(repeated.getChannelData(channel), expected)).toBeLessThan(1e-4);
+      }
+    });
+
+    it('repeats the audio in time through a compressor', async () => {
+      const schedule = { range, loop: true };
+      const renderLoop = async (effects: EffectType[]) => {
+        const track = createTrack(ramp, 100, { volume: 0.05 });
+        track.addEffect('gain', { amount: 0.05 });
+        for (const type of effects) track.addEffect(type);
+        const prepared = prepareTracks([track], schedule, { sampleRate: SAMPLE_RATE });
+        const startTime = 0.2;
+        const context = new OfflineAudioContext(1, samplesIn(1700), SAMPLE_RATE);
+        startTracks(prepared, context.destination, schedule, { startTime, fromMs: 500 });
+        return (await context.startRendering()).getChannelData(0);
+      };
+
+      const [plain, compressed] = await Promise.all([renderLoop([]), renderLoop(['compressor'])]);
+
+      expect(plain[samplesIn(1600)]).toBeGreaterThan(1e-4);
+      expect(getLargestDifference(compressed, plain)).toBeLessThan(1e-6);
+    });
+
+    it('keeps repeating them for as long as it plays', async () => {
+      const schedule = { range, loop: true };
+      const context = new OfflineAudioContext(2, samplesIn(30000), SAMPLE_RATE);
+      const prepared = prepareTracks([createShapedTrack()], schedule, context);
+      const scheduled = startTracks(prepared, context.destination, schedule, { startTime: 0 });
+      for (let seconds = 1; seconds < 30; seconds++) {
+        context.suspend(seconds).then(() => {
+          scheduleCurves(scheduled, context.currentTime);
+          context.resume();
+        });
+      }
+
+      const samples = (await context.startRendering()).getChannelData(0);
+
+      const firstPass = samples.subarray(0, samplesIn(500));
+      const lastPass = samples.subarray(samplesIn(29500));
+      expect(getLargestDifference(lastPass, firstPass)).toBeLessThan(1e-4);
+    });
+  });
+
+  describe('changes while it sounds', () => {
+    const range = { startMs: 0, endMs: 1000 };
+    const tone = createToneAudioBuffer({
+      length: samplesIn(1000),
+      sampleRate: SAMPLE_RATE,
+      frequency: 40,
+    });
+
+    /** Renders one second of a track that is changed after half a second. */
+    async function renderChange(track: Track, change: () => void): Promise<Float32Array[]> {
+      const schedule = { range };
+      const prepared = prepareTracks([track], schedule, { sampleRate: SAMPLE_RATE });
+      const startTime = getLeadSeconds(prepared, SAMPLE_RATE);
+      const context = new OfflineAudioContext(2, (startTime + 1) * SAMPLE_RATE, SAMPLE_RATE);
+      const scheduled = startTracks(prepared, context.destination, schedule, { startTime });
+      context.suspend(startTime + 0.512).then(() => {
+        change();
+        expect(updateMix(scheduled, [track], context.currentTime)).toBe(true);
+        context.resume();
+      });
+      const rendered = await context.startRendering();
+      return [0, 1].map((ch) => rendered.getChannelData(ch).subarray(-samplesIn(1000)));
+    }
+
+    const getLargestStep = (samples: Float32Array) =>
+      getLargestDifference(samples.subarray(1), samples.subarray(0, -1));
+
+    it.each<[string, (track: Track) => void]>([
+      ['fade in', (track) => track.setFadeIn(1000)],
+      ['fade out', (track) => track.setFadeOut(800, 'exponential')],
+      ['volume automation', (track) => track.addVolumePoint(0, 0.2)],
+      ['volume', (track) => Object.assign(track, { volume: 0 })],
+      ['volume and mute', (track) => Object.assign(track, { volume: 0.5, muted: true })],
+      ['pan', (track) => Object.assign(track, { pan: 1 })],
+      ['pan automation', (track) => track.addPanPoint(0, -1)],
+    ])('applies %s without clicks', async (_name, change) => {
+      const track = createTrack(constant);
+      const changed = createTrack(constant);
+      change(changed);
+      const expected = await render([changed], 1000, { range });
+
+      const channels = await renderChange(track, () => change(track));
+
+      const after = samplesIn(560);
+      channels.forEach((samples, ch) => {
+        expect(samples.subarray(0, samplesIn(512)).every((v) => v === 1)).toBe(true);
+        const difference = getLargestDifference(
+          samples.subarray(after),
+          expected.getChannelData(ch).subarray(after),
+        );
+        expect(difference).toBeLessThan(1e-4);
+        expect(getLargestStep(samples)).toBeLessThan(0.015);
+      });
+    });
+
+    it('follows a value that changes again before the previous change ends', async () => {
+      const track = createTrack(constant);
+      track.setFadeIn(700, 's-curve');
+      const schedule = { range };
+      const context = new OfflineAudioContext(1, samplesIn(1000), SAMPLE_RATE);
+      const prepared = prepareTracks([track], schedule, context);
+      const scheduled = startTracks(prepared, context.destination, schedule, { startTime: 0 });
+      for (let i = 0; i < 10; i++) {
+        context.suspend(0.32 + i * 0.016).then(() => {
+          track.volume = i % 2 === 0 ? 0.2 : 1;
+          track.setFadeIn(700 - i * 10, 's-curve');
+          updateMix(scheduled, [track], context.currentTime);
+          context.resume();
+        });
+      }
+
+      const samples = (await context.startRendering()).getChannelData(0);
+
+      expect(getLargestStep(samples)).toBeLessThan(0.01);
+      expect(samples.at(-1)).toBeCloseTo(1, 5);
+    });
+
+    it.each([
+      { type: 'gain', params: { amount: 0.25 }, expected: -12.04 },
+      { type: 'eq', params: { low: -12 }, expected: -11.8 },
+      { type: 'normalize', params: { target: 0.5 }, expected: -6.02 },
+    ] as const)('applies the parameters of $type without clicks', async (example) => {
+      const { type, params, expected } = example;
+      const track = createTrack(tone);
+      const { id } = track.addEffect(type);
+
+      const [samples] = await renderChange(track, () =>
+        track.effects.updateEffectParams(id, params),
+      );
+
+      const levelBetween = (startMs: number, endMs: number) =>
+        getLevel(samples.subarray(samplesIn(startMs), samplesIn(endMs))) + 10 * Math.log10(2);
+      expect(levelBetween(250, 500)).toBeCloseTo(0, 1);
+      expect(Math.abs(levelBetween(750, 1000) - expected)).toBeLessThan(0.5);
+      // The one of the tone is 0.0314.
+      expect(getLargestStep(samples)).toBeLessThan(0.04);
+    });
+
+    it('lowers the level with its attack when a compressor changes', async () => {
+      const track = createTrack(constant);
+      const { id } = track.addEffect('compressor', { ratio: 1, attack: 0.05 });
+
+      const [samples] = await renderChange(track, () =>
+        track.effects.updateEffectParams(id, { threshold: -40, ratio: 4 }),
+      );
+
+      expect(samples[samplesIn(500)]).toBeCloseTo(1, 3);
+      expect(getLevel(samples.subarray(samplesIn(900)))).toBeCloseTo(-30, 1);
+      expect(Math.max(...samples)).toBeLessThan(1.001);
+      expect(getLargestStep(samples)).toBeLessThan(0.03);
+    });
+
+    it('keeps the audio under both thresholds as it is when a compressor changes', async () => {
+      const quiet = createToneAudioBuffer({
+        length: samplesIn(1000),
+        sampleRate: SAMPLE_RATE,
+        frequency: 40,
+        amplitude: 0.01,
+      });
+      const track = createTrack(quiet);
+      const { id } = track.addEffect('compressor', { threshold: -10, ratio: 2 });
+
+      const [samples] = await renderChange(track, () =>
+        track.effects.updateEffectParams(id, { threshold: -30, ratio: 20 }),
+      );
+
+      expect(getLargestDifference(samples, quiet.getChannelData(0))).toBeLessThan(1e-6);
+    });
+
+    it('needs to start the track again when its chain of effects changes', () => {
+      const track = createTrack(constant);
+      const first = track.addEffect('gain');
+      const second = track.addEffect('eq');
+      const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+      const start = () => {
+        const prepared = prepareTracks([track], { range }, context);
+        return startTracks(prepared, context.destination, { range }, { startTime: 0 });
+      };
+
+      const results = [
+        () => track.effects.moveEffect(second.id, 0),
+        () => track.effects.setBypassed(first.id, true),
+        () => track.removeEffect(second.id),
+        () => track.addEffect('pan'),
+      ].map((change) => {
+        const scheduled = start();
+        change();
+        return updateMix(scheduled, [track], 0);
+      });
+
+      expect(results).toEqual([false, false, false, false]);
+    });
   });
 });

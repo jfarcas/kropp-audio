@@ -72,7 +72,7 @@ bun run build
 cd apps/demo && bun run dev   # http://localhost:3000
 ```
 
-It shows everything that works in the core and the renderer. Volume automation, EQ and the compressor are disabled because the library does not finish them yet.
+It shows everything that works in the core and the renderer. Volume automation has only an example, the "Vol. Drop" button, because there is no editor for its points yet.
 
 ## License
 

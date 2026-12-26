@@ -366,6 +366,186 @@ describe('KroppAudioEngine history', () => {
     });
   });
 
+  describe('of the fades', () => {
+    const fades = (of = track) => [of.fadeInMs, of.fadeInCurve, of.fadeOutMs, of.fadeOutCurve];
+
+    it('undoes and redoes them, and emits track:changed', () => {
+      const changed = vi.fn();
+      engine.on('track:changed', changed);
+
+      track.setFadeIn(1000, 's-curve');
+      track.setFadeOut(2000, 'exponential');
+      expect(changed).toHaveBeenCalledTimes(2);
+
+      engine.undo();
+      expect(fades()).toEqual([1000, 's-curve', 0, 'linear']);
+      engine.undo();
+      expect(fades()).toEqual([0, 'linear', 0, 'linear']);
+      engine.redo();
+      engine.redo();
+      expect(fades()).toEqual([1000, 's-curve', 2000, 'exponential']);
+      expect(changed).toHaveBeenCalledTimes(6);
+    });
+
+    it('undoes in one step the changes of a handle that is being dragged', () => {
+      for (const durationMs of [100, 200, 300]) track.setFadeIn(durationMs);
+      track.setFadeIn(300);
+
+      engine.undo();
+
+      expect(track.fadeInMs).toBe(0);
+    });
+
+    it('go with their half of a split', () => {
+      track.setFadeIn(1000, 's-curve');
+      track.setFadeOut(2000, 'exponential');
+      engine.getTimeline().playheadMs = 5000;
+
+      const secondHalf = engine.splitAtPlayhead(track.id);
+      expect(fades()).toEqual([1000, 's-curve', 0, 'linear']);
+      expect(fades(secondHalf)).toEqual([0, 'linear', 2000, 'exponential']);
+
+      engine.undo();
+      expect(fades()).toEqual([1000, 's-curve', 2000, 'exponential']);
+      engine.redo();
+      expect(fades()).toEqual([1000, 's-curve', 0, 'linear']);
+    });
+  });
+
+  describe.each([
+    'volumeAutomationPoints',
+    'panAutomationPoints',
+  ] as const)('of %s', (automation) => {
+    const values = (of = track) =>
+      of[automation].getPoints().map(({ timeMs, value }) => [timeMs, value]);
+
+    it('undoes and redoes every change of the points', () => {
+      const points = track[automation];
+      const first = points.addPoint(1000, 1);
+      points.addPoint(3000, 0);
+      points.updatePoint(first.id, { timeMs: 4000, value: 0.5 });
+      points.setInterpolation('step');
+      points.removePoint(first.id);
+      points.clear();
+
+      const undone = Array.from({ length: 5 }, () => {
+        engine.undo();
+        return [values(), points.getValueAtTime(3500)];
+      });
+
+      expect(undone).toEqual([
+        [[[3000, 0]], 0],
+        [
+          [
+            [3000, 0],
+            [4000, 0.5],
+          ],
+          0,
+        ],
+        [
+          [
+            [3000, 0],
+            [4000, 0.5],
+          ],
+          0.25,
+        ],
+        [
+          [
+            [1000, 1],
+            [3000, 0],
+          ],
+          0,
+        ],
+        [[[1000, 1]], 1],
+      ]);
+      for (let i = 0; i < 3; i++) engine.redo();
+      expect(values()).toEqual([
+        [3000, 0],
+        [4000, 0.5],
+      ]);
+      expect(points.getValueAtTime(3500)).toBe(0);
+    });
+
+    it('undoes in one step the changes of a point that is being dragged', () => {
+      const point = track[automation].addPoint(1000, 1);
+      for (const value of [0.9, 0.8, 0.7]) track[automation].updatePoint(point.id, { value });
+
+      engine.undo();
+
+      expect(values()).toEqual([[1000, 1]]);
+    });
+
+    it('does not record a change that leaves them the same', () => {
+      const point = track[automation].addPoint(1000, 1);
+      track[automation].updatePoint(point.id, { timeMs: 1000, value: 1 });
+      track[automation].setInterpolation('linear');
+      track[automation].removePoint('missing');
+
+      engine.undo();
+
+      expect(values()).toEqual([]);
+    });
+
+    it('emits track:changed, also when undoing', () => {
+      const changed = vi.fn();
+      engine.on('track:changed', changed);
+
+      track[automation].addPoint(1000, 1);
+      engine.undo();
+
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it('stay on the same audio after a cut', () => {
+      for (const [timeMs, value] of [
+        [2000, 0],
+        [6000, 1],
+      ]) {
+        track[automation].addPoint(timeMs, value);
+      }
+      const original = values();
+      track.setSelection(3000, 5000);
+      track.cut();
+      expect(values()).toEqual([
+        [2000, 0],
+        [3000, 0.25],
+        [3000, 0.75],
+        [4000, 1],
+      ]);
+
+      engine.undo();
+      expect(values()).toEqual(original);
+      engine.redo();
+      expect(values()).toHaveLength(4);
+    });
+
+    it('go with their half of a split', () => {
+      track[automation].setInterpolation('smooth');
+      track[automation].addPoint(2000, 0);
+      track[automation].addPoint(6000, 1);
+      const before = [3000, 5000].map((ms) => track[automation].getValueAtTime(ms));
+      engine.getTimeline().playheadMs = 4000;
+
+      const secondHalf = engine.splitAtPlayhead(track.id);
+
+      expect(values()).toEqual([
+        [2000, 0],
+        [4000, 0.5],
+      ]);
+      expect(values(secondHalf)).toEqual([
+        [0, 0.5],
+        [2000, 1],
+      ]);
+      expect(track[automation].getValueAtTime(3000)).toBeCloseTo(before[0], 9);
+      expect(secondHalf[automation].getValueAtTime(1000)).toBeCloseTo(before[1], 9);
+      engine.undo();
+      expect(values()).toEqual([
+        [2000, 0],
+        [6000, 1],
+      ]);
+    });
+  });
+
   it('undoes and redoes adding a track', () => {
     const added = vi.fn();
     const removed = vi.fn();

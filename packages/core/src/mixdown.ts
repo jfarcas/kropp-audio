@@ -1,6 +1,15 @@
-import { copyRange, type PreparedTrack, prepareTracks, startTracks } from './audio-graph';
+import {
+  BLOCK_SAMPLES,
+  copyRange,
+  getLeadSeconds,
+  getMixWarmUpSeconds,
+  type PreparedTrack,
+  prepareTracks,
+  startTracks,
+} from './audio-graph';
 import { Clip } from './clip';
 import type { Track } from './track';
+import { isCentred } from './track-sound';
 import type { TimeRange } from './types';
 import { encodeWAV } from './wav';
 
@@ -47,7 +56,8 @@ export async function createMixdown(
     (Math.round((ms / 1000) * mixSampleRate) / mixSampleRate) * 1000;
   const range = { startMs: alignToSample(startMs), endMs: alignToSample(endMs) };
 
-  const prepared = prepareTracks(tracks, { range }, { sampleRate: mixSampleRate });
+  const options = { sampleRate: mixSampleRate, ignoreMute: true };
+  const prepared = prepareTracks(tracks, { range }, options);
   const mixedSamples = Math.round(((range.endMs - range.startMs) / 1000) * mixSampleRate);
   if (mixedSamples <= 0 || prepared.length === 0) {
     throw new Error('Export region contains no audio');
@@ -57,13 +67,13 @@ export async function createMixdown(
     tracks: await Promise.all(
       prepared.map(async (track) => ({
         ...track,
-        audible: true,
         clip: await resampleClip(track.clip, mixSampleRate),
         startMs: alignToSample(track.startMs),
+        offsetMs: alignToSample(track.offsetMs),
       })),
     ),
     range,
-    channels: prepared.every(({ clip, pan }) => clip.channels === 1 && pan === 0) ? 1 : 2,
+    channels: prepared.every(({ clip, sound }) => clip.channels === 1 && isCentred(sound)) ? 1 : 2,
   };
   const length = Math.round((mixedSamples * sampleRate) / mixSampleRate);
   return {
@@ -95,22 +105,36 @@ async function* renderChunks(
   }
 }
 
-/** Renders a part of the mix. After the end of the range there is silence. */
-function renderMix(
+/**
+ * Renders a part of the mix. After the end of the range there is silence. The effects first process
+ * the audio before that part, which is discarded.
+ */
+async function renderMix(
   { tracks, range, channels }: Mix,
   sampleRate: number,
   { fromSecond, samples }: { fromSecond: number; samples: number },
 ): Promise<AudioBuffer> {
-  const startMs = range.startMs + fromSecond * 1000;
-  const part = { startMs, endMs: Math.min(range.endMs, startMs + (samples / sampleRate) * 1000) };
+  const fromSample = Math.round((range.startMs / 1000 + fromSecond) * sampleRate);
+  const warmUpSamples = getMixWarmUpSeconds(tracks) * sampleRate;
+  // In whole blocks of the timeline, because a compressor only changes from one to the next.
+  const firstBlock = Math.max(0, Math.floor((fromSample - warmUpSamples) / BLOCK_SAMPLES));
+  const firstSample = warmUpSamples === 0 ? fromSample : firstBlock * BLOCK_SAMPLES;
+  const startTime = getLeadSeconds(tracks, sampleRate);
+  const discarded = Math.round(startTime * sampleRate) + fromSample - firstSample;
 
-  const context = new OfflineAudioContext(channels, samples, sampleRate);
+  const startMs = (firstSample / sampleRate) * 1000;
+  // With a later end, the compressors can look ahead.
+  const endMs = startMs + ((discarded + samples) / sampleRate) * 1000;
+  const part = { startMs, endMs: Math.min(range.endMs, endMs) };
+
+  const context = new OfflineAudioContext(channels, discarded + samples, sampleRate);
   // Rendering takes longer with each source, so the segments of each track are joined into one.
   const sounding = tracks
     .filter((track) => track.startMs < part.endMs && track.endMs > part.startMs)
     .map((track) => ({ ...track, ...part, clip: copyRange(track.clip, part, track.startMs) }));
-  startTracks(sounding, context.destination, { range: part }, { startTime: 0 });
-  return context.startRendering();
+  const untilTime = context.length / sampleRate;
+  startTracks(sounding, context.destination, { range: part }, { startTime, untilTime });
+  return copySamples(await context.startRendering(), discarded, samples);
 }
 
 async function resampleClip(clip: Clip, sampleRate: number): Promise<Clip> {

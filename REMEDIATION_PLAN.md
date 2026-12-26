@@ -49,7 +49,7 @@ trozos:   0–10 s, 20–60 s
 
 ### D2. Un solo grafo de audio para reproducir y exportar
 
-Una única función conecta fuentes, volumen, pan y salida. La usan `play()` con `AudioContext` y `exportWAV()` con `OfflineAudioContext`. Así lo que se oye y lo que se exporta coincide por construcción.
+Una única función conecta fuentes, efectos, fades, volumen, pan y salida, en ese orden. La automatización se aplica al volumen y al pan. La usan `play()` con `AudioContext` y `exportWAV()` con `OfflineAudioContext`. Así lo que se oye y lo que se exporta coincide por construcción.
 
 El `StereoPannerNode` se configura con `channelCount = 2` y `channelCountMode = 'explicit'`. Con la configuración por defecto, una pista mono centrada pierde 3 dB (0,5 pasa a 0,354). Con esta configuración, el panner suma los dos canales iguales de una pista mono al moverla a un lado, así que su volumen se compensa para que ningún lado supere el nivel original.
 
@@ -162,7 +162,7 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 - [x] Evitar que Supr y Retroceso corten audio mientras se escribe en un campo.
 - [x] Desactivar los botones de fade y automatización hasta M4: hoy dicen «aplicado», pero no cambian el sonido.
 - [x] Desactivar también EQ y compresor: el EQ actual cambia el volumen por tramos de tiempo, no por frecuencia.
-- [x] Mostrar todo lo que ya funciona en la librería. Los botones de fade vuelven a estar activos con los efectos `fade-in` y `fade-out`, que sí cambian el sonido. `setFadeIn`, `setFadeOut` y la automatización siguen pendientes de M4.
+- [x] Mostrar todo lo que ya funciona en la librería. Los botones de fade vuelven a estar activos con los efectos `fade-in` y `fade-out`, que sí cambian el sonido. `setFadeIn`, `setFadeOut` y la automatización cambian el sonido desde M4.
 
 **Terminado cuando:** el recorrido completo funciona en la demo en Chrome y Firefox, con dos pistas, una de ellas con offset. Hay tests en navegador de la posición de las ondas y de la conversión entre píxel y tiempo.
 
@@ -175,7 +175,7 @@ Después de M2 se revisa el resultado. M3 está confirmado. M4 se confirmó el 2
 | Hito | Contenido | Condición para hacerlo |
 |---|---|---|
 | **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Confirmado. Antes de diseñarlo hay que concretar qué backend lo va a usar |
-| **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Confirmado |
+| **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Confirmado. El sonido está hecho; falta editar los fades y la automatización con el ratón |
 | **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Hay una aplicación que lo va a integrar |
 | **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
 

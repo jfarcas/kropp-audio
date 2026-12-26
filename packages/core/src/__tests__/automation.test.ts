@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Automation } from '../automation';
+import { Automation, type InterpolationType } from '../automation';
 
 describe('Automation', () => {
   describe('addPoint', () => {
@@ -106,6 +106,133 @@ describe('Automation', () => {
       auto.addPoint(1000, 1);
       expect(auto.getValueAtTime(500)).toBe(0);
       expect(auto.getValueAtTime(999)).toBe(0);
+    });
+  });
+
+  describe('removeTime', () => {
+    const interpolations = ['linear', 'smooth', 'step'] as const;
+
+    function createAutomation(interpolation: InterpolationType): Automation {
+      const auto = new Automation();
+      auto.setInterpolation(interpolation);
+      auto.addPoint(1000, 0.2);
+      auto.addPoint(3000, 1);
+      auto.addPoint(5000, 0.4);
+      return auto;
+    }
+
+    /** Compares each kept time, given as [before the cut, after it]. */
+    function expectSameValues(actual: Automation, original: Automation, times: [number, number][]) {
+      for (const [before, after] of times) {
+        const expected = original.getValueAtTime(before);
+        expect(actual.getValueAtTime(after), `at ${before}`).toBeCloseTo(expected, 9);
+      }
+    }
+
+    it.each(interpolations)('keeps the %s curve on the same audio', (interpolation) => {
+      const auto = createAutomation(interpolation);
+
+      auto.removeTime([{ startMs: 1500, endMs: 4000 }]);
+
+      expectSameValues(auto, createAutomation(interpolation), [
+        [500, 500],
+        [1100, 1100],
+        [1499, 1499],
+        [4001, 1501],
+        [4700, 2200],
+        [6000, 3500],
+      ]);
+    });
+
+    it.each(
+      interpolations,
+    )('keeps the %s curve after cutting it several times', (interpolation) => {
+      const auto = createAutomation(interpolation);
+
+      auto.removeTime([
+        { startMs: 1200, endMs: 1400 },
+        { startMs: 2000, endMs: 2500 },
+      ]);
+      auto.removeTime([{ startMs: 500, endMs: 1100 }]);
+
+      expectSameValues(auto, createAutomation(interpolation), [
+        [400, 400],
+        [1150, 550],
+        [1450, 650],
+        [1900, 1100],
+        [2600, 1300],
+        [2900, 1600],
+        [4000, 2700],
+      ]);
+    });
+
+    it('keeps the curve of what is left when the start and the end are removed', () => {
+      const auto = createAutomation('smooth');
+
+      auto.removeTime([
+        { startMs: Number.NEGATIVE_INFINITY, endMs: 2000 },
+        { startMs: 4000, endMs: Number.POSITIVE_INFINITY },
+      ]);
+
+      expectSameValues(auto, createAutomation('smooth'), [
+        [2001, 1],
+        [2500, 500],
+        [3000, 1000],
+        [3999, 1999],
+      ]);
+      expect(auto.getPoints().map(({ timeMs }) => timeMs)).toEqual([0, 1000, 2000]);
+    });
+
+    it('only moves the points when the value does not change in what is removed', () => {
+      const auto = new Automation();
+      for (const [timeMs, value] of [
+        [1000, 1],
+        [2000, 0.2],
+        [4000, 0.2],
+        [5000, 1],
+      ]) {
+        auto.addPoint(timeMs, value);
+      }
+
+      auto.removeTime([
+        { startMs: 0, endMs: 500 },
+        { startMs: 2500, endMs: 3000 },
+        { startMs: 6000, endMs: 7000 },
+      ]);
+
+      expect(auto.getPoints().map(({ timeMs }) => timeMs)).toEqual([500, 1500, 3000, 4000]);
+    });
+
+    it('keeps both values of a jump at the edges of what is removed', () => {
+      const auto = createAutomation('linear');
+      auto.removeTime([{ startMs: 2000, endMs: 4000 }]);
+
+      auto.removeTime([{ startMs: 1500, endMs: 2000 }]);
+      auto.removeTime([{ startMs: 1500, endMs: 1700 }]);
+
+      expectSameValues(auto, createAutomation('linear'), [
+        [1400, 1400],
+        [4201, 1501],
+        [4800, 2100],
+      ]);
+    });
+
+    it('returns a function that restores the points', () => {
+      const auto = createAutomation('smooth');
+      const points = auto.getPoints();
+      const values = points.map((point) => ({ ...point }));
+
+      const restore = auto.removeTime([{ startMs: 1500, endMs: 4000 }]);
+      restore();
+
+      expect(auto.getPoints()).toEqual(values);
+      expect(auto.getPoints()[0]).toBe(points[0]);
+    });
+
+    it('does nothing without points', () => {
+      const auto = new Automation();
+      auto.removeTime([{ startMs: 1500, endMs: 4000 }]);
+      expect(auto.getPoints()).toEqual([]);
     });
   });
 

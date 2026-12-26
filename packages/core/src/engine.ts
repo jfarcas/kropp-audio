@@ -1,8 +1,12 @@
 import {
   changeSmoothly,
+  getLeadSeconds,
+  getMixWarmUpSeconds,
   isAudible,
+  type PreparedTrack,
   prepareTracks,
   type ScheduledTrack,
+  scheduleCurves,
   startTracks,
   stopTracks,
   type TrackSchedule,
@@ -32,6 +36,11 @@ const DEFAULT_SAMPLE_RATE = 44100;
 
 /** Margin for all the tracks to start, or to replace the previous ones, at the same instant. */
 const START_MARGIN_SECONDS = 0.02;
+
+/** The tracks that replace the ones that sound come in gradually. An instant change would click. */
+const REPLACEMENT_SECONDS = 0.01;
+/** The longest time that the effects process audio before they are heard after a change. */
+const MAX_WARM_UP_SECONDS = 0.1;
 
 export interface KroppAudioEvents {
   'engine:ready': undefined;
@@ -83,6 +92,10 @@ interface Playback {
   /** The tracks or their audio have changed, and what sounds has to be updated. */
   isStale: boolean;
   output: GainNode;
+  /** Between the tracks and `output`, to replace all the tracks at once. */
+  tracksOutput: GainNode;
+  /** Time of the audio context at which the current tracks have replaced the previous ones. */
+  replacedAt: number;
   scheduledTracks: ScheduledTrack[];
   timer: ReturnType<typeof setInterval>;
 }
@@ -105,7 +118,11 @@ export class KroppAudioEngine {
     applyEdit: (...edit) => this.applyEdit(...edit),
     clipChanged: () => this.updateTracksAudio(),
     mixChanged: () => {
-      if (this.playback) updateMix(this.playback.scheduledTracks, this.getAllTracks());
+      // The scheduled tracks can have another clip, and refreshing them also applies the mix.
+      if (!this.playback || this.playback.isStale) return;
+      const { currentTime } = this.getAudioContext();
+      const isUpdated = updateMix(this.playback.scheduledTracks, this.getAllTracks(), currentTime);
+      this.playback.isStale = !isUpdated;
     },
     trackChanged: (track) => {
       if (this.tracks.has(track.id)) this.eventBus.emit('track:changed', { track });
@@ -248,7 +265,8 @@ export class KroppAudioEngine {
   /**
    * Splits a track where the playhead is. The track keeps the first half, and the second one goes
    * to another track with the same volume, pan, mute, solo, colour and effects. Each half keeps
-   * its markers.
+   * its markers and its automation. The first one keeps the fade in, and the second one the fade
+   * out.
    */
   splitAtPlayhead(trackId: string): Track {
     const track = this.tracks.get(trackId);
@@ -268,14 +286,14 @@ export class KroppAudioEngine {
       solo,
       color,
     });
-    splitTrack.effects.copyFrom(track.effects);
-    splitTrack.regions.copyFrom(track.regions);
-    splitTrack.regions.removeTime([{ startMs: Number.NEGATIVE_INFINITY, endMs: splitMs }]);
+    splitTrack.copyFromTime(track, splitMs);
 
     const index = this.trackOrder.length;
-    const edit = track.createClipEdit(firstHalf, [
-      { startMs: splitMs, endMs: Number.POSITIVE_INFINITY },
-    ]);
+    const edit = track.createClipEdit(
+      firstHalf,
+      [{ startMs: splitMs, endMs: Number.POSITIVE_INFINITY }],
+      { fadeOutMs: 0, fadeOutCurve: 'linear' },
+    );
     this.applyEdit(
       'split',
       () => {
@@ -465,12 +483,11 @@ export class KroppAudioEngine {
     output.gain.value = this._masterVolume;
     output.connect(context.destination);
 
-    const prepared = prepareTracks(
-      this.getAllTracks(),
-      { range, loop },
-      { sampleRate: this.sampleRate },
-    );
-    const startTime = context.currentTime + START_MARGIN_SECONDS;
+    const tracksOutput = context.createGain();
+    tracksOutput.connect(output);
+
+    const prepared = this.prepareTracks({ range, loop });
+    const startTime = this.getEarliestStart(prepared);
     this.playback = {
       range,
       loop,
@@ -479,9 +496,20 @@ export class KroppAudioEngine {
       fromMs: range.startMs,
       isStale: false,
       output,
-      scheduledTracks: startTracks(prepared, output, { range, loop }, { startTime }),
+      tracksOutput,
+      replacedAt: startTime,
+      scheduledTracks: startTracks(prepared, tracksOutput, { range, loop }, { startTime }),
       timer: setInterval(() => this.updatePlayback(), 16),
     };
+  }
+
+  private prepareTracks(schedule: TrackSchedule): PreparedTrack[] {
+    return prepareTracks(this.getAllTracks(), schedule, { sampleRate: this.sampleRate });
+  }
+
+  private getEarliestStart(prepared: readonly PreparedTrack[]): number {
+    const now = this.getAudioContext().currentTime;
+    return now + START_MARGIN_SECONDS + getLeadSeconds(prepared, this.sampleRate);
   }
 
   /** Replaces what is sounding with the current audio of the tracks, without a gap. */
@@ -491,27 +519,43 @@ export class KroppAudioEngine {
       ? { ...playback.range, endMs: this.timeline.durationMs }
       : playback.range;
 
-    const prepared = prepareTracks(
-      this.getAllTracks(),
-      { range, loop },
-      { sampleRate: this.sampleRate },
-    );
-    const startTime = this.getAudioContext().currentTime + START_MARGIN_SECONDS;
+    const tracksOutput = new GainNode(this.getAudioContext(), { gain: 0 });
+    tracksOutput.connect(output);
+
+    const prepared = this.prepareTracks({ range, loop });
+    const startTime = this.getEarliestStart(prepared);
     const fromMs = this.getPlaybackPosition(playback, startTime);
-    stopTracks(playback.scheduledTracks, startTime);
+    const scheduledTracks = startTracks(
+      prepared,
+      tracksOutput,
+      { range, loop },
+      { startTime, fromMs },
+    );
+
+    const replaceAt = startTime + Math.min(MAX_WARM_UP_SECONDS, getMixWarmUpSeconds(prepared));
+    const replacedAt = replaceAt + REPLACEMENT_SECONDS;
+    tracksOutput.gain.setValueAtTime(0, replaceAt);
+    tracksOutput.gain.linearRampToValueAtTime(1, replacedAt);
+    playback.tracksOutput.gain.setValueAtTime(1, replaceAt);
+    playback.tracksOutput.gain.linearRampToValueAtTime(0, replacedAt);
+    stopTracks(playback.scheduledTracks, replacedAt);
+
     this.playback = {
       ...playback,
       range,
-      startTime,
-      fromMs,
       isStale: false,
-      scheduledTracks: startTracks(prepared, output, { range, loop }, { startTime, fromMs }),
+      tracksOutput,
+      replacedAt,
+      scheduledTracks,
     };
   }
 
   private updatePlayback(): void {
-    if (this.playback?.isStale) this.refreshPlayback(this.playback);
     if (!this.playback) return;
+    const { currentTime } = this.getAudioContext();
+    const isReplaced = currentTime >= this.playback.replacedAt;
+    if (this.playback.isStale && isReplaced) this.refreshPlayback(this.playback);
+    scheduleCurves(this.playback.scheduledTracks, currentTime);
 
     const { range, loop } = this.playback;
     const timeMs = this.getPlaybackPosition(this.playback);

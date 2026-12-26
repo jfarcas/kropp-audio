@@ -29,6 +29,7 @@ const btnMarker = document.getElementById('btn-marker') as HTMLButtonElement;
 const btnClearMarkers = document.getElementById('btn-clear-markers') as HTMLButtonElement;
 const btnFadeIn = document.getElementById('btn-fade-in') as HTMLButtonElement;
 const btnFadeOut = document.getElementById('btn-fade-out') as HTMLButtonElement;
+const btnVolDrop = document.getElementById('btn-vol-drop') as HTMLButtonElement;
 const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const exportBitDepth = document.getElementById('export-bit-depth') as HTMLSelectElement;
@@ -75,11 +76,25 @@ const FADE_CONTROLS: (NumberControl | ChoiceControl)[] = [
   { param: 'curve', label: 'Curve', choices: ['Linear', 'Exponential', 'S-curve'] },
 ];
 
+const EQ_BAND = { min: -24, max: 24, step: 1 };
+
 const EFFECT_CONTROLS: Partial<Record<EffectType, (NumberControl | ChoiceControl)[]>> = {
   gain: [{ param: 'amount', label: 'Gain', min: 0, max: 4, step: 0.1 }],
   'fade-in': FADE_CONTROLS,
   'fade-out': FADE_CONTROLS,
   normalize: [{ param: 'target', label: 'Peak', min: 0, max: 1, step: 0.05 }],
+  pan: [{ param: 'amount', label: 'Pan', min: -1, max: 1, step: 0.1 }],
+  eq: [
+    { param: 'low', label: 'Low dB', ...EQ_BAND },
+    { param: 'mid', label: 'Mid dB', ...EQ_BAND },
+    { param: 'high', label: 'High dB', ...EQ_BAND },
+  ],
+  compressor: [
+    { param: 'threshold', label: 'Threshold dB', min: -100, max: 0, step: 1 },
+    { param: 'ratio', label: 'Ratio', min: 1, max: 20, step: 0.5 },
+    { param: 'attack', label: 'Attack s', min: 0, max: 1, step: 0.001 },
+    { param: 'release', label: 'Release s', min: 0, max: 1, step: 0.01 },
+  ],
 };
 
 let engine: KroppAudioEngine | null = null;
@@ -127,7 +142,7 @@ function updateToolbar() {
   }
 
   const activeTrack = getActiveTrack();
-  for (const button of [btnSplit, btnMarker, btnFadeIn, btnFadeOut, btnExport]) {
+  for (const button of [btnSplit, btnMarker, btnFadeIn, btnFadeOut, btnVolDrop, btnExport]) {
     button.disabled = !activeTrack;
   }
   btnClearMarkers.disabled = !activeTrack || getMarkers(activeTrack).length === 0;
@@ -322,8 +337,9 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
           <option value="fade-in">Fade In</option>
           <option value="fade-out">Fade Out</option>
           <option value="normalize">Normalize</option>
-          <option value="eq" disabled title="Not available yet">EQ</option>
-          <option value="compressor" disabled title="Not available yet">Compressor</option>
+          <option value="pan">Pan</option>
+          <option value="eq">EQ</option>
+          <option value="compressor">Compressor</option>
         </select>
       </div>
       <div class="effects-list"></div>
@@ -680,14 +696,20 @@ btnSplit.addEventListener('click', () => {
   }
 });
 
+/** Where the playhead is in the clip of a track. Warns and returns null if it is outside. */
+function getPlayheadInClip(track: Track): number | null {
+  const playheadMs = engine?.getTimeline().playheadMs ?? 0;
+  const timeMs = playheadMs - (track.getClip()?.getOffsetMs() ?? 0);
+  if (timeMs >= 0 && timeMs <= track.durationMs) return timeMs;
+  infoStatus.textContent = 'The playhead is outside the active track';
+  return null;
+}
+
 btnMarker.addEventListener('click', () => {
   const track = getActiveTrack();
-  if (!engine || !track) return;
-  const timeMs = engine.getTimeline().playheadMs - (track.getClip()?.getOffsetMs() ?? 0);
-  if (timeMs < 0 || timeMs > track.durationMs) {
-    infoStatus.textContent = 'The playhead is outside the active track';
-    return;
-  }
+  if (!track) return;
+  const timeMs = getPlayheadInClip(track);
+  if (timeMs === null) return;
   const label = String(getMarkers(track).length + 1);
   const marker = track.regions.createRegion(timeMs, timeMs, 'marker');
   track.regions.updateRegion(marker.id, { label });
@@ -705,6 +727,19 @@ btnClearMarkers.addEventListener('click', () => {
 
 btnFadeIn.addEventListener('click', () => getActiveTrack()?.addEffect('fade-in'));
 btnFadeOut.addEventListener('click', () => getActiveTrack()?.addEffect('fade-out'));
+
+btnVolDrop.addEventListener('click', () => {
+  const track = getActiveTrack();
+  if (!track) return;
+  const timeMs = getPlayheadInClip(track);
+  if (timeMs === null) return;
+  track.addVolumePoint(timeMs, 1);
+  track.addVolumePoint(timeMs + 500, 0.2);
+  track.addVolumePoint(timeMs + 2500, 0.2);
+  track.addVolumePoint(timeMs + 3000, 1);
+  infoStatus.textContent = 'Volume drop added';
+  updateUndoButtons();
+});
 
 btnUndo.addEventListener('click', () => {
   engine?.undo();

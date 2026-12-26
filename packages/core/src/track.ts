@@ -3,19 +3,25 @@ import type { Clip } from './clip';
 import type { Effect, EffectType } from './effects';
 import { EffectsChain } from './effects-chain';
 import type { IEventBus } from './event-bus';
+import type { FadeCurve, Fades } from './fade';
 import { mergeIntervals } from './merge-intervals';
 import type { Region } from './region';
 import { RegionManager } from './region-manager';
 import type { TimeRange, TrackConfig, TrackOptions } from './types';
 import type { ApplyEdit, UndoAction } from './undo-stack';
 
-type FadeCurve = 'linear' | 'exponential' | 's-curve';
+const NO_FADES: Fades = {
+  fadeInMs: 0,
+  fadeInCurve: 'linear',
+  fadeOutMs: 0,
+  fadeOutCurve: 'linear',
+};
 
 /** The engine that owns a track, as the track sees it. */
 export interface TrackOwner {
   applyEdit: ApplyEdit;
   clipChanged(): void;
-  /** Volume, pan, mute or solo changed. */
+  /** Volume, pan, mute, solo, fades, automation or effects changed. */
   mixChanged(): void;
   /** Anything of the track changed, also its clip, its mix or its effects. */
   trackChanged(track: Track): void;
@@ -31,10 +37,7 @@ export class Track {
   private effectsChain: EffectsChain;
   private volumeAutomation: Automation;
   private panAutomation: Automation;
-  private _fadeInMs = 0;
-  private _fadeOutMs = 0;
-  private _fadeInCurve: FadeCurve = 'linear';
-  private _fadeOutCurve: FadeCurve = 'linear';
+  private fades: Fades = NO_FADES;
 
   constructor(
     id: string,
@@ -52,12 +55,12 @@ export class Track {
     this.effectsChain = new EffectsChain(id, eventBus, (description, execute, undo, key) => {
       const withNotice = (change: () => void) => () => {
         change();
-        this.owner?.trackChanged(this);
+        this.notifyMixChange();
       };
       this.applyEdit(description, withNotice(execute), withNotice(undo), key);
     });
-    this.volumeAutomation = new Automation();
-    this.panAutomation = new Automation();
+    this.volumeAutomation = this.createAutomation();
+    this.panAutomation = this.createAutomation();
     this.config = {
       id,
       name: options?.name ?? `Track ${id}`,
@@ -67,6 +70,18 @@ export class Track {
       solo: options?.solo ?? false,
       color: options?.color,
     };
+  }
+
+  private createAutomation(): Automation {
+    return new Automation(
+      (...edit) => this.applyEdit(...edit),
+      () => this.notifyMixChange(),
+    );
+  }
+
+  private notifyMixChange(): void {
+    this.owner?.mixChanged();
+    this.owner?.trackChanged(this);
   }
 
   get name(): string {
@@ -100,8 +115,7 @@ export class Track {
 
     const apply = (newValue: number) => {
       this.config[property] = newValue;
-      this.owner?.mixChanged();
-      this.owner?.trackChanged(this);
+      this.notifyMixChange();
     };
     this.applyEdit(
       `change-${property}`,
@@ -117,8 +131,7 @@ export class Track {
 
   set muted(value: boolean) {
     this.config.muted = value;
-    this.owner?.mixChanged();
-    this.owner?.trackChanged(this);
+    this.notifyMixChange();
   }
 
   get solo(): boolean {
@@ -127,8 +140,7 @@ export class Track {
 
   set solo(value: boolean) {
     this.config.solo = value;
-    this.owner?.mixChanged();
-    this.owner?.trackChanged(this);
+    this.notifyMixChange();
   }
 
   get color(): string | undefined {
@@ -284,28 +296,52 @@ export class Track {
 
   /**
    * The edit that replaces the clip with another version of it without those ranges, in clip time.
-   * The markers stay on the same audio.
+   * The markers and the automation stay on the same audio. The fades go to the edges of the edited
+   * clip, unless `fades` changes them.
    */
   createClipEdit(
     edited: Clip,
     removed: readonly TimeRange[],
+    fades: Partial<Fades> = {},
   ): Pick<UndoAction, 'execute' | 'undo'> {
     const original = this.clip;
     if (!original) throw new Error('No clip loaded');
 
     // The regions can change after the edit, and redoing it needs the original times.
     const ranges = removed.map(({ startMs, endMs }) => ({ startMs, endMs }));
-    let restoreRegions = () => {};
+    let originalFades = this.fades;
+    let restorers: (() => void)[] = [];
     return {
       execute: () => {
+        originalFades = this.fades;
+        this.fades = { ...originalFades, ...fades };
         this.replaceClip(edited);
-        restoreRegions = this.regionManager.removeTime(ranges);
+        restorers = [this.regionManager, this.volumeAutomation, this.panAutomation].map((timed) =>
+          timed.removeTime(ranges),
+        );
       },
       undo: () => {
+        this.fades = originalFades;
         this.replaceClip(original);
-        restoreRegions();
+        for (const restore of restorers) restore();
       },
     };
+  }
+
+  /**
+   * Takes the effects, markers, automation and fade out of another track, for the part of its clip
+   * after a time.
+   */
+  copyFromTime(source: Track, timeMs: number): void {
+    const before = [{ startMs: Number.NEGATIVE_INFINITY, endMs: timeMs }];
+    this.effectsChain.copyFrom(source.effectsChain);
+    this.regionManager.copyFrom(source.regionManager);
+    this.regionManager.removeTime(before);
+    this.volumeAutomation.copyFrom(source.volumeAutomation);
+    this.volumeAutomation.removeTime(before);
+    this.panAutomation.copyFrom(source.panAutomation);
+    this.panAutomation.removeTime(before);
+    this.fades = { ...source.fades, fadeInMs: 0, fadeInCurve: 'linear' };
   }
 
   private applyClipEdit(description: string, edited: Clip, removed: readonly TimeRange[]): void {
@@ -326,29 +362,45 @@ export class Track {
   }
 
   setFadeIn(durationMs: number, curve: FadeCurve = 'linear'): void {
-    this._fadeInMs = durationMs;
-    this._fadeInCurve = curve;
+    this.changeFade('fade-in', { fadeInMs: durationMs, fadeInCurve: curve });
   }
 
   setFadeOut(durationMs: number, curve: FadeCurve = 'linear'): void {
-    this._fadeOutMs = durationMs;
-    this._fadeOutCurve = curve;
+    this.changeFade('fade-out', { fadeOutMs: durationMs, fadeOutCurve: curve });
+  }
+
+  private changeFade(name: 'fade-in' | 'fade-out', change: Partial<Fades>): void {
+    const previous = this.fades;
+    const updated = { ...previous, ...change };
+    const properties = Object.keys(change) as (keyof Fades)[];
+    if (properties.every((property) => updated[property] === previous[property])) return;
+
+    const apply = (fades: Fades) => {
+      this.fades = fades;
+      this.notifyMixChange();
+    };
+    this.applyEdit(
+      `change-${name}`,
+      () => apply(updated),
+      () => apply(previous),
+      `${this.id}:${name}`,
+    );
   }
 
   get fadeInMs(): number {
-    return this._fadeInMs;
+    return this.fades.fadeInMs;
   }
 
   get fadeOutMs(): number {
-    return this._fadeOutMs;
+    return this.fades.fadeOutMs;
   }
 
   get fadeInCurve(): FadeCurve {
-    return this._fadeInCurve;
+    return this.fades.fadeInCurve;
   }
 
   get fadeOutCurve(): FadeCurve {
-    return this._fadeOutCurve;
+    return this.fades.fadeOutCurve;
   }
 }
 

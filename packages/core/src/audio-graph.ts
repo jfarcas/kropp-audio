@@ -1,6 +1,16 @@
 import { Clip } from './clip';
+import type { Curve } from './curve';
+import { type ClipClock, CurveFollower, SCHEDULED_SECONDS } from './curve-follower';
+import {
+  createEffectNodes,
+  createPanner,
+  getEffectLatency,
+  getPreparationSeconds,
+  getWarmUpSeconds,
+} from './effect-nodes';
 import { getSegmentSamples } from './segment-samples';
 import type { Track } from './track';
+import { type EffectSound, getTrackSound, type TrackSound } from './track-sound';
 import type { TimeRange } from './types';
 
 export interface TrackSchedule {
@@ -12,15 +22,19 @@ export interface TrackSchedule {
 interface PrepareOptions {
   /** The one of the context where the tracks will sound. */
   sampleRate: number;
+  /** Makes all the tracks sound, even if they are muted. */
+  ignoreMute?: boolean;
 }
 
 /** A track with its audio ready to start at once. */
 export interface PreparedTrack {
   track: Track;
-  audible: boolean;
-  volume: number;
-  pan: number;
-  /** What sounds, with the effects applied. */
+  /** The clip of the track, whose time is the one of `sound`. */
+  trackClip: Clip;
+  /** Timeline position of the start of `trackClip`. */
+  offsetMs: number;
+  sound: TrackSound;
+  /** The audio that is played: `trackClip` or a part of it. */
   clip: Clip;
   /** Timeline position of the first sample of `clip`. */
   startMs: number;
@@ -29,12 +43,25 @@ export interface PreparedTrack {
 
 export interface ScheduledTrack {
   track: Track;
-  channels: number;
+  trackClip: Clip;
+  /** The effects that it goes through, in their order. */
+  effectIds: string[];
   /** One for each segment that sounds. */
   sources: AudioBufferSourceNode[];
-  gain: GainNode;
-  panner: StereoPannerNode;
+  /** In the order of `getCurves`. */
+  followers: CurveFollower[];
 }
+
+interface StartOptions {
+  /** Time of the context at which the timeline position `fromMs` sounds. */
+  startTime: number;
+  fromMs?: number;
+  /** The curves are scheduled until this time. See `scheduleCurves`. */
+  untilTime?: number;
+}
+
+/** The browser processes the audio in blocks of this size. */
+export const BLOCK_SAMPLES = 128;
 
 /** Time constant of the changes made while sounding. An instant change would click. */
 const SMOOTHING_SECONDS = 0.01;
@@ -51,7 +78,7 @@ export function isAudible(track: Track, tracks: readonly Track[]): boolean {
 export function prepareTracks(
   tracks: readonly Track[],
   { range, loop = false }: TrackSchedule,
-  options: PrepareOptions,
+  { sampleRate, ignoreMute = false }: PrepareOptions,
 ): PreparedTrack[] {
   const prepared: PreparedTrack[] = [];
 
@@ -63,14 +90,12 @@ export function prepareTracks(
     const endMs = startMs + clip.durationMs;
     if (endMs <= range.startMs || startMs >= range.endMs) continue;
 
-    const audible = isAudible(track, tracks);
-    const { volume, pan } = track;
-    const played = applyEffects(track, clip, options);
+    const played = joinForSampleRate(clip, sampleRate);
     prepared.push({
       track,
-      audible,
-      volume,
-      pan,
+      trackClip: clip,
+      offsetMs: startMs,
+      sound: getTrackSound(track, clip, ignoreMute || isAudible(track, tracks)),
       ...(loop
         ? { clip: copyRange(played, range, startMs), ...range }
         : { clip: played, startMs, endMs }),
@@ -81,41 +106,82 @@ export function prepareTracks(
 }
 
 /**
- * The original audio is used without copying it, unless the track has effects to apply. With another
- * sample rate, segments cannot start on exact samples of the context and would click if not joined.
+ * The original audio is used without copying it, unless its sample rate is another one. Then,
+ * segments cannot start on exact samples of the context and would click if not joined.
  */
-function applyEffects(track: Track, clip: Clip, { sampleRate }: PrepareOptions): Clip {
-  if (clip.sampleRate === sampleRate && !track.effects.hasActiveEffects) return clip;
-  return new Clip(track.effects.applyEffects(clip.getAudioBuffer()));
+function joinForSampleRate(clip: Clip, sampleRate: number): Clip {
+  return clip.sampleRate === sampleRate ? clip : new Clip(clip.getAudioBuffer());
 }
 
 /**
- * Connects each track to `destination`, with its volume and pan, and starts it. `startTime` is the
- * time of the context at which the timeline position `fromMs` sounds. Works the same for playback
- * and for offline rendering, so what is heard is what is exported.
+ * How long before the start time the tracks have to be started, in whole blocks. The effects that
+ * delay the audio get it before, so all the tracks sound in time.
+ */
+export function getLeadSeconds(prepared: readonly PreparedTrack[], sampleRate: number): number {
+  const seconds = prepared.map(({ sound }) =>
+    Math.max(
+      0,
+      ...sound.effects.map(
+        ({ type }, i) =>
+          getLatency(sound.effects.slice(i), sampleRate) + getPreparationSeconds(type),
+      ),
+    ),
+  );
+  const blockSeconds = BLOCK_SAMPLES / sampleRate;
+  return Math.ceil(Math.max(0, ...seconds) / blockSeconds) * blockSeconds;
+}
+
+/** How much audio before a position is needed to sound as if everything before it had sounded. */
+export function getMixWarmUpSeconds(prepared: readonly PreparedTrack[]): number {
+  return Math.max(
+    0,
+    ...prepared.map(({ sound }) =>
+      sound.effects.reduce((sum, fx) => sum + getWarmUpSeconds(fx), 0),
+    ),
+  );
+}
+
+/** The audio reaches the first of these effects this long before it sounds. */
+function getLatency(effects: readonly EffectSound[], sampleRate: number): number {
+  return effects.reduce((sum, { type }) => sum + getEffectLatency(type, sampleRate), 0);
+}
+
+/**
+ * Connects each track to `destination`, with its effects, volume and pan, and starts it. Works the
+ * same for playback and for offline rendering, so what is heard is what is exported. See
+ * `getLeadSeconds` for the earliest start time.
  */
 export function startTracks(
   prepared: readonly PreparedTrack[],
   destination: AudioNode,
   { range, loop = false }: TrackSchedule,
-  { startTime, fromMs = range.startMs }: { startTime: number; fromMs?: number },
+  { startTime, fromMs = range.startMs, untilTime = startTime + SCHEDULED_SECONDS }: StartOptions,
 ): ScheduledTrack[] {
   const scheduled: ScheduledTrack[] = [];
 
   for (const preparedTrack of prepared) {
-    const { track, clip, startMs, endMs } = preparedTrack;
+    const { track, trackClip, offsetMs, sound, clip, startMs, endMs } = preparedTrack;
     if (endMs <= fromMs) continue;
 
     const audibleFromMs = Math.max(startMs, fromMs);
     const time = startTime + (audibleFromMs - fromMs) / 1000;
-    const { input, ...nodes } = connectTrack(preparedTrack, destination);
+    const clock: ClipClock = { startTime: time, startMs: audibleFromMs - offsetMs };
+    if (loop) {
+      const loopStartMs = startMs - offsetMs;
+      clock.loop = { startMs: loopStartMs, endMs: loopStartMs + clip.durationMs };
+    }
+    const { input, followers } = connectTrack(preparedTrack, destination, clock);
+    for (const follower of followers) follower.scheduleUntil(untilTime);
+
+    const sourceTime = time - getLatency(sound.effects, destination.context.sampleRate);
     const sources = loop
-      ? [startLoop(input, clip.getAudioBuffer(), time, (audibleFromMs - startMs) / 1000)]
-      : startSegments(input, clip, time, {
+      ? [startLoop(input, clip.getAudioBuffer(), sourceTime, (audibleFromMs - startMs) / 1000)]
+      : startSegments(input, clip, sourceTime, {
           startMs: audibleFromMs - startMs,
           endMs: Math.min(endMs, range.endMs) - startMs,
         });
-    scheduled.push({ track, channels: clip.channels, sources, ...nodes });
+    const effectIds = sound.effects.map(({ id }) => id);
+    scheduled.push({ track, trackClip, effectIds, sources, followers });
   }
 
   return scheduled;
@@ -129,8 +195,13 @@ function startLoop(
 ): AudioBufferSourceNode {
   const source = createSource(input, buffer);
   source.loop = true;
-  source.start(time, offsetSeconds);
+  const { sampleRate } = input.context;
+  source.start(roundToSample(time, sampleRate), roundToSample(offsetSeconds, sampleRate));
   return source;
+}
+
+function roundToSample(seconds: number, sampleRate: number): number {
+  return Math.round(seconds * sampleRate) / sampleRate;
 }
 
 /** Plays a range of the clip. Everything starts on exact samples, so joins are clean. */
@@ -140,8 +211,7 @@ function startSegments(
   time: number,
   { startMs, endMs }: TimeRange,
 ): AudioBufferSourceNode[] {
-  const contextRate = input.context.sampleRate;
-  const startTime = Math.round(time * contextRate) / contextRate;
+  const startTime = roundToSample(time, input.context.sampleRate);
   const rangeStart = Math.round((startMs / 1000) * sampleRate);
   const rangeEnd = Math.round((endMs / 1000) * sampleRate);
 
@@ -178,48 +248,94 @@ export function stopTracks(scheduled: readonly ScheduledTrack[], time?: number):
   }
 }
 
-/** Applies the current volume, pan, mute and solo of the tracks to what is already sounding. */
-export function updateMix(scheduled: readonly ScheduledTrack[], tracks: readonly Track[]): void {
-  for (const { track, channels, gain, panner } of scheduled) {
-    changeSmoothly(gain, gain.gain, getGain(track, isAudible(track, tracks), channels));
-    changeSmoothly(panner, panner.pan, track.pan);
+/**
+ * Applies the current sound of the tracks to what is already sounding. `now` is the time of the
+ * context, and has to be read once so everything changes together. Returns false if the
+ * effects of a track are not the same ones, or not in the same order. Then it has to start again.
+ */
+export function updateMix(
+  scheduled: readonly ScheduledTrack[],
+  tracks: readonly Track[],
+  now: number,
+): boolean {
+  let isUpdated = true;
+  for (const { track, trackClip, effectIds, followers } of scheduled) {
+    const sound = getTrackSound(track, trackClip, isAudible(track, tracks));
+    const isSameChain =
+      sound.effects.length === effectIds.length &&
+      sound.effects.every(({ id }, i) => id === effectIds[i]);
+    if (!isSameChain) {
+      isUpdated = false;
+      continue;
+    }
+    getCurves(sound).forEach((curve, i) => {
+      followers[i].follow(curve, now);
+    });
   }
+  return isUpdated;
+}
+
+/** Has to be called every few seconds while the tracks sound, or they stop following the curves. */
+export function scheduleCurves(scheduled: readonly ScheduledTrack[], now: number): void {
+  for (const { followers } of scheduled) {
+    for (const follower of followers) follower.keepScheduled(now);
+  }
+}
+
+function getCurves({ effects, level, pan }: TrackSound): Curve[] {
+  return [...effects.flatMap(({ values }) => values), level, pan];
 }
 
 export function changeSmoothly(node: AudioNode, param: AudioParam, value: number): void {
   param.setTargetAtTime(value, node.context.currentTime, SMOOTHING_SECONDS);
 }
 
-/**
- * The panner adds the channel it moves away to the other one. In a mono track both are the same
- * audio, so this compensates the sum to keep its level on the side it is panned to.
- */
-function getGain(
-  { volume, pan }: Pick<Track, 'volume' | 'pan'>,
-  audible: boolean,
-  channels: number,
-): number {
-  if (!audible) return 0;
-  if (channels !== 1) return volume;
-  return volume / (1 + Math.sin((Math.abs(pan) * Math.PI) / 2));
-}
-
+/** Connects the effects, the volume and the pan of a track, which follow its clip. */
 function connectTrack(
-  { volume, pan, audible, clip }: PreparedTrack,
+  { sound, trackClip }: PreparedTrack,
   destination: AudioNode,
-): { input: AudioNode; gain: GainNode; panner: StereoPannerNode } {
+  clock: ClipClock,
+): { input: AudioNode; followers: CurveFollower[] } {
   const { context } = destination;
+  const { effects } = sound;
+  const latencies = effects.map((_, i) => getLatency(effects.slice(i), context.sampleRate));
+  const chain = effects.map((effect) => createEffectNodes(effect, context));
+  // The filters lose their state if the number of channels changes from one segment to another.
+  for (const { input } of chain.slice(0, 1)) {
+    input.channelCount = trackClip.channels;
+    input.channelCountMode = 'explicit';
+  }
+
   const gain = context.createGain();
-  gain.gain.value = getGain({ volume, pan }, audible, clip.channels);
-
-  const panner = context.createStereoPanner();
-  // With the default configuration, a centred mono track loses 3 dB.
-  panner.channelCount = 2;
-  panner.channelCountMode = 'explicit';
-  panner.pan.value = pan;
-
+  const panner = createPanner(context);
   gain.connect(panner).connect(destination);
-  return { input: gain, gain, panner };
+  const inputs = [...chain.map(({ input }) => input), gain];
+  chain.forEach(({ output }, i) => {
+    output.connect(inputs[i + 1]);
+  });
+
+  // The curves of an effect are applied before the delay of that effect and of the next ones.
+  const targets: { param: AudioParam; latency: number; changesAtOnce?: boolean }[] = [
+    ...chain.flatMap(({ params, changesAtOnce }, i) =>
+      params.map((param) => ({ param, changesAtOnce, latency: latencies[i] })),
+    ),
+    { param: gain.gain, latency: 0 },
+    { param: panner.pan, latency: 0 },
+  ];
+  const followers = getCurves(sound).map((curve, i) => {
+    const { param, latency, changesAtOnce } = targets[i];
+    const startTime = clock.startTime - latency;
+    return new CurveFollower(
+      param,
+      curve,
+      { ...clock, startTime },
+      {
+        sampleRate: context.sampleRate,
+        changesAtOnce,
+      },
+    );
+  });
+  return { input: inputs[0], followers };
 }
 
 /**

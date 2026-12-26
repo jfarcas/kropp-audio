@@ -239,20 +239,40 @@ describe('KroppAudioEngine.exportWAV', () => {
     });
 
     it('ignores the changes made while exporting', async () => {
-      const track = engine.addTrack(new Clip(createConstantAudioBuffer({ ...LONG, value: 0.5 })));
+      const source = createToneAudioBuffer({ ...LONG, frequency: 440, amplitude: 0.5 });
+      const track = engine.addTrack(new Clip(source), { volume: 0.8, pan: 0.5 });
+      const gain = track.addEffect('gain', { amount: 0.9 });
+      const compressor = track.addEffect('compressor');
+      track.setFadeIn(12000);
+      const points = track.volumeAutomationPoints;
+      const point = points.addPoint(0, 1);
+      points.addPoint(20000, 0.5);
+      track.addPanPoint(15000, 0);
+      track.addPanPoint(20000, -1);
+      const expected = await readStereoFloatWAV(await exportFloat());
+
       const stopListening = engine.on('export:progress', () => {
         stopListening();
         track.volume = 0;
         track.pan = 1;
+        track.setFadeIn(0);
+        track.setFadeOut(25000);
+        points.updatePoint(point.id, { value: 0 });
+        points.setInterpolation('step');
+        track.panAutomationPoints.clear();
+        track.effects.updateEffectParams(gain.id, { amount: 0 });
+        track.effects.updateEffectParams(compressor.id, { threshold: -60 });
+        track.addEffect('eq', { low: -20 });
         track.setOffset(5000);
         track.setSelection(0, 20000);
         track.cut();
       });
 
-      const samples = await exportMono();
+      const actual = await readStereoFloatWAV(await exportFloat());
 
-      expect(samples.length).toBe(LONG.length);
-      expect(samples.every((v) => v === 0.5)).toBe(true);
+      expect(track.durationMs).toBe(5000);
+      expect(actual[0]).toEqual(expected[0]);
+      expect(actual[1]).toEqual(expected[1]);
     });
 
     it('reports its progress as it advances', async () => {
