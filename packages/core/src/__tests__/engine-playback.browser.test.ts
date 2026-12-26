@@ -14,6 +14,8 @@ const TOLERANCE_MS = 60;
 const ONE_SECOND = { length: 44100, sampleRate: 44100 };
 
 interface Sound {
+  /** Time of the audio context since the listening started. */
+  elapsedMs: number;
   playheadMs: number;
   /** Position in the source audio of what is sounding, or 0 in silence. */
   sourceMs: number;
@@ -23,9 +25,12 @@ describe('KroppAudioEngine playback in a real browser', () => {
   let engine: KroppAudioEngine;
   let output: AnalyserNode;
   let createdContexts: number;
+  /** While it is suspended, the audio context reports the state of Safari during a phone call. */
+  let isInterrupted: boolean;
 
   beforeEach(() => {
     createdContexts = 0;
+    isInterrupted = false;
     vi.stubGlobal(
       'AudioContext',
       class extends AudioContext {
@@ -40,6 +45,10 @@ describe('KroppAudioEngine playback in a real browser', () => {
 
         override get destination() {
           return this.monitor as unknown as AudioDestinationNode;
+        }
+
+        override get state() {
+          return isInterrupted && super.state === 'suspended' ? 'interrupted' : super.state;
         }
       },
     );
@@ -63,13 +72,32 @@ describe('KroppAudioEngine playback in a real browser', () => {
     return (samples.at(-1) ?? 0) * 1000;
   }
 
+  /**
+   * Waits until that much audio is processed, which takes longer when the computer is busy. The
+   * time of a context that is not running does not advance, so then only the real time counts.
+   */
+  async function wait(durationMs: number): Promise<void> {
+    const { context } = output;
+    const endTime = context.currentTime + durationMs / 1000;
+    await new Promise((resolve) => setTimeout(resolve, durationMs));
+    while (context.state === 'running' && context.currentTime < endTime) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
   /** Records what sounds during the next `durationMs`. */
   async function listen(durationMs: number): Promise<Sound[]> {
+    const { context } = output;
+    const startTime = context.currentTime;
     const sounds: Sound[] = [];
     const stopListening = engine.on('playback:time', ({ timeMs }) =>
-      sounds.push({ playheadMs: timeMs, sourceMs: currentSourceMs() }),
+      sounds.push({
+        elapsedMs: (context.currentTime - startTime) * 1000,
+        playheadMs: timeMs,
+        sourceMs: currentSourceMs(),
+      }),
     );
-    await new Promise((resolve) => setTimeout(resolve, durationMs));
+    await wait(durationMs);
     stopListening();
     return sounds;
   }
@@ -78,6 +106,11 @@ describe('KroppAudioEngine playback in a real browser', () => {
     expect(Math.abs(actual - expected), `${actual} should be near ${expected}`).toBeLessThan(
       TOLERANCE_MS,
     );
+  }
+
+  /** The first sound can arrive late, so the time that has passed until then is discounted. */
+  function expectStartAt([first]: Sound[], expectedMs: number): void {
+    expectClose(first.playheadMs - first.elapsedMs, expectedMs);
   }
 
   it('knows whether it is playing', async () => {
@@ -100,7 +133,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
     await engine.play();
     const sounds = await listen(200);
 
-    expectClose(sounds[0].playheadMs, 500);
+    expectStartAt(sounds, 500);
     const last = sounds[sounds.length - 1];
     expect(last.sourceMs).toBeGreaterThan(550);
     expectClose(last.sourceMs, last.playheadMs);
@@ -137,9 +170,9 @@ describe('KroppAudioEngine playback in a real browser', () => {
     engine.seek(1000);
 
     await engine.play();
-    const [first] = await listen(100);
+    const sounds = await listen(100);
 
-    expectClose(first.playheadMs, 0);
+    expectStartAt(sounds, 0);
   });
 
   it('continues where it was paused', async () => {
@@ -150,10 +183,10 @@ describe('KroppAudioEngine playback in a real browser', () => {
     engine.pause();
     const pausedMs = engine.getTimeline().playheadMs;
     await engine.play();
-    const [first] = await listen(100);
+    const sounds = await listen(100);
 
     expect(pausedMs).toBeGreaterThan(100);
-    expectClose(first.playheadMs, pausedMs);
+    expectStartAt(sounds, pausedMs);
   });
 
   function addConstant(value: number): Track {
@@ -162,7 +195,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
   }
 
   async function levelAfter(durationMs: number): Promise<number> {
-    await new Promise((resolve) => setTimeout(resolve, durationMs));
+    await wait(durationMs);
     return currentSourceMs() / 1000;
   }
 
@@ -270,8 +303,6 @@ describe('KroppAudioEngine playback in a real browser', () => {
         new Clip(createToneAudioBuffer({ length, sampleRate: 44100, frequency: FREQUENCY })),
       );
     });
-
-    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     /** What has sounded during the last `durationMs`. */
     function getLastSamples(durationMs: number): Float32Array {
@@ -499,7 +530,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
       engine.removeTrack(other.id);
       const sounds = await listen(500);
 
-      expectClose(sounds[0].playheadMs, beforeMs);
+      expectStartAt(sounds, beforeMs);
       expect(sounds.every((s) => s.playheadMs >= 1300 && s.playheadMs <= 1700)).toBe(true);
       const last = sounds[sounds.length - 1];
       expectClose(last.sourceMs, last.playheadMs - 1000);
@@ -590,6 +621,59 @@ describe('KroppAudioEngine playback in a real browser', () => {
     });
   });
 
+  describe('after an interruption of the audio context', () => {
+    async function interrupt(): Promise<void> {
+      await (output.context as AudioContext).suspend();
+      isInterrupted = true;
+      expect(output.context.state).toBe('interrupted');
+    }
+
+    it.each([
+      ['play', () => engine.play()],
+      ['playSelection', () => engine.playSelection()],
+      ['playSelection in a loop', () => engine.playSelection({ loop: true })],
+    ])('sounds again with %s', async (_, start) => {
+      addConstant(0.5).setSelection(0, 800);
+      await interrupt();
+      const resume = vi.spyOn(output.context as AudioContext, 'resume');
+
+      const started = start();
+      // Safari only allows it during the user action.
+      expect(resume).toHaveBeenCalledTimes(1);
+      await started;
+
+      expect(await levelAfter(150)).toBeCloseTo(0.5, 3);
+      expect(engine.getTimeline().playheadMs).toBeGreaterThan(0);
+    });
+
+    it('continues with play from where the interruption stopped the sound', async () => {
+      addRamp();
+      let started = 0;
+      engine.on('playback:started', () => started++);
+      await engine.play();
+      await listen(150);
+
+      await interrupt();
+      await listen(50);
+      const interruptedMs = engine.getTimeline().playheadMs;
+      await listen(500);
+      expect(engine.isPlaying).toBe(true);
+      expect(engine.getTimeline().playheadMs).toBe(interruptedMs);
+
+      const listening = listen(300);
+      await engine.play();
+      const sounds = await listening;
+
+      // It neither starts again nor skips the 500 ms of the interruption.
+      expect(sounds.every((s) => s.playheadMs >= interruptedMs)).toBe(true);
+      expect(sounds[0].playheadMs).toBeLessThan(interruptedMs + 250);
+      const last = sounds[sounds.length - 1];
+      expect(last.sourceMs).toBeGreaterThan(interruptedMs + 50);
+      expectClose(last.sourceMs, last.playheadMs);
+      expect(started).toBe(1);
+    });
+  });
+
   it('starts once when play is called twice in a row', async () => {
     addRamp();
     await (output.context as AudioContext).suspend();
@@ -625,7 +709,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
       engine.seek(600);
       const sounds = await listen(200);
 
-      expectClose(sounds[0].playheadMs, 600);
+      expectStartAt(sounds, 600);
       const last = sounds[sounds.length - 1];
       expect(last.sourceMs).toBeGreaterThan(650);
       expectClose(last.sourceMs, last.playheadMs);
@@ -643,7 +727,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
       const sounds = await listen(200);
       await ended;
 
-      expectClose(sounds[0].playheadMs, 1300);
+      expectStartAt(sounds, 1300);
       const last = sounds[sounds.length - 1];
       expect(last.sourceMs).toBeGreaterThan(350);
       expectClose(last.sourceMs, last.playheadMs - 1000);
@@ -670,6 +754,83 @@ describe('KroppAudioEngine playback in a real browser', () => {
       expect(ended).toBe(false);
     });
 
+    describe('in a loop', () => {
+      const isInside = ({ playheadMs }: Sound) => playheadMs >= 300 && playheadMs <= 600;
+
+      async function loopSelection(): Promise<Track> {
+        const track = addRamp();
+        track.setSelection(300, 600);
+        await engine.playSelection({ loop: true });
+        await listen(100);
+        return track;
+      }
+
+      it('is paused where it was, and then play goes on to the end of the timeline', async () => {
+        await loopSelection();
+
+        engine.pause();
+        const pausedMs = engine.getTimeline().playheadMs;
+        expect(engine.isPlaying).toBe(false);
+        expect(pausedMs).toBeGreaterThan(300);
+        const ended = new Promise<void>((resolve) =>
+          engine.once('playback:ended', () => resolve()),
+        );
+        await engine.play();
+        const sounds = await listen(400);
+        await ended;
+
+        expectStartAt(sounds, pausedMs);
+        expect(sounds[sounds.length - 1].playheadMs).toBeGreaterThan(650);
+      });
+
+      it('repeats what is there after a cut, and the original audio after undoing it', async () => {
+        const track = await loopSelection();
+
+        track.cut();
+        await listen(100);
+        const cut = await listen(300);
+        expect(cut.every(isInside)).toBe(true);
+        const heard = cut.filter(({ playheadMs }) => playheadMs > 350 && playheadMs < 550);
+        expect(heard.length).toBeGreaterThan(0);
+        for (const { playheadMs, sourceMs } of heard) expectClose(sourceMs, playheadMs + 300);
+
+        engine.undo();
+        await listen(100);
+        const undone = await listen(300);
+        expect(undone.every(isInside)).toBe(true);
+        const last = undone.filter(({ playheadMs }) => playheadMs > 350 && playheadMs < 550);
+        expect(last.length).toBeGreaterThan(0);
+        for (const { playheadMs, sourceMs } of last) expectClose(sourceMs, playheadMs);
+      });
+
+      it('ends when an edit leaves no audio to repeat', async () => {
+        const track = addRamp();
+        addRamp(2000);
+        track.setSelection(700, 1000);
+        let ended = 0;
+        engine.on('playback:ended', () => ended++);
+        await engine.playSelection({ loop: true });
+        await listen(100);
+
+        track.cut();
+        await listen(200);
+
+        expect(ended).toBe(1);
+        expect(engine.isPlaying).toBe(false);
+        expect(engine.getTimeline().playheadMs).toBe(0);
+      });
+
+      it('keeps repeating a muted track', async () => {
+        const track = await loopSelection();
+        track.muted = true;
+        engine.addTrack(new Clip(createRampAudioBuffer(ONE_SECOND), { offsetMs: 2000 }));
+
+        await listen(200);
+
+        expect(engine.isPlaying).toBe(true);
+      });
+    });
+
     it('plays the selection of the given track', async () => {
       addRamp().setSelection(100, 300);
       const chosen = addRamp();
@@ -678,7 +839,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
       await engine.playSelection({ trackId: chosen.id });
       const sounds = await listen(100);
 
-      expectClose(sounds[0].playheadMs, 600);
+      expectStartAt(sounds, 600);
     });
 
     it('does nothing when the given track has no selection', async () => {

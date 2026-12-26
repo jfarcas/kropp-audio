@@ -1,4 +1,4 @@
-import { encodeWAV, type KroppAudioEngine, type Track } from '@kropp-audio/core';
+import { Clip, encodeWAV, type KroppAudioEngine, type Track } from '@kropp-audio/core';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import page from '../../index.html?raw';
@@ -41,10 +41,14 @@ async function openFile(name: string, durationMs = 1000): Promise<Track> {
   const count = engine.getAllTracks().length;
   input.files = files.files;
   input.dispatchEvent(new Event('change'));
-  await vi.waitFor(() => {
-    expect(engine.getAllTracks()).toHaveLength(count + 1);
-    expect(find('#loading').hidden).toBe(true);
-  });
+  // Decoding can need more than a second when the computer is busy.
+  await vi.waitFor(
+    () => {
+      expect(engine.getAllTracks()).toHaveLength(count + 1);
+      expect(find('#loading').hidden).toBe(true);
+    },
+    { timeout: 10_000 },
+  );
   return engine.getAllTracks()[count];
 }
 
@@ -124,6 +128,47 @@ describe('toolbar', () => {
   });
 });
 
+describe('looping the selection', () => {
+  const loop = () => find<HTMLInputElement>('#loop-selection');
+
+  async function playSelectionWithKeyboard(track: Track) {
+    track.setSelection(200, 400);
+    button('btn-play-selection').focus();
+    await userEvent.keyboard('{Enter}');
+    // Firefox can need 2 seconds to start the audio for the first time.
+    await vi.waitFor(() => expect(engine.isPlaying).toBe(true), { timeout: 10_000 });
+  }
+
+  it('is off by default', async () => {
+    const track = await openFile('a.wav');
+    expect(loop().checked).toBe(false);
+
+    await playSelectionWithKeyboard(track);
+
+    await vi.waitFor(() => expect(status()).toBe('Finished'));
+  });
+
+  it('is turned on and off with the keyboard', async () => {
+    const track = await openFile('a.wav');
+    let ended = 0;
+    engine.on('playback:ended', () => ended++);
+    expect(loop().labels?.[0].textContent?.trim()).toBe('Loop selection');
+
+    loop().focus();
+    await userEvent.keyboard(' ');
+    expect(loop().checked).toBe(true);
+    await playSelectionWithKeyboard(track);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect([engine.isPlaying, ended]).toEqual([true, 0]);
+
+    button('btn-stop').click();
+    expect(status()).toBe('Stopped');
+    loop().focus();
+    await userEvent.keyboard(' ');
+    expect(loop().checked).toBe(false);
+  });
+});
+
 describe('loading', () => {
   it('loads a track from a URL', async () => {
     const url = URL.createObjectURL(createWAV(500));
@@ -194,6 +239,18 @@ describe('tracks', () => {
     await userEvent.keyboard('{Enter}');
     expect(trackNames()).toEqual(['b.wav', 'a.wav', 'c.wav']);
     expect(document.activeElement).toBe(moveButton('move-up'));
+  });
+
+  it('warns when there are more tracks than recommended, and keeps adding them', async () => {
+    const data = { length: SAMPLE_RATE / 10, sampleRate: SAMPLE_RATE };
+    for (let i = 0; i < 16; i++) engine.addTrack(new Clip(new AudioBuffer(data)));
+    const warning = '17 tracks: with more than 16, playback can be slow';
+    expect(status()).not.toBe(warning);
+
+    await openFile('last.wav');
+
+    expect(status()).toBe(warning);
+    expect(trackNames()).toHaveLength(17);
   });
 
   describe('dragging them in the list', () => {
@@ -594,6 +651,62 @@ describe('effects', () => {
     expect(track.effects.getAllEffects().map(({ type }) => type)).toEqual(['normalize', 'gain']);
     const names = [...headerOf(track).querySelectorAll('.eff-name')].map((e) => e.textContent);
     expect(names).toEqual(['normalize', 'gain']);
+  });
+
+  describe('keep the keyboard focus', () => {
+    let track: Track;
+    const effectTypes = () => track.effects.getAllEffects().map(({ type }) => type);
+    const effectButton = (index: number, name: string) =>
+      find(`.effect-item:nth-child(${index + 1}) .eff-${name}`, headerOf(track));
+
+    beforeEach(async () => {
+      track = await openFile('a.wav');
+      for (const type of ['gain', 'normalize', 'pan']) addEffect(track, type);
+    });
+
+    it('when one is moved', async () => {
+      effectButton(2, 'move').focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(effectTypes()).toEqual(['gain', 'pan', 'normalize']);
+      expect(document.activeElement).toBe(effectButton(1, 'move'));
+
+      await userEvent.keyboard('{Enter}');
+      expect(effectTypes()).toEqual(['pan', 'gain', 'normalize']);
+      // It cannot go further up.
+      expect(document.activeElement).toBe(effectButton(0, 'bypass'));
+    });
+
+    it('when one is bypassed', async () => {
+      effectButton(1, 'bypass').focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(document.activeElement).toBe(effectButton(1, 'bypass'));
+      await userEvent.keyboard('{Enter}');
+
+      expect(document.activeElement).toBe(effectButton(1, 'bypass'));
+      expect(track.effects.getAllEffects().map(({ bypassed }) => bypassed)).toEqual([
+        false,
+        false,
+        false,
+      ]);
+    });
+
+    it('when they are removed', async () => {
+      effectButton(1, 'remove').focus();
+
+      await userEvent.keyboard('{Enter}');
+      expect(effectTypes()).toEqual(['gain', 'pan']);
+      expect(document.activeElement).toBe(effectButton(1, 'remove'));
+
+      await userEvent.keyboard('{Enter}');
+      expect(effectTypes()).toEqual(['gain']);
+      expect(document.activeElement).toBe(effectButton(0, 'remove'));
+
+      await userEvent.keyboard('{Enter}');
+      expect(effectTypes()).toEqual([]);
+      expect(document.activeElement).toBe(find('[data-field="add-effect"]', headerOf(track)));
+    });
   });
 });
 
