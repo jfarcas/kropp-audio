@@ -9,6 +9,7 @@ import {
   getPreparationSeconds,
   getWarmUpSeconds,
 } from './effect-nodes';
+import { getPlayedRanges, toPlayedMs, toTimelineMs } from './played-ranges';
 import { getSegmentSamples } from './segment-samples';
 import type { Track } from './track';
 import { type EffectSound, getTrackSound, type TrackSound } from './track-sound';
@@ -17,6 +18,8 @@ import type { TimeRange } from './types';
 export interface TrackSchedule {
   /** Part of the timeline to play. */
   range: TimeRange;
+  /** Parts of the range that are skipped. They are sorted, disjoint and inside it. */
+  gaps?: readonly TimeRange[];
   loop?: boolean;
 }
 
@@ -35,7 +38,7 @@ export interface PreparedTrack {
   /** Timeline position of the start of `trackClip`. */
   offsetMs: number;
   sound: TrackSound;
-  /** The audio that is played: `trackClip` or a part of it. */
+  /** The audio that is played: `trackClip`, or a segment for each range that is repeated. */
   clip: Clip;
   /** Timeline position of the first sample of `clip`. */
   startMs: number;
@@ -75,9 +78,10 @@ export function isAudible(track: Track, tracks: readonly Track[]): boolean {
  */
 export function prepareTracks(
   tracks: readonly Track[],
-  { range, loop = false }: TrackSchedule,
+  { range, gaps, loop = false }: TrackSchedule,
   { sampleRate, ignoreMute = false }: PrepareOptions,
 ): PreparedTrack[] {
+  const ranges = getPlayedRanges({ range, gaps });
   const prepared: PreparedTrack[] = [];
 
   for (const track of tracks) {
@@ -86,7 +90,7 @@ export function prepareTracks(
 
     const startMs = clip.getOffsetMs();
     const endMs = startMs + clip.durationMs;
-    if (endMs <= range.startMs || startMs >= range.endMs) continue;
+    if (!ranges.some((r) => endMs > r.startMs && startMs < r.endMs)) continue;
 
     const played = joinForSampleRate(clip, sampleRate);
     prepared.push({
@@ -95,7 +99,7 @@ export function prepareTracks(
       offsetMs: startMs,
       sound: getTrackSound(track, clip, ignoreMute || isAudible(track, tracks)),
       ...(loop
-        ? { clip: copyRange(played, range, startMs), ...range }
+        ? { clip: Clip.join(ranges.map((r) => copyRange(played, r, startMs))), ...range }
         : { clip: played, startMs, endMs }),
     });
   }
@@ -152,40 +156,57 @@ function getLatency(effects: readonly EffectSound[], sampleRate: number): number
 export function startTracks(
   prepared: readonly PreparedTrack[],
   destination: AudioNode,
-  { range, loop = false }: TrackSchedule,
+  { range, gaps, loop = false }: TrackSchedule,
   { startTime, fromMs = range.startMs, untilTime = startTime + SCHEDULED_SECONDS }: StartOptions,
 ): ScheduledTrack[] {
   const scheduled: ScheduledTrack[] = [];
+  const ranges = getPlayedRanges({ range, gaps });
+  const toPlayed = (ms: number) => toPlayedMs(ranges, ms);
 
   for (const preparedTrack of prepared) {
     const { track, trackClip, offsetMs, sound, clip, startMs, endMs } = preparedTrack;
     if (endMs <= fromMs) continue;
 
-    const audibleFromMs = Math.max(startMs, fromMs);
-    const time = startTime + (audibleFromMs - fromMs) / 1000;
-    const clock: ClipClock = { startTime: time, startMs: audibleFromMs - offsetMs };
-    if (loop) {
-      const loopStartMs = startMs - offsetMs;
-      clock.loop = { startMs: loopStartMs, endMs: loopStartMs + clip.durationMs };
-    }
+    const playedFromMs = toPlayed(Math.max(startMs, fromMs));
+    // A clip that starts in a gap is heard from the end of the gap.
+    const audibleFromMs = toTimelineMs(ranges, playedFromMs);
+    const time = startTime + (playedFromMs - toPlayed(fromMs)) / 1000;
+    const clock: ClipClock = {
+      startTime: time,
+      startMs: audibleFromMs - offsetMs,
+      ranges: ranges.map((r, i) => {
+        const rangeStartMs = r.startMs - offsetMs;
+        // What repeats has whole samples.
+        const durationMs = loop
+          ? (clip.segments[i].endSample / clip.sampleRate) * 1000
+          : r.endMs - r.startMs;
+        return { startMs: rangeStartMs, endMs: rangeStartMs + durationMs };
+      }),
+      loop,
+    };
     const { input, followers } = connectTrack(preparedTrack, destination, clock);
     for (const follower of followers) follower.scheduleUntil(untilTime);
 
     const { sampleRate } = destination.context;
     const latency = getLatency(sound.effects, sampleRate);
     const sourceTime = time - latency;
-    const playedEndMs = Math.min(endMs, range.endMs);
     const sources = loop
-      ? [startLoop(input, clip.getAudioBuffer(), sourceTime, (audibleFromMs - startMs) / 1000)]
-      : startSegments(input, clip, sourceTime, {
-          startMs: audibleFromMs - startMs,
-          endMs: playedEndMs - startMs,
-        });
+      ? [startLoop(input, clip.getAudioBuffer(), sourceTime, playedFromMs / 1000)]
+      : startSegments(
+          input,
+          clip,
+          sourceTime,
+          ranges.map((r) => ({
+            startMs: Math.max(r.startMs, audibleFromMs) - startMs,
+            endMs: Math.min(r.endMs, endMs) - startMs,
+          })),
+        );
     if (!loop && latency > 0) {
       // The effects only output the audio that they have delayed while they get more.
       const silence = createSilence(destination.context, latency + BLOCK_SAMPLES / sampleRate);
       silence.connect(input);
-      silence.start(roundToSample(sourceTime + (playedEndMs - audibleFromMs) / 1000, sampleRate));
+      const playedMs = toPlayed(endMs) - playedFromMs;
+      silence.start(roundToSample(sourceTime + playedMs / 1000, sampleRate));
       sources.push(silence);
     }
     const effectIds = sound.effects.map(({ id }) => id);
@@ -212,32 +233,41 @@ function roundToSample(seconds: number, sampleRate: number): number {
   return Math.round(seconds * sampleRate) / sampleRate;
 }
 
-/** Plays a range of the clip. Everything starts on exact samples, so joins are clean. */
+/**
+ * Plays ranges of the clip one right after another, without the ones that are empty. Everything
+ * starts on exact samples, so joins are clean.
+ */
 function startSegments(
   input: AudioNode,
   { sampleRate, segments }: Clip,
   time: number,
-  { startMs, endMs }: TimeRange,
+  ranges: readonly TimeRange[],
 ): AudioBufferSourceNode[] {
   const startTime = roundToSample(time, input.context.sampleRate);
-  const rangeStart = Math.round((startMs / 1000) * sampleRate);
-  const rangeEnd = Math.round((endMs / 1000) * sampleRate);
 
   const sources: AudioBufferSourceNode[] = [];
-  let position = 0;
-  for (const { source: buffer, startSample, endSample } of segments) {
-    const from = Math.max(position, rangeStart);
-    const to = Math.min(position + endSample - startSample, rangeEnd);
-    if (to > from) {
-      const source = createSource(input, buffer);
-      source.start(
-        startTime + (from - rangeStart) / sampleRate,
-        (startSample + from - position) / sampleRate,
-        (to - from) / sampleRate,
-      );
-      sources.push(source);
+  let playedSamples = 0;
+  for (const { startMs, endMs } of ranges) {
+    const rangeStart = Math.round((startMs / 1000) * sampleRate);
+    const rangeEnd = Math.round((endMs / 1000) * sampleRate);
+    if (rangeEnd <= rangeStart) continue;
+
+    let position = 0;
+    for (const { source: buffer, startSample, endSample } of segments) {
+      const from = Math.max(position, rangeStart);
+      const to = Math.min(position + endSample - startSample, rangeEnd);
+      if (to > from) {
+        const source = createSource(input, buffer);
+        source.start(
+          startTime + (playedSamples + from - rangeStart) / sampleRate,
+          (startSample + from - position) / sampleRate,
+          (to - from) / sampleRate,
+        );
+        sources.push(source);
+      }
+      position += endSample - startSample;
     }
-    position += endSample - startSample;
+    playedSamples += rangeEnd - rangeStart;
   }
   return sources;
 }

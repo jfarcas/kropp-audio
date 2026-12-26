@@ -169,6 +169,30 @@ describe('looping the selection', () => {
   });
 });
 
+describe('skipping the gaps of the selection', () => {
+  it.each([
+    { checked: false, playsGap: true },
+    { checked: true, playsGap: false },
+  ])('plays the gap: $playsGap, with the box checked: $checked', async ({ checked, playsGap }) => {
+    const track = await openFile('a.wav');
+    track.addSelection(0, 200);
+    track.addSelection(700, 900);
+    const box = find<HTMLInputElement>('#skip-gaps');
+    expect(box.checked).toBe(false);
+    if (checked) box.click();
+    const positions: number[] = [];
+    engine.on('playback:time', ({ timeMs }) => positions.push(timeMs));
+
+    button('btn-play-selection').click();
+    // Firefox can need 2 seconds to start the audio for the first time.
+    await vi.waitFor(() => expect(status()).toBe('Finished'), { timeout: 10_000 });
+
+    expect(positions.some((ms) => ms > 700)).toBe(true);
+    expect(positions.some((ms) => ms > 250 && ms < 650)).toBe(playsGap);
+    if (checked) box.click();
+  });
+});
+
 describe('loading', () => {
   it('loads a track from a URL', async () => {
     const url = URL.createObjectURL(createWAV(500));

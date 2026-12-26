@@ -552,6 +552,7 @@ engine.on('playback:time', (timeMs) => {
 
 // Reproducir selección
 engine.playSelection();
+engine.playSelection({ skipGaps: true }); // solo las regiones, sin lo que hay entre ellas
 
 // Recortar (mantener solo la selección)
 track.trimToSelection();

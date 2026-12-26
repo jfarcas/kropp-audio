@@ -18,8 +18,10 @@ import { measureCompressor } from './effect-nodes';
 import type { Effect } from './effects';
 import type { IEventBus } from './event-bus';
 import { EventBus } from './event-bus';
+import { mergeIntervals } from './merge-intervals';
 import { createMixdown } from './mixdown';
 import { PeakProvider } from './peak-provider';
+import { getDurationMs, getPlayedRanges, toPlayedMs, toTimelineMs } from './played-ranges';
 import type { Region } from './region';
 import { Timeline } from './timeline';
 import { Track, type TrackOwner } from './track';
@@ -91,6 +93,8 @@ type EventBusMap = KroppAudioEvents & Record<string, unknown>;
 
 interface Playback {
   range: TimeRange;
+  /** Parts of the range that are skipped. */
+  gaps: readonly TimeRange[];
   loop: boolean;
   /** The range ends where the timeline ends, also if its duration changes. */
   untilTimelineEnd: boolean;
@@ -420,8 +424,8 @@ export class KroppAudioEngine {
   }
 
   /**
-   * Plays from the start of the first selected region of a track to the end of the last one. The
-   * other tracks also sound.
+   * Plays from the start of the first selected region of a track to the end of the last one. With
+   * `skipGaps`, only the regions. The other tracks also sound.
    */
   async playSelection(options?: PlaySelectionOptions): Promise<void> {
     const trackId = options?.trackId;
@@ -431,19 +435,31 @@ export class KroppAudioEngine {
     const clip = track?.getClip();
     if (!track || !clip) return;
 
-    const regions = track.getSelectedRegions();
     const offsetMs = clip.getOffsetMs();
-    const startMs = offsetMs + Math.min(...regions.map((r) => r.startMs));
-    const endMs = offsetMs + Math.max(...regions.map((r) => r.endMs));
-    const range = {
-      startMs: Math.max(0, startMs),
-      endMs: Math.min(endMs, offsetMs + clip.durationMs),
-    };
-    if (range.endMs <= range.startMs) return;
+    const clipEndMs = offsetMs + clip.durationMs;
+    const regions = mergeIntervals(
+      track
+        .getSelectedRegions()
+        .map((r) => [
+          this.alignToSample(Math.max(0, offsetMs + r.startMs)),
+          this.alignToSample(Math.min(offsetMs + r.endMs, clipEndMs)),
+        ]),
+    );
+    if (regions.length === 0) return;
+
+    const range = { startMs: regions[0][0], endMs: regions[regions.length - 1][1] };
+    const gaps = regions
+      .slice(1)
+      .map(([startMs], i) => ({ startMs: regions[i][1], endMs: startMs }));
 
     await this.resumeAudioContext();
     this.stopPlayback();
-    this.startPlayback({ range, loop: options?.loop });
+    this.startPlayback({ range, gaps: options?.skipGaps ? gaps : [], loop: options?.loop });
+  }
+
+  /** The regions have whole samples, so each one starts exactly where the previous one ends. */
+  private alignToSample(timeMs: number): number {
+    return (Math.round((timeMs / 1000) * this.sampleRate) / this.sampleRate) * 1000;
   }
 
   /**
@@ -505,6 +521,7 @@ export class KroppAudioEngine {
 
   private schedulePlayback({
     range,
+    gaps = [],
     loop = false,
     untilTimelineEnd = false,
   }: PlaybackOptions): void {
@@ -516,10 +533,12 @@ export class KroppAudioEngine {
     const tracksOutput = context.createGain();
     tracksOutput.connect(output);
 
-    const prepared = this.prepareTracks({ range, loop });
+    const schedule = { range, gaps, loop };
+    const prepared = this.prepareTracks(schedule);
     const startTime = this.getEarliestStart(prepared, START_MARGIN_SECONDS);
     this.playback = {
       range,
+      gaps,
       loop,
       untilTimelineEnd,
       startTime,
@@ -528,7 +547,7 @@ export class KroppAudioEngine {
       output,
       tracksOutput,
       replacedAt: startTime,
-      scheduledTracks: startTracks(prepared, tracksOutput, { range, loop }, { startTime }),
+      scheduledTracks: startTracks(prepared, tracksOutput, schedule, { startTime }),
       timer: setInterval(() => this.updatePlayback(), 16),
     };
   }
@@ -544,7 +563,7 @@ export class KroppAudioEngine {
 
   /** Replaces what is sounding with the current audio of the tracks, without a gap. */
   private refreshPlayback(playback: Playback): void {
-    const { loop, untilTimelineEnd, output } = playback;
+    const { gaps, loop, untilTimelineEnd, output } = playback;
     const range = untilTimelineEnd
       ? { ...playback.range, endMs: this.timeline.durationMs }
       : playback.range;
@@ -552,15 +571,11 @@ export class KroppAudioEngine {
     const tracksOutput = new GainNode(this.getAudioContext(), { gain: 0 });
     tracksOutput.connect(output);
 
-    const prepared = this.prepareTracks({ range, loop });
+    const schedule = { range, gaps, loop };
+    const prepared = this.prepareTracks(schedule);
     const startTime = this.getEarliestStart(prepared, CHANGE_MARGIN_SECONDS);
     const fromMs = this.getPlaybackPosition(playback, startTime);
-    const scheduledTracks = startTracks(
-      prepared,
-      tracksOutput,
-      { range, loop },
-      { startTime, fromMs },
-    );
+    const scheduledTracks = startTracks(prepared, tracksOutput, schedule, { startTime, fromMs });
 
     const replaceAt = startTime + Math.min(MAX_WARM_UP_SECONDS, getMixWarmUpSeconds(prepared));
     const replacedAt = replaceAt + REPLACEMENT_SECONDS;
@@ -601,12 +616,13 @@ export class KroppAudioEngine {
   }
 
   private getPlaybackPosition(
-    { range, loop, startTime, fromMs }: Playback,
+    { range, gaps, loop, startTime, fromMs }: Playback,
     contextTime = this.getAudioContext().currentTime,
   ): number {
-    const positionMs = fromMs + (contextTime - startTime) * 1000;
-    const elapsedMs = Math.max(0, positionMs - range.startMs);
-    return range.startMs + (loop ? elapsedMs % (range.endMs - range.startMs) : elapsedMs);
+    const ranges = getPlayedRanges({ range, gaps });
+    const playedMs = toPlayedMs(ranges, fromMs) + (contextTime - startTime) * 1000;
+    const elapsedMs = Math.max(0, playedMs);
+    return toTimelineMs(ranges, loop ? elapsedMs % getDurationMs(ranges) : elapsedMs);
   }
 
   private stopPlayback(): void {

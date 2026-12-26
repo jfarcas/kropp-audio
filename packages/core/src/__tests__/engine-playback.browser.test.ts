@@ -851,6 +851,127 @@ describe('KroppAudioEngine playback in a real browser', () => {
       });
     });
 
+    describe('skipping the gaps', () => {
+      const isSelected = ({ playheadMs }: Sound) =>
+        (playheadMs >= 100 && playheadMs <= 300) || (playheadMs >= 600 && playheadMs <= 800);
+      /** Right after a jump, what is heard can still be from before it. */
+      const isSettled = ({ playheadMs }: Sound) =>
+        (playheadMs > 150 && playheadMs < 300) || (playheadMs > 650 && playheadMs < 800);
+
+      function addSelectedRamp(): Track {
+        const track = addRamp();
+        track.addSelection(600, 800);
+        track.addSelection(100, 200);
+        track.addSelection(150, 300);
+        return track;
+      }
+
+      it('plays only the selected regions, in the order of the timeline', async () => {
+        addSelectedRamp();
+        const context = output.context;
+        let endTime = 0;
+        const ended = new Promise<void>((resolve) =>
+          engine.once('playback:ended', () => {
+            endTime = context.currentTime;
+            resolve();
+          }),
+        );
+
+        await engine.playSelection({ skipGaps: true });
+        const startTime = context.currentTime;
+        const sounds = await listen(350);
+        await ended;
+
+        expectStartAt(sounds, 100);
+        expect(sounds.every(isSelected)).toBe(true);
+        expect(sounds.some((s) => s.playheadMs > 600)).toBe(true);
+        for (const s of sounds.filter(isSettled)) expectClose(s.sourceMs, s.playheadMs);
+        expectClose((endTime - startTime) * 1000, 400);
+      });
+
+      it('repeats only the selected regions in a loop', async () => {
+        addSelectedRamp();
+
+        await engine.playSelection({ skipGaps: true, loop: true });
+        const sounds = await listen(1000);
+
+        const restarts = sounds.filter((s, i) => i > 0 && s.playheadMs < sounds[i - 1].playheadMs);
+        expect(restarts.length).toBeGreaterThanOrEqual(2);
+        expect(sounds.every(isSelected)).toBe(true);
+        const settled = sounds.filter(isSettled);
+        for (const s of settled.slice(-20)) expectClose(s.sourceMs, s.playheadMs);
+      });
+
+      it('goes on from the same place after a change in another track', async () => {
+        addSelectedRamp();
+        const other = addConstant(0.5);
+        await engine.playSelection({ skipGaps: true });
+        await listen(50);
+
+        engine.removeTrack(other.id);
+        const sounds = await listen(300);
+
+        expect(sounds.every(isSelected)).toBe(true);
+        const last = sounds.filter(isSettled).at(-1);
+        expect(last?.playheadMs).toBeGreaterThan(650);
+        expectClose(last?.sourceMs ?? 0, last?.playheadMs ?? 0);
+      });
+
+      it('is paused where it is on the timeline', async () => {
+        addSelectedRamp();
+        await engine.playSelection({ skipGaps: true });
+        await listen(280);
+
+        engine.pause();
+
+        const { playheadMs } = engine.getTimeline();
+        expect(playheadMs).toBeGreaterThan(600);
+        expect(playheadMs).toBeLessThan(800);
+      });
+
+      it('plays a single region as without gaps', async () => {
+        const track = addRamp(1000);
+        track.setSelection(300, 600);
+
+        await engine.playSelection({ skipGaps: true });
+        const sounds = await listen(200);
+
+        expectStartAt(sounds, 1300);
+        const last = sounds[sounds.length - 1];
+        expectClose(last.sourceMs, last.playheadMs - 1000);
+      });
+
+      it('leaves out the regions without audio', async () => {
+        const track = addRamp();
+        track.addSelection(700, 1000);
+        track.addSelection(2000, 3000);
+
+        await engine.playSelection({ skipGaps: true });
+        const sounds = await listen(100);
+
+        expectStartAt(sounds, 700);
+      });
+
+      it('does nothing when the selection contains no audio', async () => {
+        addRamp().setSelection(2000, 3000);
+
+        await engine.playSelection({ skipGaps: true });
+
+        expect(engine.isPlaying).toBe(false);
+      });
+    });
+
+    it('plays the gaps between the regions by default', async () => {
+      const track = addRamp();
+      track.addSelection(100, 200);
+      track.addSelection(700, 800);
+
+      await engine.playSelection();
+      const sounds = await listen(300);
+
+      expect(sounds.some((s) => s.playheadMs > 250 && s.playheadMs < 650)).toBe(true);
+    });
+
     it('plays the selection of the given track', async () => {
       addRamp().setSelection(100, 300);
       const chosen = addRamp();

@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.23.0: `playSelection({ skipGaps: true })` reproduce solo las regiones seleccionadas, una detrás de otra, y se puede combinar con `loop`. Las demás pistas también saltan lo que hay entre ellas. Suena igual que después de recortar, salvo los fades, que siguen en los extremos del clip. Por defecto se sigue reproduciendo desde la primera región hasta la última.
+- Demo: la casilla «Skip gaps» reproduce solo las regiones seleccionadas al pulsar «Play Sel.».
 - `@kropp-audio/core` 0.22.0: `track.getEdit()` describe con datos los cortes y los fades de una pista, para repetirlos fuera del navegador. Los tiempos son siempre los del audio original, también si la pista une varios archivos y uno se ha cortado entero. Falla si la pista tiene volumen, pan, automatización o efectos activos, que no puede describir.
 - `@kropp-audio/core` 0.22.0: `Clip.originalDurationMs`, `Clip.originalNumberOfSamples` y `Clip.getOriginalRanges()`, y `sourceOffset` en cada trozo de un clip: dónde empieza su audio dentro del original.
 - `@kropp-audio/core` 0.20.0: evento `track:count-high` al pasar de 16 pistas, con las que hay (`count`) y las recomendadas (`recommendedMax`). No es un límite: se pueden seguir añadiendo. Avisa una sola vez al añadir varias seguidas, y no al deshacer ni al rehacer.

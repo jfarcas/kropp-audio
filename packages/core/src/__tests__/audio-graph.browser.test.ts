@@ -480,6 +480,140 @@ describe('audio graph', () => {
     });
   });
 
+  describe('gaps', () => {
+    const schedule = {
+      range: { startMs: 100, endMs: 900 },
+      gaps: [
+        { startMs: 300, endMs: 400 },
+        { startMs: 600, endMs: 700 },
+      ],
+    };
+    const PLAYED_MS = 600;
+    const played = joinSamples([100, 300], [400, 600], [700, 900]);
+
+    function joinSamples(...ranges: [number, number][]): Float32Array {
+      return Float32Array.from(
+        ranges.flatMap(([startMs, endMs]) => [
+          ...rampSamples.subarray(samplesIn(startMs), samplesIn(endMs)),
+        ]),
+      );
+    }
+
+    /** What sounds if the gaps, and what is outside the range, are cut. */
+    function trimToSchedule(track: Track): Track {
+      const offsetMs = track.getClip()?.getOffsetMs() ?? 0;
+      for (const [startMs, endMs] of [
+        [100, 300],
+        [400, 600],
+        [700, 900],
+      ]) {
+        track.addSelection(startMs - offsetMs, endMs - offsetMs);
+      }
+      track.trim();
+      track.setOffset(0);
+      return track;
+    }
+
+    async function renderSchedule(track: Track, loop = false): Promise<Float32Array> {
+      const prepared = prepareTracks([track], { ...schedule, loop }, { sampleRate: SAMPLE_RATE });
+      return renderPrepared(prepared, { ...schedule, loop });
+    }
+
+    async function renderPrepared(
+      prepared: ReturnType<typeof prepareTracks>,
+      options: TrackSchedule,
+    ): Promise<Float32Array> {
+      const startTime = getLeadSeconds(prepared, SAMPLE_RATE);
+      const length = Math.round(startTime * SAMPLE_RATE) + samplesIn(PLAYED_MS);
+      const context = new OfflineAudioContext(2, length, SAMPLE_RATE);
+      startTracks(prepared, context.destination, options, { startTime });
+      const rendered = await context.startRendering();
+      return rendered.getChannelData(0).slice(-samplesIn(PLAYED_MS));
+    }
+
+    it('are skipped, without silence between the parts', async () => {
+      const result = await render([createTrack(ramp)], PLAYED_MS, schedule);
+
+      expectSamples(result.getChannelData(0), played);
+    });
+
+    it('are skipped when it starts from a position within the range', async () => {
+      const result = await render([createTrack(ramp)], 300, schedule, 500);
+
+      expectSamples(result.getChannelData(0), joinSamples([500, 600], [700, 900]));
+    });
+
+    it.each([
+      { place: 'in a gap', offsetMs: 350, silenceMs: 200, sound: [50, 250] },
+      { place: 'in a part that sounds', offsetMs: 450, silenceMs: 250, sound: [0, 150] },
+    ])('keep in time a track that starts $place', async ({ offsetMs, silenceMs, sound }) => {
+      const result = await render([createTrack(ramp, offsetMs)], PLAYED_MS, schedule);
+
+      const samples = result.getChannelData(0);
+      const [startMs, endMs] = sound;
+      expectSamples(samples.slice(0, samplesIn(silenceMs)), new Float32Array(samplesIn(silenceMs)));
+      expectSamples(
+        samples.slice(samplesIn(silenceMs), samplesIn(silenceMs + endMs - startMs)),
+        joinSamples([startMs, endMs]),
+      );
+    });
+
+    it('leave out a track that only sounds in them', () => {
+      const short = createConstantAudioBuffer({ length: samplesIn(50), sampleRate: SAMPLE_RATE });
+
+      const prepared = prepareTracks([createTrack(short, 320)], schedule, {
+        sampleRate: SAMPLE_RATE,
+      });
+
+      expect(prepared).toEqual([]);
+    });
+
+    it.each<[string, (track: Track) => void]>([
+      ['automation', shapeTrack],
+      ['a filter', (track) => track.addEffect('eq', { low: 6, high: -6 })],
+      ['a compressor', (track) => track.addEffect('compressor')],
+    ])('sound like cutting them, with %s', async (_name, change) => {
+      const [track, trimmed] = [createTrack(ramp), createTrack(ramp)];
+      for (const t of [track, trimmed]) change(t);
+
+      const actual = await renderSchedule(track);
+
+      trimToSchedule(trimmed);
+      const range = { startMs: 0, endMs: PLAYED_MS };
+      const prepared = prepareTracks([trimmed], { range }, { sampleRate: SAMPLE_RATE });
+      const expected = await renderPrepared(prepared, { range });
+      expect(getLevel(actual)).toBeGreaterThan(-40);
+      expect(getLargestDifference(actual, expected)).toBeLessThan(1e-4);
+    });
+
+    function shapeTrack(track: Track): void {
+      track.addVolumePoint(200, 1);
+      track.addVolumePoint(500, 0.2);
+      track.addVolumePoint(800, 0.8);
+    }
+
+    it('are skipped in every pass of a loop', async () => {
+      const result = await render([createTrack(ramp)], 3 * PLAYED_MS, { ...schedule, loop: true });
+
+      expectSamples(result.getChannelData(0), Float32Array.from([...played, ...played, ...played]));
+    });
+
+    it('keep the automation in time in every pass of a loop', async () => {
+      const track = createTrack(ramp);
+      shapeTrack(track);
+      const once = await renderSchedule(track);
+
+      const result = await render([track], 3 * PLAYED_MS, { ...schedule, loop: true });
+
+      const samples = result.getChannelData(0);
+      for (const pass of [0, 1, 2]) {
+        const start = samplesIn(pass * PLAYED_MS);
+        const heard = samples.subarray(start, start + samplesIn(PLAYED_MS));
+        expect(getLargestDifference(heard, once)).toBeLessThan(1e-4);
+      }
+    });
+  });
+
   describe('changes while it sounds', () => {
     const range = { startMs: 0, endMs: 1000 };
     const tone = createToneAudioBuffer({

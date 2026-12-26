@@ -21,6 +21,7 @@ const loadingText = document.getElementById('loading-text') as HTMLSpanElement;
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnPlaySelection = document.getElementById('btn-play-selection') as HTMLButtonElement;
 const loopSelection = document.getElementById('loop-selection') as HTMLInputElement;
+const skipGaps = document.getElementById('skip-gaps') as HTMLInputElement;
 const btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
 const btnStop = document.getElementById('btn-stop') as HTMLButtonElement;
 const masterVolumeSlider = document.getElementById('master-volume') as HTMLInputElement;
@@ -799,7 +800,12 @@ urlForm.addEventListener('submit', async (e) => {
 btnPlay.addEventListener('click', () => engine?.play());
 btnPlaySelection.addEventListener('click', (e) => {
   const trackId = getActiveTrack()?.id;
-  if (trackId) engine?.playSelection({ trackId, loop: loopSelection.checked || e.shiftKey });
+  if (!trackId) return;
+  engine?.playSelection({
+    trackId,
+    loop: loopSelection.checked || e.shiftKey,
+    skipGaps: skipGaps.checked,
+  });
 });
 btnPause.addEventListener('click', () => engine?.pause());
 btnStop.addEventListener('click', () => engine?.stop());

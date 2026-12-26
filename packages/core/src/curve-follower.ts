@@ -1,4 +1,6 @@
 import { type Curve, getCurveValue, isConstant } from './curve';
+import { getDurationMs } from './played-ranges';
+import type { TimeRange } from './types';
 
 /** The browser processes the audio in blocks of this size. */
 export const BLOCK_SAMPLES = 128;
@@ -25,15 +27,27 @@ export interface ClipClock {
   /** Time of the context at which `startMs` sounds. */
   startTime: number;
   startMs: number;
-  /** The part of the clip that repeats after reaching its end. */
-  loop?: { startMs: number; endMs: number };
+  /** The parts of the clip that sound, one right after another. `startMs` is in one of them. */
+  ranges: readonly TimeRange[];
+  /** The ranges repeat after the end of the last one. */
+  loop: boolean;
+}
+
+/** A range of the clip in the first pass of a loop, or in the only one. */
+interface Piece {
+  /** Time of the context at which the range starts to sound. */
+  time: number;
+  /** Time at which the clip would have started, to sound in the range as it does. */
+  clipStart: number;
 }
 
 /** Makes a parameter of a node follow a curve while the clip sounds. */
 export class CurveFollower {
   private param: AudioParam;
   private curve: Curve;
-  private clock: ClipClock;
+  private loop: boolean;
+  private pieces: Piece[];
+  private passSeconds: number;
   private changesAtOnce: boolean;
   private sampleRate: number;
   private scheduledUntil: number;
@@ -50,8 +64,10 @@ export class CurveFollower {
     this.changesAtOnce = changesAtOnce;
     this.param = param;
     this.curve = curve;
-    this.clock = clock;
     this.sampleRate = sampleRate;
+    this.loop = clock.loop;
+    this.pieces = this.getPieces(clock);
+    this.passSeconds = getDurationMs(clock.ranges) / 1000;
     this.scheduledUntil = this.toEventTime(clock.startTime);
     this.lastValue = this.getValueAt(this.scheduledUntil);
     param.setValueAtTime(this.lastValue, this.scheduledUntil);
@@ -123,22 +139,40 @@ export class CurveFollower {
     return this.change.difference * Math.max(0, 1 - progress);
   }
 
-  /** The time of the start of the clip in the pass of the loop that sounds at a time. */
-  private getPassAt(time: number): { startTime: number; endTime: number } {
-    const { startTime, startMs, loop } = this.clock;
+  private getPieces({ startTime, startMs, ranges }: ClipClock): Piece[] {
+    const first = Math.max(0, ranges.filter((range) => range.startMs <= startMs).length - 1);
     const clipStart = this.toSample(startTime) - this.toSample(startMs / 1000);
-    if (!loop) return { startTime: clipStart, endTime: Number.POSITIVE_INFINITY };
+    const playedMs = getDurationMs(ranges.slice(0, first));
+    let time = clipStart + this.toSample(ranges[first].startMs / 1000) - playedMs / 1000;
+    return ranges.map((range) => {
+      const piece = { time, clipStart: time - this.toSample(range.startMs / 1000) };
+      time += (range.endMs - range.startMs) / 1000;
+      return piece;
+    });
+  }
 
-    const loopSeconds = (loop.endMs - loop.startMs) / 1000;
-    const loopStart = clipStart + this.toSample(loop.startMs / 1000);
-    const getPassStart = (pass: number) => loopStart + pass * loopSeconds;
-    let pass = Math.max(0, Math.floor((time - loopStart) / loopSeconds));
-    // Its events can be a bit before it.
-    if (time >= this.toEventTime(getPassStart(pass + 1))) pass++;
-    return {
-      startTime: clipStart + pass * loopSeconds,
-      endTime: this.toEventTime(getPassStart(pass + 1)),
-    };
+  /** The time of the start of the clip for the range that sounds at a time, and when it ends. */
+  private getPassAt(time: number): { startTime: number; endTime: number } {
+    const pieces = this.pieces;
+    const passSeconds = this.passSeconds;
+    const getPassStart = (pass: number) => pieces[0].time + pass * passSeconds;
+    let pass = 0;
+    if (this.loop) {
+      pass = Math.max(0, Math.floor((time - pieces[0].time) / passSeconds));
+      // Its events can be a bit before it.
+      if (time >= this.toEventTime(getPassStart(pass + 1))) pass++;
+    }
+
+    const passTime = pass * passSeconds;
+    let index = pieces.length - 1;
+    while (index > 0 && time < this.toEventTime(pieces[index].time + passTime)) index--;
+
+    const startTime = pieces[index].clipStart + passTime;
+    if (index < pieces.length - 1) {
+      return { startTime, endTime: this.toEventTime(pieces[index + 1].time + passTime) };
+    }
+    const endTime = this.loop ? this.toEventTime(getPassStart(pass + 1)) : Number.POSITIVE_INFINITY;
+    return { startTime, endTime };
   }
 
   /** Schedules the pieces between two times of a pass, whose clip starts at `clipStart`. */

@@ -66,6 +66,8 @@ export interface PlaySelectionOptions {
   trackId?: string;
   /** Repeats the selection until playback is stopped. */
   loop?: boolean;
+  /** Plays only the selected regions, one right after another. The other tracks also skip. */
+  skipGaps?: boolean;
 }
 
 export interface ExportOptions {

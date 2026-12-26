@@ -49,7 +49,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.4.2 | P0 | Recortar: mantener solo las regiones seleccionadas (una o varias) | ✅ |  |
 | 1.4.3 | P1 | Dividir en el punto del cursor | ✅ | `engine.splitAtPlayhead(trackId)` |
 | 1.4.4 | P0 | Undo/Redo de operaciones de corte | ✅ |  |
-| 1.4.5 | P1 | Vista previa de la selección antes de cortar | ✅ | `playSelection()`, con repetición opcional. En la demo, con la casilla «Loop selection» |
+| 1.4.5 | P1 | Vista previa de la selección antes de cortar | ✅ | `playSelection()`, con repetición opcional y sin lo que hay entre las regiones si se pide. En la demo, con las casillas «Loop selection» y «Skip gaps» |
 | 1.4.6 | P2 | Snap to zero-crossing al cortar | ❌ | Fuera del plan |
 | 1.4.7 | P0 | Undo/Redo de operaciones multi-región como acción atómica | ✅ |  |
 | 1.5.1 | P0 | Play/Pause toggle | ✅ |  |
