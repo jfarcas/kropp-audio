@@ -1,6 +1,18 @@
+import type { Fades } from './fade';
+
 export interface TimeRange {
   startMs: number;
   endMs: number;
+}
+
+/** The cuts and fades of a track as plain data, to repeat them somewhere else. */
+export interface AudioEdit {
+  /** Duration of the original audio. */
+  sourceDurationMs: number;
+  /** What is kept, in playback order and in time of the original audio. `endMs` is exclusive. */
+  segments: TimeRange[];
+  /** They apply to the result, not to each segment. */
+  fades: Fades;
 }
 
 export type RegionType = 'selection' | 'marker' | 'loop';

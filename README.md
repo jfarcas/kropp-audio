@@ -86,6 +86,21 @@ They work while the canvas has the focus:
 | Left and right arrows | Scroll the timeline |
 | Tab and Shift + Tab | Go through the regions, and then leave the editor |
 
+## Producing the file outside the browser
+
+`track.getEdit()` describes the cuts and fades of a track as plain data, so an application can send them to its own backend. The library never calls one.
+
+```ts
+track.getEdit();
+// {
+//   sourceDurationMs: 600000,
+//   segments: [{ startMs: 60000, endMs: 120000 }, { startMs: 300000, endMs: 390000 }],
+//   fades: { fadeInMs: 2000, fadeInCurve: 'linear', fadeOutMs: 0, fadeOutCurve: 'linear' },
+// }
+```
+
+`segments` is what is kept, in time of the original audio. The fades apply to the result. It throws if the track has volume, pan, automation or active effects, because an edit cannot describe them.
+
 ## Demo
 
 ```bash

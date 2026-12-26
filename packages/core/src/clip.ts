@@ -11,6 +11,8 @@ export interface SampleRange {
 /** A stretch of the source audio. */
 export interface ClipSegment extends SampleRange {
   readonly source: AudioBuffer;
+  /** Sample of the original audio where the source starts. It is not 0 only in joined clips. */
+  readonly sourceOffset: number;
 }
 
 /**
@@ -23,6 +25,8 @@ export class Clip {
   readonly numberOfSamples: number;
   /** The first source of a joined clip. Each segment has its own `source`. */
   readonly sourceBuffer: AudioBuffer;
+  /** Length of the audio before any cut, with all the sources of a joined clip. */
+  readonly originalNumberOfSamples: number;
   private offsetMs: number;
 
   constructor(
@@ -32,13 +36,20 @@ export class Clip {
       id?: string;
       /** Without `source`, they belong to `sourceBuffer`. */
       segments?: readonly (SampleRange & Partial<ClipSegment>)[];
+      /** The length of `sourceBuffer` by default. */
+      originalNumberOfSamples?: number;
     },
   ) {
     this.sourceBuffer = sourceBuffer;
+    this.originalNumberOfSamples = options?.originalNumberOfSamples ?? sourceBuffer.length;
     this.offsetMs = options?.offsetMs ?? 0;
     this.id = options?.id ?? crypto.randomUUID();
     const segments = options?.segments ?? [{ startSample: 0, endSample: sourceBuffer.length }];
-    this.segments = segments.map((segment) => ({ source: sourceBuffer, ...segment }));
+    this.segments = segments.map((segment) => ({
+      source: sourceBuffer,
+      sourceOffset: 0,
+      ...segment,
+    }));
     this.numberOfSamples = this.segments.reduce((sum, s) => sum + s.endSample - s.startSample, 0);
   }
 
@@ -49,14 +60,29 @@ export class Clip {
     if (clips.some((clip) => clip.sampleRate !== first.sampleRate)) {
       throw new Error('Clips with different sample rates cannot be joined');
     }
+    let originalNumberOfSamples = 0;
+    const segments: ClipSegment[] = [];
+    for (const clip of clips) {
+      for (const segment of clip.segments) {
+        const sourceOffset = originalNumberOfSamples + segment.sourceOffset;
+        segments.push({ ...segment, sourceOffset });
+      }
+      originalNumberOfSamples += clip.originalNumberOfSamples;
+    }
     return new Clip(first.sourceBuffer, {
       offsetMs: first.offsetMs,
-      segments: clips.flatMap((clip) => clip.segments),
+      segments,
+      originalNumberOfSamples,
     });
   }
 
   get durationMs(): number {
     return (this.numberOfSamples / this.sampleRate) * 1000;
+  }
+
+  /** Duration of the audio before any cut, with all the sources of a joined clip. */
+  get originalDurationMs(): number {
+    return (this.originalNumberOfSamples / this.sampleRate) * 1000;
   }
 
   get sampleRate(): number {
@@ -94,6 +120,20 @@ export class Clip {
       }
     }
     return buffer;
+  }
+
+  /** What the clip keeps, in playback order and in time of the original audio. */
+  getOriginalRanges(): TimeRange[] {
+    const ranges: { start: number; end: number }[] = [];
+    for (const { sourceOffset, startSample, endSample } of this.segments) {
+      const start = sourceOffset + startSample;
+      const end = sourceOffset + endSample;
+      const last = ranges.at(-1);
+      if (last?.end === start) last.end = end;
+      else ranges.push({ start, end });
+    }
+    const toMs = (sample: number) => (sample / this.sampleRate) * 1000;
+    return ranges.map(({ start, end }) => ({ startMs: toMs(start), endMs: toMs(end) }));
   }
 
   getOffsetMs(): number {
@@ -142,11 +182,15 @@ export class Clip {
         const startSample = Math.max(range.startSample + toSource, segment.startSample);
         const endSample = Math.min(range.endSample + toSource, segment.endSample);
         if (endSample > startSample) {
-          segments.push({ source: segment.source, startSample, endSample });
+          segments.push({ ...segment, startSample, endSample });
         }
         position += segment.endSample - segment.startSample;
       }
     }
-    return new Clip(this.sourceBuffer, { offsetMs: this.offsetMs, segments });
+    return new Clip(this.sourceBuffer, {
+      offsetMs: this.offsetMs,
+      segments,
+      originalNumberOfSamples: this.originalNumberOfSamples,
+    });
   }
 }

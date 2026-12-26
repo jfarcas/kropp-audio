@@ -36,6 +36,22 @@ describe('KroppAudioEngine history', () => {
     expect(track.getClip()).toBe(edited);
   });
 
+  it('gives the edit of each step', () => {
+    const whole = track.getEdit();
+    track.setSelection(1000, 2000);
+    track.cut();
+    track.setFadeIn(500);
+    const edited = track.getEdit();
+
+    engine.undo();
+    engine.undo();
+    expect(track.getEdit()).toEqual(whole);
+
+    engine.redo();
+    engine.redo();
+    expect(track.getEdit()).toEqual(edited);
+  });
+
   it('undoes and redoes a trim', () => {
     track.setSelection(1000, 4000);
     track.trim();

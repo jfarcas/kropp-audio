@@ -562,6 +562,9 @@ const wavBlob = await engine.exportWAV({
   sampleRate: 44100,
 });
 
+// O describir los cortes y los fades, para generar el archivo en otro sitio
+const edit = track.getEdit(); // { sourceDurationMs, segments, fades }
+
 // Descargar
 const url = URL.createObjectURL(wavBlob);
 // ... (responsabilidad de la app/framework)

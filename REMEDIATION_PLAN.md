@@ -180,7 +180,7 @@ Después de M2 se revisa el resultado. M3 cambió el 26/12/2026, al conocer lo q
 Un PR para cada paso:
 
 - [x] Quitar `ProcessorAdapter`, `LocalProcessor`, la opción `processor` y `@kropp-audio/processor-remote`.
-- [ ] `track.getEdit()`: los trozos que se conservan, en el tiempo del audio original, y los fades. También cuando la pista une varios archivos y uno de ellos se ha cortado entero.
+- [x] `track.getEdit()`: los trozos que se conservan, en el tiempo del audio original, y los fades. También cuando la pista une varios archivos y uno de ellos se ha cortado entero.
 - [ ] `playSelection({ skipGaps: true })`: reproducir solo las regiones seleccionadas.
 - [ ] `engine.addTrackFromMedia({ url, peaks })`: dibujar, reproducir, buscar y seleccionar sin decodificar el audio.
 - [ ] Cortes, deshacer, fades, `getEdit()` y `skipGaps` en esas pistas. Lo que no admiten falla con un error claro.

@@ -294,4 +294,203 @@ describe('Track', () => {
       expect(track.panAutomationPoints.getPoints()).toHaveLength(2);
     });
   });
+
+  describe('getEdit', () => {
+    const SAMPLE_RATE = 44100;
+    const NO_FADES = {
+      fadeInMs: 0,
+      fadeInCurve: 'linear',
+      fadeOutMs: 0,
+      fadeOutCurve: 'linear',
+    };
+
+    function createClip(seconds: number): Clip {
+      const length = seconds * SAMPLE_RATE;
+      return new Clip(createMockAudioBuffer({ length, sampleRate: SAMPLE_RATE }));
+    }
+
+    function createTrackWith(clip: Clip): Track {
+      const track = createTrack();
+      track.setClip(clip);
+      return track;
+    }
+
+    function cut(track: Track, startMs: number, endMs: number): void {
+      track.setSelection(startMs, endMs);
+      track.cut();
+    }
+
+    it('describes audio without cuts as a single segment', () => {
+      expect(createTrackWith(createClip(10)).getEdit()).toEqual({
+        sourceDurationMs: 10_000,
+        segments: [{ startMs: 0, endMs: 10_000 }],
+        fades: NO_FADES,
+      });
+    });
+
+    it('describes what is kept, in the time of the original audio', () => {
+      const track = createTrackWith(createClip(10));
+      track.addSelection(1000, 2000);
+      track.addSelection(5000, 6500);
+      track.trim();
+
+      expect(track.getEdit()).toMatchObject({
+        sourceDurationMs: 10_000,
+        segments: [
+          { startMs: 1000, endMs: 2000 },
+          { startMs: 5000, endMs: 6500 },
+        ],
+      });
+    });
+
+    it('stays in the original time after several cuts, one on top of another', () => {
+      const track = createTrackWith(createClip(10));
+      cut(track, 1000, 3000);
+      cut(track, 500, 2000);
+
+      expect(track.getEdit().segments).toEqual([
+        { startMs: 0, endMs: 500 },
+        { startMs: 4000, endMs: 10_000 },
+      ]);
+    });
+
+    it('describes joined files without cuts as a single segment', () => {
+      const track = createTrackWith(Clip.join([createClip(2), createClip(3)]));
+
+      expect(track.getEdit()).toMatchObject({
+        sourceDurationMs: 5000,
+        segments: [{ startMs: 0, endMs: 5000 }],
+      });
+    });
+
+    it('describes a cut that goes from one joined file to the next', () => {
+      const track = createTrackWith(Clip.join([createClip(2), createClip(3)]));
+      cut(track, 1500, 2500);
+
+      expect(track.getEdit().segments).toEqual([
+        { startMs: 0, endMs: 1500 },
+        { startMs: 2500, endMs: 5000 },
+      ]);
+    });
+
+    it.each([
+      { file: 'first', range: [0, 2000], kept: [[2000, 9000]] },
+      {
+        file: 'middle',
+        range: [2000, 5000],
+        kept: [
+          [0, 2000],
+          [5000, 9000],
+        ],
+      },
+      { file: 'last', range: [5000, 9000], kept: [[0, 5000]] },
+    ])('keeps the original time when the $file joined file is cut out', ({ range, kept }) => {
+      const track = createTrackWith(Clip.join([createClip(2), createClip(3), createClip(4)]));
+      cut(track, range[0], range[1]);
+
+      expect(track.getEdit()).toMatchObject({
+        sourceDurationMs: 9000,
+        segments: kept.map(([startMs, endMs]) => ({ startMs, endMs })),
+      });
+    });
+
+    it('tells apart two joins of the same audio', () => {
+      const clip = createClip(2);
+      const track = createTrackWith(Clip.join([clip, clip]));
+      cut(track, 0, 2000);
+
+      expect(track.getEdit().segments).toEqual([{ startMs: 2000, endMs: 4000 }]);
+    });
+
+    it('describes each half of a split in the original time', () => {
+      const track = createTrackWith(createClip(10));
+      cut(track, 0, 1000);
+      const [before, after] = track.split(3000);
+
+      expect(createTrackWith(before).getEdit().segments).toEqual([{ startMs: 1000, endMs: 4000 }]);
+      expect(createTrackWith(after).getEdit()).toMatchObject({
+        sourceDurationMs: 10_000,
+        segments: [{ startMs: 4000, endMs: 10_000 }],
+      });
+    });
+
+    it('gives the same audio when its segments are kept from the original', () => {
+      const original = Clip.join([createClip(2), createClip(3)]);
+      const track = createTrackWith(original);
+      cut(track, 333.3, 1234.5);
+      cut(track, 700.7, 1999.9);
+
+      const repeated = original.keepRanges(track.getEdit().segments);
+
+      expect(repeated.segments).toEqual(track.getClip()?.segments);
+    });
+
+    it('includes the fades', () => {
+      const track = createTrackWith(createClip(10));
+      track.setFadeIn(2000);
+      track.setFadeOut(1000, 's-curve');
+
+      expect(track.getEdit().fades).toEqual({
+        fadeInMs: 2000,
+        fadeInCurve: 'linear',
+        fadeOutMs: 1000,
+        fadeOutCurve: 's-curve',
+      });
+    });
+
+    it('is a copy that JSON keeps complete', () => {
+      const track = createTrackWith(createClip(10));
+      const edit = track.getEdit();
+      expect(JSON.parse(JSON.stringify(edit))).toEqual(edit);
+
+      edit.fades.fadeInMs = 500;
+      edit.segments[0].startMs = 500;
+      expect(track.getEdit()).toMatchObject({
+        segments: [{ startMs: 0, endMs: 10_000 }],
+        fades: NO_FADES,
+      });
+    });
+
+    it('has no segments when everything has been cut', () => {
+      const track = createTrackWith(createClip(10));
+      cut(track, 0, 10_000);
+
+      expect(track.getEdit()).toMatchObject({ sourceDurationMs: 10_000, segments: [] });
+    });
+
+    it('fails without a clip', () => {
+      expect(() => createTrack().getEdit()).toThrow('No clip loaded');
+    });
+
+    it.each<[string, (track: Track) => void]>([
+      ['volume', (track) => (track.volume = 0.5)],
+      ['pan', (track) => (track.pan = -1)],
+      ['volume automation', (track) => track.addVolumePoint(1000, 0.5)],
+      ['pan automation', (track) => track.addPanPoint(1000, 0.5)],
+      ['normalize effect', (track) => track.addEffect('normalize')],
+    ])('fails instead of leaving out the %s', (name, change) => {
+      const track = createTrackWith(createClip(10));
+      change(track);
+
+      expect(() => track.getEdit()).toThrow(new RegExp(`: ${name}$`));
+    });
+
+    it('names everything it cannot describe', () => {
+      const track = createTrackWith(createClip(10));
+      track.volume = 0.5;
+      track.addEffect('gain');
+
+      expect(() => track.getEdit()).toThrow('volume, gain effect');
+    });
+
+    it('ignores what does not change the sound of the track', () => {
+      const track = createTrackWith(createClip(10));
+      const effect = track.addEffect('gain');
+      track.effects.setBypassed(effect.id, true);
+      track.muted = true;
+      track.solo = true;
+
+      expect(track.getEdit().segments).toEqual([{ startMs: 0, endMs: 10_000 }]);
+    });
+  });
 });

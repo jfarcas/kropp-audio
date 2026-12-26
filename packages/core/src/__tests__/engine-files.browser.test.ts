@@ -55,6 +55,21 @@ describe('KroppAudioEngine.addTrackFromFiles', () => {
     expect(await exportSamples()).toEqual(samples);
   });
 
+  it('describes the edit in the time of the whole recording when a file is cut out', async () => {
+    const track = await engine.addTrackFromFiles(createFiles());
+
+    track.setSelection(FILE_MS, 2 * FILE_MS);
+    engine.cutSelections();
+
+    expect(track.getEdit()).toMatchObject({
+      sourceDurationMs: 3 * FILE_MS,
+      segments: [
+        { startMs: 0, endMs: FILE_MS },
+        { startMs: 2 * FILE_MS, endMs: 3 * FILE_MS },
+      ],
+    });
+  });
+
   it('adds the track in a single undo step', async () => {
     await engine.addTrackFromFiles(createFiles());
 

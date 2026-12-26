@@ -7,7 +7,7 @@ import type { FadeCurve, Fades } from './fade';
 import { mergeIntervals } from './merge-intervals';
 import type { Region } from './region';
 import { RegionManager } from './region-manager';
-import type { TimeRange, TrackConfig, TrackOptions } from './types';
+import type { AudioEdit, TimeRange, TrackConfig, TrackOptions } from './types';
 import type { ApplyEdit, UndoAction } from './undo-stack';
 
 const NO_FADES: Fades = {
@@ -299,6 +299,39 @@ export class Track {
 
     after.setOffsetMs(this.clip.getOffsetMs() + before.durationMs);
     return [before, after];
+  }
+
+  /**
+   * The cuts and fades of the track, so an application can repeat them somewhere else. Mute, solo
+   * and the place on the timeline are not part of it. Throws if the track has other changes to its
+   * sound, which it cannot describe.
+   */
+  getEdit(): AudioEdit {
+    if (!this.clip) throw new Error('No clip loaded');
+
+    const notDescribed = this.getChangesOutsideEdit();
+    if (notDescribed.length > 0) {
+      throw new Error(
+        `An edit only describes cuts and fades. Reset, remove or bypass first: ${notDescribed.join(', ')}`,
+      );
+    }
+    return {
+      sourceDurationMs: this.clip.originalDurationMs,
+      segments: this.clip.getOriginalRanges(),
+      fades: { ...this.fades },
+    };
+  }
+
+  private getChangesOutsideEdit(): string[] {
+    const changes: string[] = [];
+    if (this.volume !== 1) changes.push('volume');
+    if (this.pan !== 0) changes.push('pan');
+    if (this.volumeAutomation.getPoints().length > 0) changes.push('volume automation');
+    if (this.panAutomation.getPoints().length > 0) changes.push('pan automation');
+    for (const { type, bypassed } of this.effectsChain.getAllEffects()) {
+      if (!bypassed) changes.push(`${type} effect`);
+    }
+    return changes;
   }
 
   /**

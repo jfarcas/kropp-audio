@@ -165,8 +165,8 @@ describe('Clip', () => {
       );
 
       expect(clip.segments).toEqual([
-        { source: first, startSample: 0, endSample: 3000 },
-        { source: third, startSample: 1000, endSample: 3000 },
+        { source: first, sourceOffset: 0, startSample: 0, endSample: 3000 },
+        { source: third, sourceOffset: 6000, startSample: 1000, endSample: 3000 },
       ]);
       expect(clip.segments[1].source).toBe(third);
       expect(clip.durationMs).toBe(5000);
