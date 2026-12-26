@@ -38,7 +38,6 @@ export interface KroppAudioEngineOptions {
   maxUndoLevels?: number;
   crossfadeDurationMs?: number;
   peakCacheSize?: number;
-  processor?: import('./processor').ProcessorAdapter;
 }
 
 export interface TrackOptions {

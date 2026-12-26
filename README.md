@@ -10,7 +10,6 @@
 |---------|-------------|
 | `@kropp-audio/core` | Headless audio engine (cut, mix, export) |
 | `@kropp-audio/renderer-canvas` | Canvas 2D waveform renderer |
-| `@kropp-audio/processor-remote` | Contract types for optional backend processing; no client yet |
 | `@kropp-audio/angular` | Angular wrapper (incomplete) |
 | `@kropp-audio/react` | React wrapper (incomplete) |
 | `@kropp-audio/vue` | Vue wrapper (incomplete) |

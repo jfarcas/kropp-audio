@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  KroppAudioEngineOptions,
-  ProcessorAdapter,
-  RegionData,
-  TimeRange,
-  TrackConfig,
-} from '../index';
+import type { KroppAudioEngineOptions, RegionData, TimeRange, TrackConfig } from '../index';
 
 describe('Core types', () => {
   it('should define TimeRange', () => {
@@ -42,14 +36,5 @@ describe('Core types', () => {
       maxUndoLevels: 50,
     };
     expect(options.sampleRate).toBe(44100);
-  });
-
-  it('should define ProcessorAdapter interface', () => {
-    const mockProcessor: ProcessorAdapter = {
-      cut: async (req) => ({ trackId: req.trackId, success: true }),
-      mix: async () => ({ success: true }),
-      export: async () => ({ blob: new Blob(), durationMs: 0, sizeBytes: 0 }),
-    };
-    expect(mockProcessor).toBeDefined();
   });
 });

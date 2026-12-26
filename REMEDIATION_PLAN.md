@@ -2,7 +2,7 @@
 
 > **Fecha:** 25 de diciembre de 2026
 > **Objetivo:** que cargar, cortar, deshacer, reproducir y exportar funcione de verdad en un navegador, y que la demo lo muestre bien.
-> **Alcance comprometido:** M0, M1, M2 y M3. El resto se decide después de M2. M3 y M5 esperan a que empiece el editor multimedia.
+> **Alcance comprometido:** M0, M1, M2 y M3. El resto se decide después de M2. M5 espera a que el editor multimedia use la librería.
 > **Referencia:** [PRD.md](PRD.md)
 
 ## Punto de partida
@@ -45,7 +45,7 @@ trozos:   0–10 s, 20–60 s
 - Un clip sin trozos es válido: dura 0 y se omite al reproducir y exportar. Los navegadores no permiten un `AudioBuffer` de longitud 0, así que nunca se intenta crear.
 - `getAudioBuffer()` mantiene su firma. Devuelve el original si no hay cortes; si los hay, une los trozos en un `AudioBuffer` real cuando se le pide, sin guardarlo. Unir 5 minutos en estéreo tarda unos 50–70 ms en Chrome en esta máquina.
 
-**Motivo:** guardar una copia por cada paso de deshacer costaría unos 100 MB con 5 minutos en estéreo, y hasta 5 GB con los 50 pasos por defecto. Además, el procesamiento remoto necesita saber qué trozos del original se conservan. Encaja con el principio 3 del PRD §4.1 (los `AudioBuffer` originales nunca se modifican).
+**Motivo:** guardar una copia por cada paso de deshacer costaría unos 100 MB con 5 minutos en estéreo, y hasta 5 GB con los 50 pasos por defecto. Además, un backend necesita saber qué trozos del original se conservan. Encaja con el principio 3 del PRD §4.1 (los `AudioBuffer` originales nunca se modifican).
 
 ### D2. Un solo grafo de audio para reproducir y exportar
 
@@ -60,13 +60,9 @@ El `StereoPannerNode` se configura con `channelCount = 2` y `channelCountMode = 
 - El código de producción no incluye ningún `AudioBuffer` falso para Node.
 - El audio de prueba se genera en el propio test (tonos y silencios), sin archivos binarios.
 
-### D4. Cortar es local; el procesador solo genera el resultado final
+### D4. Cortar es local; la aplicación decide dónde genera el resultado
 
-Con D1, cortar es editar una lista y no necesita ningún procesador. `ProcessorAdapter` solo tiene sentido para mezclar y exportar.
-
-> **Cambio en el PRD:** RF-1.7.4 exigía que también los cortes pasaran por el adaptador, en contra de §4.6, que dice que la edición siempre se ejecuta en el cliente. Se ha actualizado para seguir §4.6.
-
-Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así que no se pueden implementar tal como están. Se rediseñan en M3. Hasta entonces, la opción `processor` consta como no implementada.
+Con D1, cortar es editar una lista. La librería puede exportar un WAV en el navegador o describir la edición con datos, para que la aplicación genere el archivo donde quiera. No llama a ningún backend ni tiene una interfaz de procesador.
 
 ---
 
@@ -170,18 +166,30 @@ Los tipos actuales de `processor.ts` no llevan ninguna referencia al audio, así
 
 ## Parada: decidir si se continúa
 
-Después de M2 se revisa el resultado. M3 está confirmado, pero espera a que empiece el editor multimedia, igual que M5. M4 se confirmó el 26/12/2026, después de los límites del core (exportación por partes, marcadores y más pasos de deshacer). M5 y M6 no están comprometidos: cada uno necesita un uso real que lo justifique.
+Después de M2 se revisa el resultado. M3 cambió el 26/12/2026, al conocer lo que necesita el editor multimedia: ya no es un cliente para un backend. M4 se confirmó el 26/12/2026, después de los límites del core (exportación por partes, marcadores y más pasos de deshacer). M6 está confirmado, y M5 espera a que el editor use la librería.
 
 | Hito | Contenido | Condición para hacerlo |
 |---|---|---|
-| **M3 Remoto** | Rediseñar `ProcessorAdapter` para mezcla y exportación. Cliente de trabajos con progreso, reintentos y cancelación. OpenAPI. | Confirmado. Espera al editor multimedia, que mostrará qué backend lo va a usar |
+| **M3 Audio largo** | Editar hasta 130 minutos sin decodificar el audio, y describir la edición con datos. | En curso |
 | **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Hecho: el sonido, y la edición de los fades y la automatización con el ratón |
-| **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Espera al editor multimedia, que mostrará qué framework hace falta |
-| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Se decide publicar |
+| **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Solo Angular, cuando el editor use la librería |
+| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Confirmado: público en npm, después de M3 |
+
+### Orden de M3 y M6
+
+Un PR para cada paso:
+
+- [x] Quitar `ProcessorAdapter`, `LocalProcessor`, la opción `processor` y `@kropp-audio/processor-remote`.
+- [ ] `track.getEdit()`: los trozos que se conservan, en el tiempo del audio original, y los fades. También cuando la pista une varios archivos y uno de ellos se ha cortado entero.
+- [ ] `playSelection({ skipGaps: true })`: reproducir solo las regiones seleccionadas.
+- [ ] `engine.addTrackFromMedia({ url, peaks })`: dibujar, reproducir, buscar y seleccionar sin decodificar el audio.
+- [ ] Cortes, deshacer, fades, `getEdit()` y `skipGaps` en esas pistas. Lo que no admiten falla con un error claro.
+- [ ] La demo muestra un archivo largo.
+- [ ] Preparar los paquetes para npm.
 
 ### Pendiente: integrar la librería en un editor multimedia
 
-Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy no la usa ninguna aplicación. Este paso empieza cuando lo diseñado en la librería esté implementado y la demo funcione. Entonces Julian descargará varios proyectos con el contexto necesario.
+Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy no la usa ninguna aplicación. Este paso empieza cuando M3 esté terminado. Lo que sea específico del editor va en el editor, no en la librería.
 
 ### Fuera del plan
 
@@ -204,3 +212,6 @@ Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy n
 ## Decisiones tomadas (26/12/2026)
 
 7. **M3 (remoto) y M5 (wrappers) esperan a que empiece el editor multimedia.** Con él se sabrá qué backend y qué framework hacen falta.
+8. **La librería no llama a ningún backend.** Sustituye a las decisiones 6 y 7 en lo que se refiere a M3. La interfaz de procesador se elimina antes de publicar en npm.
+9. **La primera versión admite audio de hasta 130 minutos**, en Chrome y Firefox. Safari es opcional y los móviles quedan fuera.
+10. **La librería solo exporta WAV**, y será pública en npm.

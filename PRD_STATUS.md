@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 34 | 9 | 4 | 0 |
-| Fase 2 — Multi-track | 20 | 1 | 9 | 1 |
+| Fase 1 — Corte mono-track | 34 | 8 | 1 | 4 |
+| Fase 2 — Multi-track | 20 | 0 | 2 | 9 |
 | Fase 3 — Efectos y automatización | 14 | 1 | 3 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **69** | **17** | **22** | **1** |
+| **Total** | **69** | **15** | **12** | **13** |
 
 ## Fase 1 — Corte mono-track
 
@@ -65,10 +65,10 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.6.5 | P1 | Reportar progreso de exportación | ✅ | Avisa cada 10 s de audio |
 | 1.6.6 | P0 | Generar `Blob` o `ArrayBuffer` como output | ✅ | Devuelve `Blob`; `blob.arrayBuffer()` da el `ArrayBuffer` |
 | 1.6.7 | P0 | Usar `OfflineAudioContext` para render offline | ✅ |  |
-| 1.7.1 | P0 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | 🟡 | La interfaz existe, pero no lleva ninguna referencia al audio |
-| 1.7.2 | P0 | `LocalProcessor` como implementación por defecto | ❌ | Los métodos no procesan nada |
-| 1.7.3 | P1 | Configuración del engine con processor custom | ❌ | La opción `processor` se ignora |
-| 1.7.4 | P0 | La mezcla y la exportación pasan por ProcessorAdapter | ❌ |  |
+| 1.7.1 | P0 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | ➖ | Descartado: la librería no usa procesadores |
+| 1.7.2 | P0 | `LocalProcessor` como implementación por defecto | ➖ | Descartado: la librería no usa procesadores |
+| 1.7.3 | P1 | Configuración del engine con processor custom | ➖ | Descartado: la librería no usa procesadores |
+| 1.7.4 | P0 | La mezcla y la exportación pasan por ProcessorAdapter | ➖ | Descartado: la librería no usa procesadores |
 
 ## Fase 2 — Multi-track
 
@@ -97,14 +97,14 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.4.4 | P2 | Snap to grid en el timeline | ❌ | Fuera del plan |
 | 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | ✅ | También mezcla, nombre, marcadores, fades, automatización y efectos. Las selecciones quedan fuera |
 | 2.5.2 | P1 | Agrupar operaciones atómicas | ✅ |  |
-| 2.6.1 | P0 | Paquete `@kropp-audio/processor-remote` | ❌ | El paquete solo contiene tipos |
-| 2.6.2 | P0 | Job-based API: crear, consultar estado, obtener resultado, cancelar | ❌ |  |
-| 2.6.3 | P0 | Modelo declarativo de timeline en el payload del job | 🟡 | Solo los tipos |
-| 2.6.4 | P1 | Polling de progreso con evento `remote:progress` | ❌ |  |
-| 2.6.5 | P0 | Manejo de errores y reintentos | ❌ |  |
-| 2.6.6 | P2 | Capabilities endpoint para detección de formato/operaciones soportadas | ❌ |  |
-| 2.6.7 | P1 | Subida de assets al backend (URLs o upload directo) | ❌ |  |
-| 2.6.8 | P0 | Documentación del contrato API para implementadores de backend | ❌ |  |
+| 2.6.1 | P0 | Paquete `@kropp-audio/processor-remote` | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.2 | P0 | Job-based API: crear, consultar estado, obtener resultado, cancelar | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.3 | P0 | Modelo declarativo de timeline en el payload del job | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.4 | P1 | Polling de progreso con evento `remote:progress` | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.5 | P0 | Manejo de errores y reintentos | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.6 | P2 | Capabilities endpoint para detección de formato/operaciones soportadas | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.7 | P1 | Subida de assets al backend (URLs o upload directo) | ➖ | Descartado: lo hace la aplicación con su backend |
+| 2.6.8 | P0 | Documentación del contrato API para implementadores de backend | ➖ | Descartado: lo hace la aplicación con su backend |
 
 ## Fase 3 — Efectos y automatización
 

@@ -192,105 +192,16 @@ TrackManager.addTrack(track) → EventBus.emit('track:added')
                                Renderer.render(track, peaks)
 ```
 
-### 4.6 Procesamiento Backend Opcional
+### 4.6 Generar el archivo final fuera del navegador
 
-KroppAudio soporta delegar operaciones pesadas a un backend externo proporcionado por el usuario. Esto es especialmente útil para:
-- Archivos de audio grandes (>50MB o >30 minutos)
-- Dispositivos con recursos limitados (móviles, tablets)
-- Procesamiento por lotes o automatizado
+La librería nunca llama a un backend: no sabe nada de trabajos, progreso, reintentos ni notificaciones. Describe la edición con datos, y la aplicación decide dónde genera el archivo final:
 
-**Principio clave:** La experiencia de edición (UI, waveform, selección, preview) siempre se ejecuta en el cliente. Solo las operaciones pesadas de render/finalización pueden delegarse al backend.
+- **En el navegador:** `exportWAV()`.
+- **En un backend:** la aplicación envía la descripción de la edición a su propio servicio, con el formato que este necesite.
 
-**Arquitectura:**
+La descripción contiene los trozos que se conservan, en el tiempo del audio original, y los fades del resultado.
 
-```
-                    KroppAudio Core
-                         │
-                ProcessorAdapter (interface)
-                   ┌─────┴──────────┐
-          LocalProcessor      RemoteProcessor
-          (default, core)     (@kropp-audio/processor-remote)
-          Web Audio API       API Backend del usuario
-```
-
-**ProcessorAdapter** es una interfaz mínima definida en el core:
-
-```typescript
-interface ProcessorAdapter {
-  cut(request: CutRequest): Promise<CutResult>;
-  mix(request: MixRequest): Promise<MixResult>;
-  export(request: ExportRequest): Promise<ExportResult>;
-  getCapabilities?(): Promise<ProcessorCapabilities>;
-}
-```
-
-**LocalProcessor** (por defecto) usa Web Audio API y `OfflineAudioContext` para todas las operaciones. No requiere configuración.
-
-**RemoteProcessor** (plugin separado) envía operaciones a la API del usuario usando un modelo de jobs:
-
-```typescript
-import { RemoteProcessor } from '@kropp-audio/processor-remote';
-
-const processor = new RemoteProcessor({
-  endpoint: 'https://mi-api.com/audio',
-  apiKey: 'optional-api-key',
-  // polling config
-  pollIntervalMs: 1000,
-  timeoutMs: 300000, // 5 min max
-});
-```
-
-**Contrato de la API Backend (el usuario lo implementa):**
-
-| Endpoint | Método | Descripción |
-|----------|--------|-------------|
-| `/capabilities` | GET | Devuelve formatos soportados, tamaño máximo, operaciones disponibles |
-| `/jobs` | POST | Crea un job con el edit graph (tracks, cortes, offsets, volúmenes, formato de salida) |
-| `/jobs/:id` | GET | Estado del job (`queued`, `processing`, `completed`, `failed`) + progreso % |
-| `/jobs/:id/result` | GET | Descarga del resultado procesado |
-| `/jobs/:id` | DELETE | Cancela un job en progreso |
-
-**Payload del job (modelo declarativo):**
-
-```typescript
-interface JobRequest {
-  idempotencyKey?: string;
-  operation: 'cut' | 'mix' | 'export';
-  assets: Array<{
-    id: string;
-    url: string;  // URL del archivo de audio original
-    format: string;
-  }>;
-  timeline: {
-    tracks: Array<{
-      assetId: string;
-      offsetMs: number;
-      volume: number;
-      pan: number;
-      muted: boolean;
-      regions: Array<{
-        type: 'keep' | 'remove';
-        startMs: number;
-        endMs: number;
-      }>;
-    }>;
-    durationMs: number;
-  };
-  output: {
-    format: 'wav' | 'mp3' | 'ogg';
-    bitDepth?: number;
-    sampleRate?: number;
-  };
-}
-```
-
-**Flujo de uso:**
-
-1. El usuario edita localmente (waveform, selección, preview) — todo client-side
-2. Al ejecutar una operación pesada (mix, export), el engine usa el Processor configurado
-3. Si es LocalProcessor → procesa en el navegador con Web Audio API
-4. Si es RemoteProcessor → envía el edit graph al backend y hace polling del resultado
-5. El resultado final se recibe como Blob o URL de descarga
+**Principio clave:** la experiencia de edición (UI, waveform, selección, preview) siempre se ejecuta en el cliente.
 
 ### 4.7 Estrategia de Plugins
 
@@ -309,7 +220,6 @@ Tipos de plugins planeados:
 - **Effect plugins**: Reverb, EQ, compressor, noise gate
 - **UI plugins**: Spectogram view, keyboard shortcuts, drag-and-drop
 - **Integration plugins**: WaveSurfer.js compatibility layer
-- **Processing plugins**: Remote processor para delegar a backend propio, FFmpeg WASM processor
 
 ---
 
@@ -396,12 +306,7 @@ Tipos de plugins planeados:
 
 #### 5.1.7 RF-1.7 — Abstracción de Procesamiento
 
-| ID | Requisito | Prioridad | Criterios de Aceptación |
-|----|-----------|-----------|------------------------|
-| RF-1.7.1 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | P0 | Interface TypeScript definida en core. LocalProcessor la implementa por defecto. |
-| RF-1.7.2 | `LocalProcessor` como implementación por defecto | P0 | Usa Web Audio API y OfflineAudioContext. Se activa sin configuración. |
-| RF-1.7.3 | Configuración del engine con processor custom | P1 | `new KroppAudioEngine({ processor: myProcessor })`. Si no se especifica, usa LocalProcessor. |
-| RF-1.7.4 | La mezcla y la exportación pasan por ProcessorAdapter | P0 | Ninguna mezcla ni exportación bypassa el adapter. Cortar, recortar y dividir son ediciones locales y no lo usan (ver §4.6). |
+Descartado: la librería no delega operaciones en un procesador (ver §4.6).
 
 ---
 
@@ -461,16 +366,7 @@ Tipos de plugins planeados:
 
 #### 5.2.6 RF-2.6 — Procesamiento Remoto (Plugin)
 
-| ID | Requisito | Prioridad | Criterios de Aceptación |
-|----|-----------|-----------|------------------------|
-| RF-2.6.1 | Paquete `@kropp-audio/processor-remote` | P0 | Implementa ProcessorAdapter. Envía operaciones a API backend vía HTTP. |
-| RF-2.6.2 | Job-based API: crear, consultar estado, obtener resultado, cancelar | P0 | Contrato REST documentado que el usuario implementa en su backend |
-| RF-2.6.3 | Modelo declarativo de timeline en el payload del job | P0 | Assets, tracks, offsets, volúmenes, regiones (keep/remove), formato de salida |
-| RF-2.6.4 | Polling de progreso con evento `remote:progress` | P1 | Evento tipado que actualiza la UI durante procesamiento remoto |
-| RF-2.6.5 | Manejo de errores y reintentos | P0 | Timeout, network errors, server errors con mensajes accionables |
-| RF-2.6.6 | Capabilities endpoint para detección de formato/operaciones soportadas | P2 | `GET /capabilities` devuelve qué puede hacer el backend |
-| RF-2.6.7 | Subida de assets al backend (URLs o upload directo) | P1 | Assets se pasan como URLs accesibles por el backend o se suben con multipart |
-| RF-2.6.8 | Documentación del contrato API para implementadores de backend | P0 | Spec OpenAPI/Swagger + guía de implementación |
+Descartado: la aplicación llama a su backend con la descripción de la edición (ver §4.6).
 
 ---
 
@@ -627,22 +523,9 @@ Tipos de plugins planeados:
 ```typescript
 import { KroppAudioEngine } from '@kropp-audio/core';
 
-// Con procesamiento local (default)
 const engine = new KroppAudioEngine({
   sampleRate: 44100,
   channels: 2,
-});
-
-// Con procesamiento remoto (opcional)
-import { RemoteProcessor } from '@kropp-audio/processor-remote';
-
-const engine = new KroppAudioEngine({
-  sampleRate: 44100,
-  channels: 2,
-  processor: new RemoteProcessor({
-    endpoint: 'https://mi-api.com/audio',
-    apiKey: 'optional-api-key',
-  }),
 });
 
 // Cargar audio
@@ -830,7 +713,6 @@ interface KroppAudioEngineOptions {
   maxUndoLevels?: number; // Default: 50
   crossfadeDurationMs?: number; // Default: 10
   peakCacheSize?: number; // Default: 100 (number of peak arrays cached)
-  processor?: ProcessorAdapter; // Default: LocalProcessor
 }
 
 interface TrackOptions {
@@ -994,8 +876,6 @@ Fase 4: Framework Integrations[Semanas 31-38]  ░░░░░░░░░░░
 | R4 | **Performance del Canvas 2D** con muchas pistas (>8) y zoom alto, especialmente en dispositivos de gama baja. | Media | Medio | Renderizado progresivo (solo pistas visibles). Culling de regiones fuera del viewport. Opción de reducir calidad en dispositivos lentos (fewer peaks). |
 | R5 | **Sincronización precisa** entre múltiples pistas durante reproducción. Desfase perceptible si las `AudioBufferSourceNode` no arrancan exactamente al mismo tiempo. | Baja | Alto | Usar un único `AudioContext.currentTime` como reloj maestro. Arrancar todos los sources con el mismo timestamp. Tests con tolerancia de < 5ms. |
 | R6 | **OfflineAudioContext** tiene bugs conocidos en algunos navegadores (especialmente Safari) con efectos complejos. | Media | Medio | Fallback a render online con muting de output. Workarounds específicos por navegador documentados. |
-| R13 | **Drift entre resultados locales y remotos**: El modelo declarativo del timeline puede interpretarse distinto en el backend vs el procesamiento local, produciendo resultados diferentes. | Media | Alto | Usar el mismo modelo de edit graph para ambos paths. Tests de integración que comparan output de LocalProcessor vs contrato del backend. Documentar diferencias conocidas. |
-| R14 | **Latencia de upload** para archivos grandes al backend puede eliminar la ventaja de no procesar localmente. | Media | Medio | Soportar URLs de assets pre-existentes (no requiere upload). Compresión de payload. Benchmark de upload vs procesamiento local para guiar al developer cuándo conviene cada path. |
 
 ### 10.2 Riesgos de Producto
 
@@ -1124,14 +1004,7 @@ kropp-audio/
 │       ├── plugin-mp3/
 │       ├── plugin-ogg/
 │       ├── plugin-flac/
-│       ├── plugin-reverb/
-│       └── processor-remote/    # @kropp-audio/processor-remote — Backend processing adapter
-│           ├── src/
-│           │   ├── remote-processor.ts
-│           │   ├── job-client.ts
-│           │   ├── types.ts
-│           │   └── contract.ts   # API contract types
-│           └── package.json
+│       └── plugin-reverb/
 │
 ├── apps/
 │   └── demo/                    # App de demostración (Vite + TypeScript)
@@ -1186,8 +1059,8 @@ kropp-audio/
 | D5 | EventBus tipado como mecanismo de comunicación | RxJS; Callbacks directas; Signals | EventBus es simple, sin dependencias, type-safe con generics. RxJS es overkill para este caso. Signals son buena opción a futuro (Angular signals compatible). |
 | D6 | Monorepo con paquetes separados | Single package; Multi-repo | Tree-shaking natural (users solo importan lo que usan). Separación clara de responsabilidades. Turborepo maneja la complejidad. |
 | D7 | `OfflineAudioContext` para exportación | Web Worker manual con PCM | `OfflineAudioContext` es el estándar, maneja efectos nativos, y es más rápido que procesar sample por sample en JS. |
-| D8 | ProcessorAdapter definido en MVP (core) | Definirlo después como plugin; Hard-codear procesamiento local | Definir la interfaz desde día 1 previene que el core asuma procesamiento siempre local. El costo de la abstracción es mínimo (una interfaz) y el beneficio es enorme: RemoteProcessor es drop-in sin refactoring. |
-| D9 | RemoteProcessor como plugin separado | Incluirlo en core | Mantiene el core ligero (<90KB). HTTP/fetch/auth no pertenecen al core headless. Los usuarios que no necesitan backend no pagan el costo. |
+| D8 | Sin interfaz de procesador en el core | `ProcessorAdapter` en el core | La edición se describe con datos y la aplicación decide dónde genera el archivo. Una interfaz obligaría a la librería a conocer cada backend. |
+| D9 | Sin cliente para backends | `RemoteProcessor` como plugin | Los trabajos, el progreso, los reintentos y la autenticación son distintos en cada proyecto y pertenecen a la aplicación. |
 | D10 | Bun como package manager y runtime | pnpm; npm; yarn | Bun es el más rápido en installs (3-10x vs pnpm), tiene bundler nativo, y es compatible con Turborepo workspaces. Menor tiempo de CI/CD. |
 | D11 | Biome como linter + formatter | ESLint + Prettier | Biome reemplaza ambas herramientas con una sola (Rust-based, 25x más rápido). 450+ reglas, 97% compatibilidad Prettier. Menor configuración, menor mantenimiento. |
 

@@ -44,26 +44,13 @@
     },
     "packages/core": {
       "name": "@kropp-audio/core",
-      "version": "0.20.0",
+      "version": "0.21.0",
       "devDependencies": {
         "@vitest/browser-playwright": "4.1.5",
         "playwright": "1.66.1",
         "tsup": "8.5.1",
         "typescript": "^5.7.0",
         "vitest": "4.1.5",
-      },
-    },
-    "packages/plugins/processor-remote": {
-      "name": "@kropp-audio/processor-remote",
-      "version": "0.0.1",
-      "devDependencies": {
-        "@kropp-audio/core": "workspace:*",
-        "tsup": "8.5.1",
-        "typescript": "^5.7.0",
-        "vitest": "4.1.5",
-      },
-      "peerDependencies": {
-        "@kropp-audio/core": "workspace:*",
       },
     },
     "packages/react": {
@@ -242,8 +229,6 @@
     "@kropp-audio/core": ["@kropp-audio/core@workspace:packages/core"],
 
     "@kropp-audio/demo": ["@kropp-audio/demo@workspace:apps/demo"],
-
-    "@kropp-audio/processor-remote": ["@kropp-audio/processor-remote@workspace:packages/plugins/processor-remote"],
 
     "@kropp-audio/react": ["@kropp-audio/react@workspace:packages/react"],
 
