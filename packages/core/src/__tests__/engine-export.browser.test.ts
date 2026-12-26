@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { server } from 'vitest/browser';
 import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
 import type { ExportOptions, TrackOptions } from '../types';
@@ -297,10 +298,14 @@ describe('KroppAudioEngine.exportWAV', () => {
       const samples = await exportMono({ sampleRate: to });
 
       expect(Math.abs(samples.length - to * 25)).toBeLessThanOrEqual(1);
+      // WebKit on Linux delays what it resamples by an eighth of a sample of the source, always the
+      // same. At 44100 Hz it is 3 microseconds.
+      const delay = server.browser === 'webkit' ? 0.125 / from : 0;
       const difference = samples
         .subarray(to, to * 24)
         .reduce(
-          (max, v, i) => Math.max(max, Math.abs(v - Math.sin((2 * Math.PI * 440 * i) / to))),
+          (max, v, i) =>
+            Math.max(max, Math.abs(v - Math.sin(2 * Math.PI * 440 * (i / to - delay)))),
           0,
         );
       expect(difference).toBeLessThan(0.002);

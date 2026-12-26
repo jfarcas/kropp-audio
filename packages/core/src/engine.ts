@@ -14,6 +14,7 @@ import {
 } from './audio-graph';
 import { Clip } from './clip';
 import { Decoder } from './decoder';
+import { measureCompressor } from './effect-nodes';
 import type { Effect } from './effects';
 import type { IEventBus } from './event-bus';
 import { EventBus } from './event-bus';
@@ -469,9 +470,11 @@ export class KroppAudioEngine {
 
   private async resumeAudioContext(): Promise<void> {
     const context = this.getAudioContext();
-    if (context.state === 'suspended') {
-      await context.resume();
-    }
+    // Some browsers only resume it during the user action, so nothing can be awaited before.
+    await Promise.all([
+      context.state === 'suspended' ? context.resume() : undefined,
+      measureCompressor(),
+    ]);
   }
 
   private startPlayback(options: PlaybackOptions): void {

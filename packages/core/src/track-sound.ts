@@ -136,7 +136,7 @@ function applyEffect(
  * The compressor node raises all the audio with a gain that depends on what it does to a level of
  * 0 dB. This is the opposite gain, so the audio under the threshold keeps its level.
  */
-function getMakeupCompensation(threshold: number, ratio: number): number {
+export function getMakeupCompensation(threshold: number, ratio: number): number {
   const reductionAtFullLevel = threshold * (1 - 1 / ratio);
   return 10 ** ((0.6 * reductionAtFullLevel) / 20);
 }

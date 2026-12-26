@@ -1,5 +1,4 @@
 import {
-  BLOCK_SAMPLES,
   copyRange,
   getLeadSeconds,
   getMixWarmUpSeconds,
@@ -8,6 +7,8 @@ import {
   startTracks,
 } from './audio-graph';
 import { Clip } from './clip';
+import { BLOCK_SAMPLES } from './curve-follower';
+import { measureCompressor } from './effect-nodes';
 import type { Track } from './track';
 import { isCentred } from './track-sound';
 import type { TimeRange } from './types';
@@ -63,6 +64,7 @@ export async function createMixdown(
     throw new Error('Export region contains no audio');
   }
 
+  await measureCompressor();
   const mix: Mix = {
     tracks: await Promise.all(
       prepared.map(async (track) => ({

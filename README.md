@@ -29,12 +29,22 @@ Some tests run in a real browser. Install Chromium once before running them:
 cd packages/core && bunx playwright install chromium
 ```
 
+`bun run test` only uses Chromium. To run those tests in Firefox or WebKit, the engine of Safari, install the browser and use its script:
+
+```bash
+cd packages/core && bunx playwright install firefox webkit
+cd ../.. && bun run test:firefox
+bun run test:webkit
+```
+
+Both scripts also work inside `packages/core`, `packages/renderer-canvas` and `apps/demo`. Firefox needs a sound device, real or virtual, or it never starts to play.
+
 ## Development
 
 ```bash
 bun run dev        # Watch mode for all packages
 bun run lint       # Lint with Biome
-bun run test       # Run tests
+bun run test       # Run tests, with Chromium for the ones that need a browser
 ```
 
 ## Mouse controls

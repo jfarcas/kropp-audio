@@ -176,6 +176,25 @@ describe('tracks', () => {
     expect(trackNames()).toEqual(['a.wav', 'b.wav']);
   });
 
+  it('keeps the focus on the buttons that move a track', async () => {
+    const [first] = [await openFile('a.wav'), await openFile('b.wav'), await openFile('c.wav')];
+    const moveButton = (action: string) => find(`[data-action="${action}"]`, headerOf(first));
+    moveButton('move-down').focus();
+
+    await userEvent.keyboard('{Enter}');
+    expect(trackNames()).toEqual(['b.wav', 'a.wav', 'c.wav']);
+    expect(document.activeElement).toBe(moveButton('move-down'));
+
+    await userEvent.keyboard('{Enter}');
+    expect(trackNames()).toEqual(['b.wav', 'c.wav', 'a.wav']);
+    // It cannot go further down.
+    expect(document.activeElement).toBe(moveButton('move-up'));
+
+    await userEvent.keyboard('{Enter}');
+    expect(trackNames()).toEqual(['b.wav', 'a.wav', 'c.wav']);
+    expect(document.activeElement).toBe(moveButton('move-up'));
+  });
+
   describe('dragging them in the list', () => {
     const grip = (track: Track) => find('.track-grip', headerOf(track));
     let tracks: Track[];

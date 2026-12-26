@@ -1,6 +1,6 @@
 import { type Curve, getCurveValue } from './curve';
 import type { EffectType } from './effects';
-import type { EffectSound } from './track-sound';
+import { type EffectSound, getMakeupCompensation } from './track-sound';
 
 const LOW_BAND_HZ = 300;
 const HIGH_BAND_HZ = 3000;
@@ -9,6 +9,18 @@ const HIGH_BAND_HZ = 3000;
 const OPEN_COMPRESSOR = { attack: 1, release: 0 };
 /** What a compressor needs to forget its initial state, in which it lowers all the audio. */
 const COMPRESSOR_PREPARATION_SECONDS = 0.1;
+
+/**
+ * Some browsers raise the high tones before the compressor measures the level, and lower them after
+ * it, with four filters of one zero and one pole each. These are the values that they use.
+ */
+const EMPHASIS_STAGES = [1, 2, 4, 8].map((divisor) => ({
+  zeroHz: (15000 / divisor) * (1 - 4.4 / 20),
+  poleHz: 15000 / divisor / (1 - 4.4 / 20),
+}));
+
+let emphasisMeasurement: Promise<boolean> | null = null;
+let compressorHasEmphasis = false;
 
 export interface EffectNodes {
   input: AudioNode;
@@ -45,6 +57,40 @@ export function getWarmUpSeconds({ type, values }: EffectSound): number {
   }
 }
 
+/**
+ * Finds out how the compressor of the browser works, only the first time. The effects have to be
+ * created after it ends.
+ */
+export async function measureCompressor(): Promise<void> {
+  emphasisMeasurement ??= measureEmphasis();
+  compressorHasEmphasis = await emphasisMeasurement;
+}
+
+/** With emphasis, the compressor lowers a high tone although it is under the threshold. */
+async function measureEmphasis(): Promise<boolean> {
+  const sampleRate = 44100;
+  const amplitude = 0.09;
+  const threshold = -20;
+  const ratio = 20;
+  const context = new OfflineAudioContext(1, 0.05 * sampleRate, sampleRate);
+  const tone = new OscillatorNode(context, { frequency: 12000 });
+  const compressor = new DynamicsCompressorNode(context, {
+    threshold,
+    ratio,
+    knee: 0,
+    attack: 0,
+    release: 0.01,
+  });
+  tone.connect(new GainNode(context, { gain: amplitude })).connect(compressor);
+  compressor.connect(context.destination);
+  tone.start();
+
+  const samples = (await context.startRendering()).getChannelData(0);
+  const peak = Math.max(...samples.subarray(-0.01 * sampleRate));
+  // Without emphasis it is almost the same as the amplitude, and with it, less than a third.
+  return peak * getMakeupCompensation(threshold, ratio) < amplitude / 2;
+}
+
 export function createEffectNodes(
   { type, values }: EffectSound,
   context: BaseAudioContext,
@@ -65,6 +111,16 @@ export function createEffectNodes(
       return { input: gain, output: gain, params: [gain.gain] };
     }
   }
+}
+
+/** Keeps working the nodes that only run while they get audio. */
+export function createSilence(context: BaseAudioContext, seconds: number): AudioBufferSourceNode {
+  const { sampleRate } = context;
+  const samples = new Float32Array(Math.ceil(seconds * sampleRate));
+  const buffer = new AudioBuffer({ length: samples.length, sampleRate });
+  // A buffer that has never been written can count as no audio.
+  buffer.copyToChannel(samples, 0);
+  return new AudioBufferSourceNode(context, { buffer });
 }
 
 export function createPanner(context: BaseAudioContext): StereoPannerNode {
@@ -99,19 +155,25 @@ function createCompressor(values: readonly Curve[], context: BaseAudioContext): 
   const compensation = new GainNode(context, { gain });
   // The compressor applies its parameters once per block, so its gain is compensated in the same one.
   compensation.gain.automationRate = 'k-rate';
-  compressor.connect(compensation);
 
-  // Without a source, the browser does not run the node.
-  const silence = context.createBufferSource();
-  silence.buffer = new AudioBuffer({
-    length: Math.ceil(COMPRESSOR_PREPARATION_SECONDS * context.sampleRate),
-    sampleRate: context.sampleRate,
-  });
+  // Without audio, the browser does not run the node.
+  const silence = createSilence(context, COMPRESSOR_PREPARATION_SECONDS);
   silence.connect(compressor);
   silence.start();
+  // With another number of channels, the node would start again from its initial state.
+  compressor.channelCountMode = 'explicit';
+
+  let input: AudioNode = compressor;
+  if (compressorHasEmphasis) {
+    const { emphasis, deemphasis } = createEmphasisFilters(context);
+    deemphasis.connect(compressor).connect(emphasis).connect(compensation);
+    input = deemphasis;
+  } else {
+    compressor.connect(compensation);
+  }
 
   return {
-    input: compressor,
+    input,
     output: compensation,
     params: [
       compressor.threshold,
@@ -121,5 +183,25 @@ function createCompressor(values: readonly Curve[], context: BaseAudioContext): 
       compensation.gain,
     ],
     changesAtOnce: true,
+  };
+}
+
+/** Around the compressor, `deemphasis` before it and `emphasis` after it cancel its own filters. */
+function createEmphasisFilters(context: BaseAudioContext) {
+  // The coefficients of a filter with a zero or a pole in each frequency, and 0 dB at 0 Hz.
+  const getCoefficients = (frequencies: number[]) => {
+    let coefficients = [1];
+    for (const frequency of frequencies) {
+      const root = Math.exp((-2 * Math.PI * frequency) / context.sampleRate);
+      const delayed = [0, ...coefficients];
+      coefficients = delayed.map((v, i) => ((coefficients[i] ?? 0) - root * v) / (1 - root));
+    }
+    return coefficients;
+  };
+  const zeros = getCoefficients(EMPHASIS_STAGES.map(({ zeroHz }) => zeroHz));
+  const poles = getCoefficients(EMPHASIS_STAGES.map(({ poleHz }) => poleHz));
+  return {
+    emphasis: new IIRFilterNode(context, { feedforward: zeros, feedback: poles }),
+    deemphasis: new IIRFilterNode(context, { feedforward: poles, feedback: zeros }),
   };
 }

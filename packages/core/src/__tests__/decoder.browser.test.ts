@@ -86,9 +86,14 @@ describe('loading audio in a real browser', () => {
       const buffer = await createWAV().arrayBuffer();
       structuredClone(buffer, { transfer: [buffer] });
 
+      const context = new OfflineAudioContext(1, 1, 44100);
+      const original = (await getError(context.decodeAudioData(buffer))) as Error;
+
       const error = await getError(decoder.decodeArrayBuffer(buffer));
 
-      expect(error).toMatchObject({ name: 'DataCloneError' });
+      // The specification sets a DataCloneError, but Firefox gives a TypeError.
+      expect(['DataCloneError', 'TypeError']).toContain(original.name);
+      expect(error).toMatchObject({ name: original.name, message: original.message });
       decoder.destroy();
     });
   });

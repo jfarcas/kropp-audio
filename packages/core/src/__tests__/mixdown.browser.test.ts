@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getLeadSeconds, prepareTracks, startTracks } from '../audio-graph';
 import { Clip } from '../clip';
+import { measureCompressor } from '../effect-nodes';
 import type { EffectType } from '../effects';
 import { EventBus } from '../event-bus';
 import { createMixdown, type Mixdown } from '../mixdown';
@@ -72,6 +73,7 @@ async function joinChunks(mixdown: Mixdown): Promise<AudioBuffer> {
 }
 
 async function renderAtOnce(tracks: Track[], range: TimeRange): Promise<AudioBuffer> {
+  await measureCompressor();
   const prepared = prepareTracks(tracks, { range }, { sampleRate: SAMPLE_RATE });
   const startTime = getLeadSeconds(prepared, SAMPLE_RATE);
   const lead = Math.round(startTime * SAMPLE_RATE);

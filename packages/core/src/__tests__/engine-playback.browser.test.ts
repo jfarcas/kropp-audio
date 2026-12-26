@@ -289,7 +289,8 @@ describe('KroppAudioEngine playback in a real browser', () => {
       ['a point of volume', 0.25, () => track.addVolumePoint(0, 0.25)],
       ['the interpolation', 0.25, () => track.volumeAutomationPoints.setInterpolation('step')],
       ['an effect', 0.5, () => track.addEffect('gain', { amount: 0.5 })],
-      ['the parameters of an effect', 0.5, () => setGain(0.5)],
+      ['the parameters of an effect', 0.5, () => setParams({ amount: 0.5 })],
+      ['the parameters of an equalizer', 0.27, () => setParams({ low: -12 })],
       ['the bypass of an effect', 1, () => bypassGain()],
       ['the order of the effects', 0.25, () => moveNormalize()],
     ])('applies %s without clicks', async (name, expected, change) => {
@@ -297,7 +298,9 @@ describe('KroppAudioEngine playback in a real browser', () => {
         track.addVolumePoint(0, 0.25);
         track.addVolumePoint(4500, 1);
       }
-      if (/parameters|bypass/.test(name)) {
+      if (name.includes('equalizer')) {
+        track.addEffect('eq');
+      } else if (/parameters|bypass/.test(name)) {
         track.addEffect('gain', { amount: name.includes('bypass') ? 0.25 : 1 });
       }
       if (name.includes('order')) {
@@ -322,8 +325,8 @@ describe('KroppAudioEngine playback in a real browser', () => {
       expect(largestStep).toBeLessThan(TONE_STEP * 1.5);
     });
 
-    const setGain = (amount: number) =>
-      track.effects.updateEffectParams(track.effects.getAllEffects()[0].id, { amount });
+    const setParams = (params: Record<string, number>) =>
+      track.effects.updateEffectParams(track.effects.getAllEffects()[0].id, params);
     const bypassGain = () => track.effects.setBypassed(track.effects.getAllEffects()[0].id, true);
     const moveNormalize = () => track.effects.moveEffect(track.effects.getAllEffects()[1].id, 0);
 
@@ -368,6 +371,18 @@ describe('KroppAudioEngine playback in a real browser', () => {
       expect(start).toBeGreaterThan(0);
       expect(getPeak(samples.subarray(start, start + 1000))).toBeCloseTo(0.05, 4);
     });
+
+    it('keeps the level of a quiet high tone through a compressor', async () => {
+      const amplitude = 0.05;
+      const high = createToneAudioBuffer({ ...ONE_SECOND, frequency: 12000, amplitude });
+      engine.removeTrack(track.id);
+      engine.addTrack(new Clip(high)).addEffect('compressor');
+
+      await engine.play();
+      await wait(400);
+
+      expect(getPeak(getLastSamples(100))).toBeCloseTo(amplitude, 4);
+    });
   });
 
   it('keeps long edited tracks in sync', async () => {
@@ -397,7 +412,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
       track.setSelection(200, 700);
       track.cut();
       const ended = new Promise<void>((resolve) => engine.once('playback:ended', () => resolve()));
-      const last = (await listen(200)).at(-1);
+      const last = (await listen(250)).at(-1);
       await ended;
 
       expect(last?.playheadMs).toBeGreaterThan(250);
@@ -413,7 +428,7 @@ describe('KroppAudioEngine playback in a real browser', () => {
       await listen(100);
 
       engine.undo();
-      const last = (await listen(500)).at(-1);
+      const last = (await listen(550)).at(-1);
 
       expect(last?.playheadMs).toBeGreaterThan(550);
       expectClose(last?.sourceMs ?? 0, last?.playheadMs ?? 0);

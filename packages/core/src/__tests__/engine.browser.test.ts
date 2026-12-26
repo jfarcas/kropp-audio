@@ -115,7 +115,7 @@ describe('KroppAudioEngine export in a real browser', () => {
     const buffer = track.getClip()?.getAudioBuffer();
     if (!buffer) throw new Error('Track has no clip');
     const { sampleRate } = buffer;
-    const loaded = buffer.getChannelData(0);
+    const loaded = buffer.getChannelData(0).slice();
     const exportSamples = async () =>
       (await readMonoFloatWAV(await engine.exportWAV({ bitDepth: 32 }))).samples;
     track.setSelection(100, 900);

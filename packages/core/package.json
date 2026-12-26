@@ -1,6 +1,6 @@
 {
   "name": "@kropp-audio/core",
-  "version": "0.19.0",
+  "version": "0.19.1",
   "description": "KroppAudio headless audio engine — cut, mix, and export audio in the browser",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -15,8 +15,10 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --project node --project chromium",
+    "test:firefox": "vitest run --project firefox",
+    "test:webkit": "vitest run --project webkit",
+    "test:watch": "vitest --project node --project chromium",
     "clean": "rm -rf dist"
   },
   "devDependencies": {

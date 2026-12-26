@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import { getBrowserInstances } from '../../vitest.browsers';
 
 const browserTests = 'src/**/*.browser.test.ts';
 
@@ -17,16 +18,14 @@ export default defineConfig({
       },
       {
         test: {
-          name: 'chromium',
+          name: 'browser',
           include: [browserTests],
           browser: {
             enabled: true,
             headless: true,
             screenshotFailures: false,
-            provider: playwright({
-              launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
-            }),
-            instances: [{ browser: 'chromium' }],
+            provider: playwright(),
+            instances: getBrowserInstances(playwright),
           },
         },
       },

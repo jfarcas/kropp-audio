@@ -4,6 +4,7 @@
 
 ### Añadido
 
+- Tests en Firefox y WebKit para `@kropp-audio/core`, `@kropp-audio/renderer-canvas` y la demo, también en la CI: `bun run test:firefox` y `bun run test:webkit`.
 - `@kropp-audio/renderer-canvas` 0.6.0: los marcadores muestran su nombre junto a la línea, en la parte baja de la pista. Si no cabe antes del siguiente marcador, se recorta o se oculta.
 - `@kropp-audio/renderer-canvas` 0.6.0: arrastrar la cabecera de una pista la cambia de orden, en un solo paso de deshacer. Una línea indica dónde quedará.
 - `@kropp-audio/core` 0.19.0: deshacer y rehacer mute, solo, el nombre de la pista, y añadir, cambiar, mover y quitar marcadores y otras regiones. Las selecciones no entran en el historial.
@@ -106,6 +107,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.19.1: el compresor suena en Firefox igual que en los demás navegadores. Los agudos se comprimían aunque no llegaran al umbral, el audio suave empezaba a menos de la mitad de su nivel y se perdían los últimos 6 ms de la pista.
+- `@kropp-audio/core` 0.19.1: en Firefox, los fades y la automatización cambian el sonido en la muestra exacta. Antes podían ir hasta media muestra desplazados.
+- Demo: los botones que suben y bajan una pista conservan el foco del teclado después de moverla.
 - Demo: «Vol. Drop» se deshace con una sola pulsación. Antes hacían falta cuatro.
 - Demo: «Undo» y «Redo» se activan y desactivan con cualquier cambio de una pista, también al mover el volumen o el pan.
 - `@kropp-audio/core` 0.17.0: el efecto `eq` es un ecualizador de tres bandas, separadas en 300 y 3000 Hz. Antes cambiaba el volumen por tramos de tiempo.

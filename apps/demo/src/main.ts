@@ -338,6 +338,17 @@ function moveTrack(trackId: string, toIndex: number) {
   engine?.reorderTracks(ids);
 }
 
+/** Moving a track creates its buttons again. At an end of the list, only the other one is useful. */
+function focusMoveButton(trackId: string, action: 'move-up' | 'move-down') {
+  const index = getTrackIds().indexOf(trackId);
+  let useful = action;
+  if (index === 0) useful = 'move-down';
+  if (index === getTrackIds().length - 1) useful = 'move-up';
+  trackList
+    .querySelector<HTMLButtonElement>(`[data-track-id="${trackId}"] [data-action="${useful}"]`)
+    ?.focus();
+}
+
 /** The place in the list of the dragged track if it is dropped at that height of the page. */
 function getDropIndex(trackId: string, clientY: number): number {
   const isAbove = (header: Element) => {
@@ -449,12 +460,14 @@ function createTrackHeader(trackId: string, track: Track): HTMLDivElement {
     updateInfoBar();
   });
 
-  header.querySelector('[data-action="move-up"]')?.addEventListener('click', () => {
-    moveTrack(trackId, getTrackIds().indexOf(trackId) - 1);
-  });
-  header.querySelector('[data-action="move-down"]')?.addEventListener('click', () => {
-    moveTrack(trackId, getTrackIds().indexOf(trackId) + 1);
-  });
+  for (const action of ['move-up', 'move-down'] as const) {
+    const button = header.querySelector(`[data-action="${action}"]`);
+    button?.addEventListener('click', () => {
+      const isFocused = document.activeElement === button;
+      moveTrack(trackId, getTrackIds().indexOf(trackId) + (action === 'move-up' ? -1 : 1));
+      if (isFocused) focusMoveButton(trackId, action);
+    });
+  }
 
   header.querySelector('[data-action="remove"]')?.addEventListener('click', (e) => {
     e.stopPropagation();

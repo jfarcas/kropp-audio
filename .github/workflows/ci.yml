@@ -32,3 +32,34 @@ jobs:
       
       - name: Test
         run: bun run test
+
+  other-browsers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install ${{ matrix.browser }}
+        run: bunx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: packages/core
+
+      # Without a sound device, Firefox never starts to play.
+      - name: Start a virtual sound device
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1 --load=module-null-sink
+
+      - name: Test
+        run: bun run test:${{ matrix.browser }}

@@ -1,9 +1,10 @@
 import { Clip } from './clip';
 import type { Curve } from './curve';
-import { type ClipClock, CurveFollower, SCHEDULED_SECONDS } from './curve-follower';
+import { BLOCK_SAMPLES, type ClipClock, CurveFollower, SCHEDULED_SECONDS } from './curve-follower';
 import {
   createEffectNodes,
   createPanner,
+  createSilence,
   getEffectLatency,
   getPreparationSeconds,
   getWarmUpSeconds,
@@ -46,7 +47,7 @@ export interface ScheduledTrack {
   trackClip: Clip;
   /** The effects that it goes through, in their order. */
   effectIds: string[];
-  /** One for each segment that sounds. */
+  /** One for each segment that sounds, and a silent one if its effects delay the audio. */
   sources: AudioBufferSourceNode[];
   /** In the order of `getCurves`. */
   followers: CurveFollower[];
@@ -59,9 +60,6 @@ interface StartOptions {
   /** The curves are scheduled until this time. See `scheduleCurves`. */
   untilTime?: number;
 }
-
-/** The browser processes the audio in blocks of this size. */
-export const BLOCK_SAMPLES = 128;
 
 /** Time constant of the changes made while sounding. An instant change would click. */
 const SMOOTHING_SECONDS = 0.01;
@@ -173,13 +171,23 @@ export function startTracks(
     const { input, followers } = connectTrack(preparedTrack, destination, clock);
     for (const follower of followers) follower.scheduleUntil(untilTime);
 
-    const sourceTime = time - getLatency(sound.effects, destination.context.sampleRate);
+    const { sampleRate } = destination.context;
+    const latency = getLatency(sound.effects, sampleRate);
+    const sourceTime = time - latency;
+    const playedEndMs = Math.min(endMs, range.endMs);
     const sources = loop
       ? [startLoop(input, clip.getAudioBuffer(), sourceTime, (audibleFromMs - startMs) / 1000)]
       : startSegments(input, clip, sourceTime, {
           startMs: audibleFromMs - startMs,
-          endMs: Math.min(endMs, range.endMs) - startMs,
+          endMs: playedEndMs - startMs,
         });
+    if (!loop && latency > 0) {
+      // The effects only output the audio that they have delayed while they get more.
+      const silence = createSilence(destination.context, latency + BLOCK_SAMPLES / sampleRate);
+      silence.connect(input);
+      silence.start(roundToSample(sourceTime + (playedEndMs - audibleFromMs) / 1000, sampleRate));
+      sources.push(silence);
+    }
     const effectIds = sound.effects.map(({ id }) => id);
     scheduled.push({ track, trackClip, effectIds, sources, followers });
   }

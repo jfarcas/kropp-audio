@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { server } from 'vitest/browser';
 import {
   getLeadSeconds,
   prepareTracks,
@@ -8,6 +9,8 @@ import {
   updateMix,
 } from '../audio-graph';
 import { Clip } from '../clip';
+import { BLOCK_SAMPLES } from '../curve-follower';
+import { measureCompressor } from '../effect-nodes';
 import type { EffectType } from '../effects';
 import { EventBus } from '../event-bus';
 import { createMixdown } from '../mixdown';
@@ -25,7 +28,8 @@ const SAMPLE_RATE = 8000;
 const samplesIn = (ms: number) => (ms / 1000) * SAMPLE_RATE;
 
 const ramp = createRampAudioBuffer({ length: samplesIn(1000), sampleRate: SAMPLE_RATE });
-const rampSamples = ramp.getChannelData(0);
+// A copy, because a browser can take the memory of a buffer back when a node uses it.
+const rampSamples = ramp.getChannelData(0).slice();
 const constant = createConstantAudioBuffer({ length: samplesIn(1000), sampleRate: SAMPLE_RATE });
 
 function createTrack(source: AudioBuffer, offsetMs = 0, options?: TrackOptions): Track {
@@ -58,6 +62,22 @@ async function mixdown(tracks: Track[], range: TimeRange): Promise<AudioBuffer> 
   return rendered[0];
 }
 
+/**
+ * Does something when the rendering reaches a time, with the time of the context. A browser that
+ * cannot suspend the rendering does it before starting: everything is scheduled at absolute times.
+ */
+function doAt(context: OfflineAudioContext, seconds: number, action: (now: number) => void): void {
+  if (!('suspend' in context)) {
+    const blockSeconds = BLOCK_SAMPLES / SAMPLE_RATE;
+    action(Math.ceil(seconds / blockSeconds) * blockSeconds);
+    return;
+  }
+  context.suspend(seconds).then(() => {
+    action(context.currentTime);
+    context.resume();
+  });
+}
+
 function expectSamples(actual: Float32Array, expected: Float32Array): void {
   expect(actual.length).toBe(expected.length);
   const difference = actual.reduce((max, v, i) => Math.max(max, Math.abs(v - expected[i])), 0);
@@ -65,6 +85,8 @@ function expectSamples(actual: Float32Array, expected: Float32Array): void {
 }
 
 describe('audio graph', () => {
+  beforeAll(measureCompressor);
+
   it('places a track at its offset, with silence before it', async () => {
     const result = await render([createTrack(ramp, 250)], 1250, {
       range: { startMs: 0, endMs: 1250 },
@@ -250,10 +272,19 @@ describe('audio graph', () => {
       );
       const samples = (await context.startRendering()).getChannelData(0);
 
-      const lowest = samples.reduce((min, v) => Math.min(min, v), 1);
-      const highest = samples.reduce((max, v) => Math.max(max, v), 0);
-      expect(lowest).toBeCloseTo(1, 3);
-      expect(highest).toBeCloseTo(1, 3);
+      // Firefox filters the audio when it changes its rate. The ends of the track ring for less than
+      // 2 ms, and a constant goes up and down by 0.0019 (-54 dB). A click would be 0.8.
+      const { endSamples, tolerance } =
+        server.browser === 'firefox'
+          ? { endSamples: 88, tolerance: 0.002 }
+          : { endSamples: 0, tolerance: 0.0005 };
+      const kept = samples.subarray(endSamples, samples.length - endSamples);
+      expect(
+        getLargestDifference(
+          kept,
+          kept.map(() => 1),
+        ),
+      ).toBeLessThan(tolerance);
     });
   });
 
@@ -396,6 +427,23 @@ describe('audio graph', () => {
       }
     });
 
+    it('repeats them when the loop does not last a whole number of samples', async () => {
+      const track = createTrack(constant);
+      track.setFadeIn(1000);
+      // Its samples last 5.5125 of the context.
+      const schedule = { range: { startMs: 0, endMs: 100.125 }, loop: true };
+      const context = new OfflineAudioContext(2, 44100, 44100);
+      const prepared = prepareTracks([track], schedule, context);
+
+      startTracks(prepared, context.destination, schedule, { startTime: 0 });
+      const samples = (await context.startRendering()).getChannelData(0);
+
+      for (let pass = 0; pass < 9; pass++) {
+        const middle = Math.round((pass + 0.5) * 0.100125 * 44100);
+        expect(samples[middle]).toBeCloseTo(0.05, 3);
+      }
+    });
+
     it('repeats the audio in time through a compressor', async () => {
       const schedule = { range, loop: true };
       const renderLoop = async (effects: EffectType[]) => {
@@ -421,10 +469,7 @@ describe('audio graph', () => {
       const prepared = prepareTracks([createShapedTrack()], schedule, context);
       const scheduled = startTracks(prepared, context.destination, schedule, { startTime: 0 });
       for (let seconds = 1; seconds < 30; seconds++) {
-        context.suspend(seconds).then(() => {
-          scheduleCurves(scheduled, context.currentTime);
-          context.resume();
-        });
+        doAt(context, seconds, (now) => scheduleCurves(scheduled, now));
       }
 
       const samples = (await context.startRendering()).getChannelData(0);
@@ -450,10 +495,9 @@ describe('audio graph', () => {
       const startTime = getLeadSeconds(prepared, SAMPLE_RATE);
       const context = new OfflineAudioContext(2, (startTime + 1) * SAMPLE_RATE, SAMPLE_RATE);
       const scheduled = startTracks(prepared, context.destination, schedule, { startTime });
-      context.suspend(startTime + 0.512).then(() => {
+      doAt(context, startTime + 0.512, (now) => {
         change();
-        expect(updateMix(scheduled, [track], context.currentTime)).toBe(true);
-        context.resume();
+        expect(updateMix(scheduled, [track], now)).toBe(true);
       });
       const rendered = await context.startRendering();
       return [0, 1].map((ch) => rendered.getChannelData(ch).subarray(-samplesIn(1000)));
@@ -498,11 +542,10 @@ describe('audio graph', () => {
       const prepared = prepareTracks([track], schedule, context);
       const scheduled = startTracks(prepared, context.destination, schedule, { startTime: 0 });
       for (let i = 0; i < 10; i++) {
-        context.suspend(0.32 + i * 0.016).then(() => {
+        doAt(context, 0.32 + i * 0.016, (now) => {
           track.volume = i % 2 === 0 ? 0.2 : 1;
           track.setFadeIn(700 - i * 10, 's-curve');
-          updateMix(scheduled, [track], context.currentTime);
-          context.resume();
+          updateMix(scheduled, [track], now);
         });
       }
 
@@ -529,8 +572,10 @@ describe('audio graph', () => {
         getLevel(samples.subarray(samplesIn(startMs), samplesIn(endMs))) + 10 * Math.log10(2);
       expect(levelBetween(250, 500)).toBeCloseTo(0, 1);
       expect(Math.abs(levelBetween(750, 1000) - expected)).toBeLessThan(0.5);
-      // The one of the tone is 0.0314.
-      expect(getLargestStep(samples)).toBeLessThan(0.04);
+      // The one of the tone is 0.0314. Firefox changes the equalizer once per block, which is 16 ms
+      // at this sample rate. The playback tests check it at 44100 Hz.
+      const isSteppedChange = type === 'eq' && server.browser === 'firefox';
+      expect(getLargestStep(samples)).toBeLessThan(isSteppedChange ? 0.08 : 0.04);
     });
 
     it('lowers the level with its attack when a compressor changes', async () => {

@@ -292,6 +292,24 @@ describe('sound of a track', () => {
         expect(getLevel((await exportMono()).subarray(RATE / 2))).toBeCloseTo(expected, 2);
       });
 
+      it('lowers the high tones as much as the low ones', async () => {
+        const setUp = (track: Track) => track.addEffect('compressor', { threshold: -20, ratio: 4 });
+        const levels = await Promise.all(
+          [1000, 5000, 12000].map((frequency) => getToneLevel(frequency, setUp, -6)),
+        );
+
+        for (const level of levels) expect(level).toBeCloseTo(levels[0], 1);
+      });
+
+      it('keeps the audio at the end of the clip', async () => {
+        const constant = { length: RATE, sampleRate: RATE, value: 0.05 };
+        addTrack(createConstantAudioBuffer(constant)).addEffect('compressor');
+
+        const samples = await exportMono();
+
+        expect(samples.at(-1)).toBeCloseTo(0.05, 5);
+      });
+
       it('takes longer to act with a longer attack, and to stop with a longer release', async () => {
         const steps = createConstantAudioBuffer({
           length: RATE * 2,

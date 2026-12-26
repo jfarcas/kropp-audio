@@ -1,5 +1,8 @@
 import { type Curve, getCurveValue, isConstant } from './curve';
 
+/** The browser processes the audio in blocks of this size. */
+export const BLOCK_SAMPLES = 128;
+
 /** How far ahead the curves are scheduled. A loop has no end, so they cannot be complete. */
 export const SCHEDULED_SECONDS = 10;
 
@@ -7,6 +10,12 @@ export const SCHEDULED_SECONDS = 10;
 const CHANGE_MARGIN_SECONDS = 0.02;
 /** An instant change would click. */
 const CHANGE_SECONDS = 0.02;
+
+/**
+ * The changes are scheduled this part of a sample before the one where they are heard. They arrive
+ * in time for it, and a browser that rounds the times to whole samples does not move them.
+ */
+const EARLY_SAMPLES = 0.01;
 
 /** The straight lines that draw a curved piece. They stay within 0.004 % of the fades. */
 const CURVED_STEPS = 128;
@@ -26,9 +35,7 @@ export class CurveFollower {
   private curve: Curve;
   private clock: ClipClock;
   private changesAtOnce: boolean;
-  private sampleSeconds: number;
-  /** The pieces change between two samples, so a jump is heard in the right one. */
-  private margin: number;
+  private sampleRate: number;
   private scheduledUntil: number;
   private lastValue: number;
   /** The distance to the previous curve, which disappears gradually. */
@@ -44,17 +51,17 @@ export class CurveFollower {
     this.param = param;
     this.curve = curve;
     this.clock = clock;
-    this.sampleSeconds = 1 / sampleRate;
-    this.margin = this.sampleSeconds / 2;
-    this.scheduledUntil = clock.startTime;
-    this.lastValue = this.getValueAt(clock.startTime);
-    param.setValueAtTime(this.lastValue, clock.startTime);
+    this.sampleRate = sampleRate;
+    this.scheduledUntil = this.toEventTime(clock.startTime);
+    this.lastValue = this.getValueAt(this.scheduledUntil);
+    param.setValueAtTime(this.lastValue, this.scheduledUntil);
   }
 
-  scheduleUntil(time: number): void {
+  scheduleUntil(untilTime: number): void {
+    const time = this.toEventTime(untilTime);
     while (this.scheduledUntil < time) {
       const from = this.scheduledUntil;
-      const changeEnd = this.change.startTime + CHANGE_SECONDS;
+      const changeEnd = this.toEventTime(this.change.startTime + CHANGE_SECONDS);
       if (isConstant(this.curve) && from >= changeEnd) {
         this.scheduledUntil = time;
         return;
@@ -79,7 +86,7 @@ export class CurveFollower {
       if (getCurveValue(curve, 0) === getCurveValue(this.curve, 0)) return;
     }
 
-    const time = now + CHANGE_MARGIN_SECONDS;
+    const time = this.toEventTime(this.getChangeTime(now + CHANGE_MARGIN_SECONDS));
     const value = this.getValueAt(time);
     this.curve = curve;
     this.change = { startTime: time, difference: 0 };
@@ -89,6 +96,21 @@ export class CurveFollower {
     this.rampTo(value, time);
     this.scheduledUntil = time;
     this.scheduleUntil(time + SCHEDULED_SECONDS);
+  }
+
+  /** What changes at once has to do it at the start of a block, when all the nodes can change. */
+  private getChangeTime(earliest: number): number {
+    if (!this.changesAtOnce) return earliest;
+    const blockSeconds = BLOCK_SAMPLES / this.sampleRate;
+    return Math.ceil(earliest / blockSeconds) * blockSeconds;
+  }
+
+  private toEventTime(time: number): number {
+    return Math.max(0, Math.round(time * this.sampleRate) - EARLY_SAMPLES) / this.sampleRate;
+  }
+
+  private toSample(seconds: number): number {
+    return Math.round(seconds * this.sampleRate) / this.sampleRate;
   }
 
   private getValueAt(time: number): number {
@@ -104,17 +126,18 @@ export class CurveFollower {
   /** The time of the start of the clip in the pass of the loop that sounds at a time. */
   private getPassAt(time: number): { startTime: number; endTime: number } {
     const { startTime, startMs, loop } = this.clock;
-    const clipStart = startTime - startMs / 1000;
+    const clipStart = this.toSample(startTime) - this.toSample(startMs / 1000);
     if (!loop) return { startTime: clipStart, endTime: Number.POSITIVE_INFINITY };
 
     const loopSeconds = (loop.endMs - loop.startMs) / 1000;
-    const loopStart = clipStart + loop.startMs / 1000;
-    // A bit more than the margin, or rounding could give the pass that has just ended.
-    const passes = Math.floor((time + this.margin * 1.01 - loopStart) / loopSeconds);
-    const elapsed = Math.max(0, passes) * loopSeconds;
+    const loopStart = clipStart + this.toSample(loop.startMs / 1000);
+    const getPassStart = (pass: number) => loopStart + pass * loopSeconds;
+    let pass = Math.max(0, Math.floor((time - loopStart) / loopSeconds));
+    // Its events can be a bit before it.
+    if (time >= this.toEventTime(getPassStart(pass + 1))) pass++;
     return {
-      startTime: clipStart + elapsed,
-      endTime: loopStart + elapsed + loopSeconds - this.margin,
+      startTime: clipStart + pass * loopSeconds,
+      endTime: this.toEventTime(getPassStart(pass + 1)),
     };
   }
 
@@ -123,9 +146,9 @@ export class CurveFollower {
     const toClipMs = (time: number) => (time - clipStart) * 1000;
 
     this.curve.forEach(({ startMs, shape, valueAt }, i) => {
-      const pieceStart = clipStart + startMs / 1000 - this.margin;
+      const pieceStart = this.toEventTime(clipStart + startMs / 1000);
       const nextStartMs = this.curve[i + 1]?.startMs ?? Number.POSITIVE_INFINITY;
-      const pieceEnd = clipStart + nextStartMs / 1000 - this.margin;
+      const pieceEnd = this.toEventTime(clipStart + nextStartMs / 1000);
       const start = Math.max(from, pieceStart);
       const end = Math.min(to, pieceEnd);
       if (end <= start) return;
@@ -133,10 +156,10 @@ export class CurveFollower {
       const valueAtTime = (time: number) => valueAt(toClipMs(time)) + this.getDifferenceAt(time);
       this.jumpTo(valueAtTime(start), start);
       if (shape === 'curved') {
-        const stepMs = Math.max((nextStartMs - startMs) / CURVED_STEPS, this.sampleSeconds * 1000);
+        const stepMs = Math.max((nextStartMs - startMs) / CURVED_STEPS, 1000 / this.sampleRate);
         const firstStep = Math.floor((toClipMs(start) - startMs) / stepMs) + 1;
         for (let step = Math.max(1, firstStep); ; step++) {
-          const time = clipStart + (startMs + step * stepMs) / 1000;
+          const time = this.toEventTime(clipStart + (startMs + step * stepMs) / 1000);
           if (time >= end) break;
           this.rampTo(valueAtTime(time), time);
         }

@@ -152,7 +152,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | Área | Estado |
 |---|---|
 | Rendimiento (6.1) | Exportar 48 min en estéreo: 4,2 s y 1,5 GB de pico en Chromium. Exportar 12 pistas de 5 min, con EQ y compresor en 4: 7,8 s. El resto, sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
-| Navegadores (6.2) | Tests automáticos solo en Chromium |
+| Navegadores (6.2) | Tests automáticos en Chromium, Firefox y WebKit para Linux, con el mismo sonido en los tres. Sin probar en Safari ni en móviles |
 | Accesibilidad (6.3) | Teclado, etiquetas ARIA y avisos, con textos en inglés. Sin comprobar el contraste ni probar con un lector de pantalla |
 | Seguridad (6.4) | Sin auditoría de dependencias en la CI |
 | Calidad (6.5) | Modo estricto y sin `any`; cobertura sin medir |
