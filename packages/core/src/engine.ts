@@ -35,8 +35,10 @@ import { createWAV, encodeWAVHeader, encodeWAVSamples } from './wav';
 
 const DEFAULT_SAMPLE_RATE = 44100;
 
-/** Margin for all the tracks to start, or to replace the previous ones, at the same instant. */
+/** Margin for all the tracks to start at the same instant. */
 const START_MARGIN_SECONDS = 0.02;
+/** The one of a change while they sound. It is longer, because a late change would click. */
+const CHANGE_MARGIN_SECONDS = 0.05;
 
 /** The tracks that replace the ones that sound come in gradually. An instant change would click. */
 const REPLACEMENT_SECONDS = 0.01;
@@ -515,7 +517,7 @@ export class KroppAudioEngine {
     tracksOutput.connect(output);
 
     const prepared = this.prepareTracks({ range, loop });
-    const startTime = this.getEarliestStart(prepared);
+    const startTime = this.getEarliestStart(prepared, START_MARGIN_SECONDS);
     this.playback = {
       range,
       loop,
@@ -535,9 +537,9 @@ export class KroppAudioEngine {
     return prepareTracks(this.getAllTracks(), schedule, { sampleRate: this.sampleRate });
   }
 
-  private getEarliestStart(prepared: readonly PreparedTrack[]): number {
+  private getEarliestStart(prepared: readonly PreparedTrack[], marginSeconds: number): number {
     const now = this.getAudioContext().currentTime;
-    return now + START_MARGIN_SECONDS + getLeadSeconds(prepared, this.sampleRate);
+    return now + marginSeconds + getLeadSeconds(prepared, this.sampleRate);
   }
 
   /** Replaces what is sounding with the current audio of the tracks, without a gap. */
@@ -551,7 +553,7 @@ export class KroppAudioEngine {
     tracksOutput.connect(output);
 
     const prepared = this.prepareTracks({ range, loop });
-    const startTime = this.getEarliestStart(prepared);
+    const startTime = this.getEarliestStart(prepared, CHANGE_MARGIN_SECONDS);
     const fromMs = this.getPlaybackPosition(playback, startTime);
     const scheduledTracks = startTracks(
       prepared,

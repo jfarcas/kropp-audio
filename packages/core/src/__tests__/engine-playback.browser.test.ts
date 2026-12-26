@@ -312,6 +312,9 @@ describe('KroppAudioEngine playback in a real browser', () => {
       return samples.subarray(-Math.round((durationMs / 1000) * 44100));
     }
 
+    const getLargestStep = (samples: Float32Array) =>
+      samples.reduce((max, v, i) => (i === 0 ? 0 : Math.max(max, Math.abs(v - samples[i - 1]))), 0);
+
     const getPeak = (samples: Float32Array) =>
       samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
 
@@ -349,11 +352,28 @@ describe('KroppAudioEngine playback in a real browser', () => {
         typeof expected === 'number' ? expected : expected(),
         1.5,
       );
-      const largestStep = samples.reduce(
-        (max, v, i) => (i === 0 ? 0 : Math.max(max, Math.abs(v - samples[i - 1]))),
-        0,
-      );
-      expect(largestStep).toBeLessThan(TONE_STEP * 1.5);
+      expect(getLargestStep(samples)).toBeLessThan(TONE_STEP * 1.5);
+    });
+
+    it('applies a change without clicks when the computer is busy for a moment', async () => {
+      track.addEffect('gain', { amount: 0.25 });
+      await engine.play();
+      await wait(300);
+
+      const start = AudioBufferSourceNode.prototype.start;
+      const delayedStart = vi
+        .spyOn(AudioBufferSourceNode.prototype, 'start')
+        .mockImplementationOnce(function (this: AudioBufferSourceNode, ...args) {
+          const busyUntil = performance.now() + 35;
+          while (performance.now() < busyUntil);
+          start.apply(this, args);
+        });
+      bypassGain();
+      await wait(250);
+      expect(delayedStart).toHaveBeenCalled();
+      delayedStart.mockRestore();
+
+      expect(getLargestStep(getLastSamples(450))).toBeLessThan(TONE_STEP * 1.5);
     });
 
     const setParams = (params: Record<string, number>) =>
@@ -660,9 +680,9 @@ describe('KroppAudioEngine playback in a real browser', () => {
       expect(engine.isPlaying).toBe(true);
       expect(engine.getTimeline().playheadMs).toBe(interruptedMs);
 
-      const listening = listen(300);
+      const listening = listen(0);
       await engine.play();
-      const sounds = await listening;
+      const sounds = [...(await listening), ...(await listen(300))];
 
       // It neither starts again nor skips the 500 ms of the interruption.
       expect(sounds.every((s) => s.playheadMs >= interruptedMs)).toBe(true);

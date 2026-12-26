@@ -111,6 +111,7 @@
 ### Corregido
 
 - `@kropp-audio/core` 0.20.0: `play()` y `playSelection()` reanudan el audio que Safari interrumpe, por ejemplo con una llamada de teléfono. Antes podían quedarse en silencio. Está probado con una interrupción simulada, no en Safari.
+- `@kropp-audio/core` 0.20.0: editar durante la reproducción ya no produce un chasquido si el ordenador se queda ocupado un momento. Estos cambios se preparan con 50 ms de margen, en lugar de 20.
 - `@kropp-audio/core` 0.20.0: la repetición de la selección termina si una edición deja sin audio la parte que se repite. Antes seguía en silencio hasta detenerla.
 - Demo: los botones que mueven, desactivan y quitan un efecto conservan el foco del teclado. Si el botón ya no se puede usar, el foco pasa al más cercano.
 - `@kropp-audio/core` 0.19.1: el compresor suena en Firefox igual que en los demás navegadores. Los agudos se comprimían aunque no llegaran al umbral, el audio suave empezaba a menos de la mitad de su nivel y se perdían los últimos 6 ms de la pista.
