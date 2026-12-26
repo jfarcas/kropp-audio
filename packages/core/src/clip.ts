@@ -1,3 +1,4 @@
+import { mergeIntervals } from './merge-intervals';
 import { getSegmentSamples } from './segment-samples';
 import type { TimeRange } from './types';
 
@@ -126,24 +127,9 @@ export class Clip {
     const toSample = (ms: number) =>
       Math.max(0, Math.min(Math.round((ms / 1000) * this.sampleRate), this.numberOfSamples));
 
-    const sorted = ranges
-      .map((r) => ({ startSample: toSample(r.startMs), endSample: toSample(r.endMs) }))
-      .filter((r) => r.endSample > r.startSample)
-      .sort((a, b) => a.startSample - b.startSample);
-
-    const merged: SampleRange[] = [];
-    for (const range of sorted) {
-      const last = merged.at(-1);
-      if (last && range.startSample <= last.endSample) {
-        merged[merged.length - 1] = {
-          startSample: last.startSample,
-          endSample: Math.max(last.endSample, range.endSample),
-        };
-      } else {
-        merged.push(range);
-      }
-    }
-    return merged;
+    return mergeIntervals(ranges.map((r) => [toSample(r.startMs), toSample(r.endMs)])).map(
+      ([startSample, endSample]) => ({ startSample, endSample }),
+    );
   }
 
   /** Maps sample ranges of this clip to segments of its sources. */

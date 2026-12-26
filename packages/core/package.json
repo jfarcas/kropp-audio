@@ -1,6 +1,6 @@
 {
   "name": "@kropp-audio/core",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "KroppAudio headless audio engine — cut, mix, and export audio in the browser",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

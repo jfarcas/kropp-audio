@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- `@kropp-audio/core` 0.16.0: deshacer y rehacer cambios de volumen, pan, offset y efectos. Los cambios seguidos de un mismo valor, como al arrastrar un control, son un solo paso.
+- `@kropp-audio/core` 0.16.0: `track:changed` también avisa de los cambios en los efectos.
 - `@kropp-audio/core` 0.15.0: `playSelection({ trackId })` reproduce la selección de esa pista. Sin `trackId`, la de la primera pista que tenga una, como hasta ahora.
 - Demo: mover una pista en el tiempo, reordenar las pistas, cargar audio desde una URL y añadir marcadores.
 - Demo: efectos de fade in, fade out y normalizar, controles para los parámetros de cada efecto y orden de los efectos. Los cambios se oyen la próxima vez que se reproduce.
@@ -39,6 +41,10 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.16.0: la exportación se genera en trozos de 10 s. Con 48 minutos en estéreo, la página se bloquea 0,04 s en lugar de 1,5 s, y el pico de memoria baja de 4,1 GB a 1,5 GB. Tarda algo más: 4,2 s en lugar de 3,5 s.
+- `@kropp-audio/core` 0.16.0: `export:progress` avisa después de cada trozo, no en dos puntos fijos.
+- `@kropp-audio/core` 0.16.0: los marcadores siguen en el mismo audio al cortar, recortar o dividir. Los del audio que se quita desaparecen, y vuelven al deshacer.
+- `@kropp-audio/core` 0.16.0: asignar `volume`, `pan` o el offset de una pista añade un paso al historial. Los valores iniciales de `addTrack` no lo hacen.
 - Demo: los botones «Fade In» y «Fade Out» están activos y añaden el efecto a la pista activa. «Vol. Drop», EQ y compresor siguen desactivados.
 - Demo: los bits de la exportación se eligen en una lista, en lugar de con Mayús + clic, y también se aplican a la mezcla.
 - Demo: usa el teclado del renderer, así que los atajos solo funcionan cuando el editor tiene el foco. Supr corta las regiones seleccionadas de todas las pistas, no solo las de la activa.
@@ -74,6 +80,10 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.16.0: los cambios hechos durante una exportación no afectan al archivo.
+- `@kropp-audio/core` 0.16.0: al exportar un clip con otra frecuencia de muestreo que el engine, se convierte con filtro y no se deforma.
+- `@kropp-audio/core` 0.16.0: exportar más de 4 GB, el límite de un WAV, da un error claro.
+- Demo: deshacer y rehacer actualizan los controles de volumen, pan y offset.
 - Demo: el efecto de ganancia cambia el sonido. Antes se añadía con valor 1 y no se podía ajustar.
 - Demo: «Cut» corta las regiones seleccionadas de todas las pistas, igual que Supr. Antes solo cortaba las de la activa.
 - Demo: «Play Sel.» reproduce la selección de la pista activa, la misma que se muestra y se exporta.

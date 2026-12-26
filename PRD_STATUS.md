@@ -1,6 +1,6 @@
 # KroppAudio — Estado real frente al PRD
 
-> **Fecha:** 25 de diciembre de 2026
+> **Fecha:** 26 de diciembre de 2026
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
@@ -12,11 +12,11 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 24 | 18 | 5 | 0 |
+| Fase 1 — Corte mono-track | 25 | 17 | 5 | 0 |
 | Fase 2 — Multi-track | 15 | 6 | 9 | 1 |
 | Fase 3 — Efectos y automatización | 2 | 6 | 10 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **42** | **36** | **30** | **1** |
+| **Total** | **43** | **35** | **30** | **1** |
 
 ## Fase 1 — Corte mono-track
 
@@ -62,7 +62,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.6.2 | P1 | Exportar como WAV 24-bit PCM | ✅ |  |
 | 1.6.3 | P0 | Exportar región seleccionada | ✅ |  |
 | 1.6.4 | P0 | Exportar todo el proyecto | ✅ |  |
-| 1.6.5 | P1 | Reportar progreso de exportación | 🟡 | Solo avisa en dos puntos fijos |
+| 1.6.5 | P1 | Reportar progreso de exportación | ✅ | Avisa cada 10 s de audio |
 | 1.6.6 | P0 | Generar `Blob` o `ArrayBuffer` como output | ✅ | Devuelve `Blob`; `blob.arrayBuffer()` da el `ArrayBuffer` |
 | 1.6.7 | P0 | Usar `OfflineAudioContext` para render offline | ✅ |  |
 | 1.7.1 | P0 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | 🟡 | La interfaz existe, pero no lleva ninguna referencia al audio |
@@ -95,7 +95,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 2.4.2 | P0 | Playhead global sincronizado | ✅ |  |
 | 2.4.3 | P0 | Regla de tiempo compartida | ✅ |  |
 | 2.4.4 | P2 | Snap to grid en el timeline | ❌ | Fuera del plan |
-| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones y pistas. No incluye volumen, pan, offset ni efectos |
+| 2.5.1 | P0 | Undo/Redo afecta todas las operaciones de todas las pistas | 🟡 | Cortes, divisiones, pistas, volumen, pan, offset y efectos. No incluye mute, solo, nombre ni marcadores |
 | 2.5.2 | P1 | Agrupar operaciones atómicas | ✅ |  |
 | 2.6.1 | P0 | Paquete `@kropp-audio/processor-remote` | ❌ | El paquete solo contiene tipos |
 | 2.6.2 | P0 | Job-based API: crear, consultar estado, obtener resultado, cancelar | ❌ |  |
@@ -151,7 +151,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Área | Estado |
 |---|---|
-| Rendimiento (6.1) | Sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
+| Rendimiento (6.1) | Exportar 48 min en estéreo: 4,2 s y 1,5 GB de pico en Chromium. El resto, sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
 | Navegadores (6.2) | Tests automáticos solo en Chromium |
 | Accesibilidad (6.3) | Teclado, etiquetas ARIA y avisos, con textos en inglés. Sin comprobar el contraste ni probar con un lector de pantalla |
 | Seguridad (6.4) | Sin auditoría de dependencias en la CI |

@@ -168,6 +168,23 @@ describe('tracks', () => {
     expect(trackNames()).toEqual(['a.wav', 'b.wav']);
   });
 
+  it('shows the mix and the offset again when a change is undone or redone', async () => {
+    const track = await openFile('a.wav');
+    const slider = (name: string) =>
+      find<HTMLInputElement>(`[data-field="${name}"]`, headerOf(track)).value;
+    const shown = () => [slider('volume'), slider('pan'), slider('offset')];
+    enter(find<HTMLInputElement>('[data-field="volume"]', headerOf(track)), '50');
+    enter(find<HTMLInputElement>('[data-field="pan"]', headerOf(track)), '-20');
+    enter(find<HTMLInputElement>('[data-field="offset"]', headerOf(track)), '2');
+
+    for (let i = 0; i < 3; i++) button('btn-undo').click();
+    expect(shown()).toEqual(['100', '0', '0']);
+    expect(headerOf(track).classList.contains('active')).toBe(true);
+
+    for (let i = 0; i < 3; i++) button('btn-redo').click();
+    expect(shown()).toEqual(['50', '-20', '2']);
+  });
+
   it('adds markers at the playhead and removes them', async () => {
     const track = await openFile('a.wav');
     track.setOffset(500);

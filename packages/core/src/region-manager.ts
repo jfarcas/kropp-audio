@@ -1,5 +1,6 @@
+import { type Interval, mergeIntervals } from './merge-intervals';
 import { Region } from './region';
-import type { RegionType } from './types';
+import type { RegionType, TimeRange } from './types';
 
 export class RegionManager {
   private regions: Map<string, Region> = new Map();
@@ -104,6 +105,60 @@ export class RegionManager {
     this.onChange?.();
   }
 
+  /** Adds copies of the regions of another manager, except its selections. Does not notify. */
+  copyFrom(source: RegionManager): void {
+    for (const { type, startMs, endMs, label } of source.getUnselectedRegions()) {
+      const region = this.insertRegion(startMs, endMs, type);
+      region.label = label;
+    }
+  }
+
+  /**
+   * Keeps the regions on the same audio when those ranges of the clip are removed. The ones whose
+   * audio is all removed disappear, and the selections do not change. Returns a function that
+   * reverts it and respects the changes made in between.
+   */
+  removeTime(ranges: readonly TimeRange[]): () => void {
+    const removed = mergeIntervals(ranges.map((r) => [r.startMs, r.endMs]));
+    const moved = this.getUnselectedRegions().map((region) => {
+      const { startMs, endMs } = region;
+      const isKept = !removed.some((interval) => isWithin(region, interval));
+      if (isKept) {
+        region.startMs = toTimeWithout(removed, startMs);
+        region.endMs = toTimeWithout(removed, endMs);
+      } else {
+        this.regions.delete(region.id);
+      }
+      return {
+        region,
+        isKept,
+        before: { startMs, endMs },
+        after: { startMs: region.startMs, endMs: region.endMs },
+      };
+    });
+    if (moved.length > 0) this.onChange?.();
+
+    return () => {
+      const pending = new Set(this.getUnselectedRegions());
+      for (const { region, isKept, before, after } of moved) {
+        if (!isKept) this.regions.set(region.id, region);
+        const isUnchanged = region.startMs === after.startMs && region.endMs === after.endMs;
+        if (!isUnchanged) continue;
+        Object.assign(region, before);
+        pending.delete(region);
+      }
+      for (const region of pending) {
+        region.startMs = toTimeWith(removed, region.startMs);
+        region.endMs = toTimeWith(removed, region.endMs);
+      }
+      this.onChange?.();
+    };
+  }
+
+  private getUnselectedRegions(): Region[] {
+    return this.getAllRegions().filter(({ id }) => !this.selectedRegionIds.has(id));
+  }
+
   getSelectedRegionIds(): Set<string> {
     return new Set(this.selectedRegionIds);
   }
@@ -111,4 +166,27 @@ export class RegionManager {
   getRegionsMap(): Map<string, Region> {
     return this.regions;
   }
+}
+
+/** A point at the edge of the interval is not within it. */
+function isWithin({ startMs, endMs }: Region, [start, end]: Interval): boolean {
+  if (startMs === endMs) return startMs > start && startMs < end;
+  return startMs >= start && endMs <= end;
+}
+
+/** Converts a time of the clip to the one it has without the removed intervals. */
+function toTimeWithout(removed: readonly Interval[], timeMs: number): number {
+  return removed.reduce(
+    (result, [start, end]) => result - Math.max(0, Math.min(timeMs, end) - Math.max(0, start)),
+    timeMs,
+  );
+}
+
+/** The inverse of `toTimeWithout`. */
+function toTimeWith(removed: readonly Interval[], timeMs: number): number {
+  return removed.reduce(
+    (result, [start, end]) =>
+      result > start && Number.isFinite(end) ? result + end - Math.max(0, start) : result,
+    timeMs,
+  );
 }

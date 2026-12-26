@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
 import type { Track } from '../track';
@@ -127,16 +127,243 @@ describe('KroppAudioEngine history', () => {
     expect(engine.canUndo()).toBe(false);
   });
 
-  it('keeps an offset changed after the edit', () => {
+  it('undoes an offset changed after an edit before the edit', () => {
+    const offset = () => track.getClip()?.getOffsetMs();
     track.setSelection(0, 1000);
     track.cut();
     track.setOffset(3000);
 
     engine.undo();
-    expect(track.getClip()?.getOffsetMs()).toBe(3000);
-    track.setOffset(500);
+    expect([offset(), track.durationMs]).toEqual([0, 9000]);
+    engine.undo();
+    expect([offset(), track.durationMs]).toEqual([0, 10000]);
     engine.redo();
-    expect(track.getClip()?.getOffsetMs()).toBe(500);
+    engine.redo();
+    expect([offset(), track.durationMs]).toEqual([3000, 9000]);
+  });
+
+  describe('markers', () => {
+    const addMarker = (timeMs: number) => track.regions.createRegion(timeMs, timeMs, 'marker');
+    const markers = (of = track) =>
+      of.regions
+        .getAllRegions()
+        .filter((r) => r.type === 'marker')
+        .map((r) => r.startMs);
+
+    beforeEach(() => {
+      for (const timeMs of [1000, 2500, 6000, 9000]) addMarker(timeMs);
+    });
+
+    it('stay on the same audio after a cut, and the ones of the removed audio disappear', () => {
+      track.addSelection(2000, 3000);
+      track.addSelection(7000, 8000);
+      track.cut();
+      expect(markers()).toEqual([1000, 5000, 7000]);
+
+      engine.undo();
+      expect(markers()).toEqual([1000, 2500, 6000, 9000]);
+      engine.redo();
+      expect(markers()).toEqual([1000, 5000, 7000]);
+    });
+
+    it('stay on the same audio when the cut is of all the tracks', () => {
+      track.setSelection(2000, 3000);
+      engine.cutSelections();
+      expect(markers()).toEqual([1000, 5000, 8000]);
+
+      engine.undo();
+      expect(markers()).toEqual([1000, 2500, 6000, 9000]);
+    });
+
+    it('stay on the same audio after a trim', () => {
+      track.addSelection(2000, 3000);
+      track.addSelection(5000, 7000);
+      track.trim();
+      expect(markers()).toEqual([500, 2000]);
+
+      engine.undo();
+      expect(markers()).toEqual([1000, 2500, 6000, 9000]);
+    });
+
+    it('go with their half of a split', () => {
+      engine.getTimeline().playheadMs = 5000;
+      const secondHalf = engine.splitAtPlayhead(track.id);
+      expect([markers(), markers(secondHalf)]).toEqual([
+        [1000, 2500],
+        [1000, 4000],
+      ]);
+
+      engine.undo();
+      expect(markers()).toEqual([1000, 2500, 6000, 9000]);
+    });
+
+    it('changed after a cut keep the change when it is undone', () => {
+      const [first, , third] = track.regions.getAllRegions();
+      track.setSelection(2000, 3000);
+      track.cut();
+      addMarker(7000);
+      track.regions.moveRegion(third.id, 500);
+      track.regions.removeRegion(first.id);
+
+      engine.undo();
+
+      expect(markers()).toEqual([2500, 6500, 8000, 9000]);
+    });
+
+    it('at the edges of a cut are kept', () => {
+      track.setSelection(1000, 6000);
+      track.cut();
+
+      expect(markers()).toEqual([1000, 1000, 4000]);
+    });
+
+    it('do not make a region with duration disappear if part of its audio is kept', () => {
+      const loop = track.regions.createRegion(1500, 4000, 'loop');
+      track.setSelection(3000, 5000);
+      track.cut();
+      expect([loop.startMs, loop.endMs]).toEqual([1500, 3000]);
+
+      engine.undo();
+      expect([loop.startMs, loop.endMs]).toEqual([1500, 4000]);
+    });
+  });
+
+  describe('of the mix', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['volume', 'pan'] as const)('undoes and redoes a change of %s', (property) => {
+      const initial = track[property];
+      track[property] = 0.5;
+
+      engine.undo();
+      expect(track[property]).toBe(initial);
+      engine.redo();
+      expect(track[property]).toBe(0.5);
+    });
+
+    it('undoes in one step the changes of a slider that is being dragged', () => {
+      vi.useFakeTimers();
+      for (const volume of [0.9, 0.8, 0.7]) {
+        track.volume = volume;
+        vi.advanceTimersByTime(100);
+      }
+      vi.advanceTimersByTime(1000);
+      track.volume = 0.2;
+
+      engine.undo();
+      expect(track.volume).toBe(0.7);
+      engine.undo();
+      expect(track.volume).toBe(1);
+      engine.redo();
+      expect(track.volume).toBe(0.7);
+    });
+
+    it('keeps apart the changes of different values and tracks', () => {
+      const music = engine.addTrack(createClip(20));
+      track.volume = 0.5;
+      music.volume = 0.5;
+      track.pan = 1;
+
+      engine.undo();
+      expect([track.volume, music.volume, track.pan]).toEqual([0.5, 0.5, 0]);
+      engine.undo();
+      expect([track.volume, music.volume]).toEqual([0.5, 1]);
+    });
+
+    it('does not join a change with another one that has been undone or redone', () => {
+      track.volume = 0.5;
+      engine.undo();
+      engine.redo();
+      track.volume = 0.2;
+
+      engine.undo();
+      expect(track.volume).toBe(0.5);
+    });
+
+    it('does not record a change to the same value', () => {
+      track.volume = 1;
+      track.volume = 5;
+      track.volume = 2;
+      track.setOffset(0);
+
+      engine.undo();
+      engine.undo();
+      expect(engine.canUndo()).toBe(false);
+    });
+
+    it('is not recorded when it is the initial one of a track', () => {
+      engine.addTrack(createClip(1), { volume: 0.5, pan: 1 });
+
+      engine.undo();
+      engine.undo();
+      expect(engine.canUndo()).toBe(false);
+    });
+  });
+
+  describe('of the effects', () => {
+    const types = () => track.effects.getAllEffects().map(({ type }) => type);
+
+    it('undoes and redoes adding, moving and removing them', () => {
+      const gain = track.addEffect('gain');
+      track.addEffect('fade-in');
+      track.addEffect('normalize');
+      track.effects.moveEffect(gain.id, 1);
+      track.removeEffect(gain.id);
+      expect(types()).toEqual(['fade-in', 'normalize']);
+
+      engine.undo();
+      expect(types()).toEqual(['fade-in', 'gain', 'normalize']);
+      engine.undo();
+      expect(types()).toEqual(['gain', 'fade-in', 'normalize']);
+      engine.undo();
+      expect(types()).toEqual(['gain', 'fade-in']);
+      for (let i = 0; i < 3; i++) engine.redo();
+      expect(types()).toEqual(['fade-in', 'normalize']);
+    });
+
+    it('undoes and redoes their parameters and their bypass', () => {
+      const { id } = track.addEffect('gain', { amount: 1 });
+      const state = () => {
+        const effect = track.effects.getEffect(id);
+        return [effect?.params.amount, effect?.bypassed];
+      };
+      track.effects.updateEffectParams(id, { amount: 0.8 });
+      track.effects.updateEffectParams(id, { amount: 0.5 });
+      track.effects.setBypassed(id, true);
+
+      engine.undo();
+      expect(state()).toEqual([0.5, false]);
+      engine.undo();
+      expect(state()).toEqual([1, false]);
+      engine.redo();
+      engine.redo();
+      expect(state()).toEqual([0.5, true]);
+    });
+
+    it('emits track:changed, also when undoing', () => {
+      const changed = vi.fn();
+      engine.on('track:changed', changed);
+
+      const { id } = track.addEffect('gain');
+      track.effects.moveEffect(id, 0);
+      engine.undo();
+
+      expect(changed).toHaveBeenCalledTimes(2);
+      expect(changed).toHaveBeenCalledWith({ track });
+    });
+
+    it('does not record a change that leaves them the same', () => {
+      const { id } = track.addEffect('gain', { amount: 1 });
+      track.effects.setBypassed(id, false);
+      track.effects.moveEffect(id, 3);
+      track.effects.updateEffectParams(id, { amount: 1 });
+      track.removeEffect('missing');
+
+      engine.undo();
+      expect(types()).toEqual([]);
+    });
   });
 
   it('undoes and redoes adding a track', () => {

@@ -1,16 +1,24 @@
 import type { Effect, EffectType } from './effects';
 import { DEFAULT_EFFECT_PARAMS } from './effects';
 import type { IEventBus } from './event-bus';
+import type { ApplyEdit } from './undo-stack';
 
 export class EffectsChain {
   private effects: Map<string, Effect> = new Map();
   private order: string[] = [];
   private eventBus: IEventBus<Record<string, unknown>>;
   private trackId: string;
+  private applyEdit: ApplyEdit;
 
-  constructor(trackId: string, eventBus: IEventBus<Record<string, unknown>>) {
+  /** Without `applyEdit`, the changes are not added to any history. */
+  constructor(
+    trackId: string,
+    eventBus: IEventBus<Record<string, unknown>>,
+    applyEdit: ApplyEdit = (_description, execute) => execute(),
+  ) {
     this.trackId = trackId;
     this.eventBus = eventBus;
+    this.applyEdit = applyEdit;
   }
 
   addEffect(type: EffectType, params?: Partial<Record<string, number>>): Effect {
@@ -27,9 +35,12 @@ export class EffectsChain {
       params: base,
       bypassed: false,
     };
-    this.effects.set(id, effect);
-    this.order.push(id);
-    this.eventBus.emit('effect:added', { trackId: this.trackId, effect });
+    const index = this.order.length;
+    this.applyEdit(
+      'add-effect',
+      () => this.insertEffect(effect, index),
+      () => this.deleteEffect(effect),
+    );
     return effect;
   }
 
@@ -45,8 +56,23 @@ export class EffectsChain {
   removeEffect(effectId: string): void {
     const effect = this.effects.get(effectId);
     if (!effect) return;
-    this.effects.delete(effectId);
-    this.order = this.order.filter((id) => id !== effectId);
+    const index = this.order.indexOf(effectId);
+    this.applyEdit(
+      'remove-effect',
+      () => this.deleteEffect(effect),
+      () => this.insertEffect(effect, index),
+    );
+  }
+
+  private insertEffect(effect: Effect, index: number): void {
+    this.effects.set(effect.id, effect);
+    this.order.splice(index, 0, effect.id);
+    this.eventBus.emit('effect:added', { trackId: this.trackId, effect });
+  }
+
+  private deleteEffect(effect: Effect): void {
+    this.effects.delete(effect.id);
+    this.order = this.order.filter((id) => id !== effect.id);
     this.eventBus.emit('effect:removed', { trackId: this.trackId, effect });
   }
 
@@ -63,26 +89,56 @@ export class EffectsChain {
   updateEffectParams(effectId: string, params: Partial<Record<string, number>>): void {
     const effect = this.effects.get(effectId);
     if (!effect) return;
-    const updated = { ...effect.params };
+    const previous = effect.params;
+    const updated = { ...previous };
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined) updated[k] = v;
     }
-    effect.params = updated;
-    this.eventBus.emit('effect:updated', { trackId: this.trackId, effect });
+    if (Object.keys(updated).every((k) => updated[k] === previous[k])) return;
+
+    const apply = (value: Record<string, number>) => {
+      effect.params = value;
+      this.eventBus.emit('effect:updated', { trackId: this.trackId, effect });
+    };
+    this.applyEdit(
+      'update-effect',
+      () => apply(updated),
+      () => apply(previous),
+      `${effectId}:${Object.keys(params).join()}`,
+    );
   }
 
   setBypassed(effectId: string, bypassed: boolean): void {
     const effect = this.effects.get(effectId);
-    if (!effect) return;
-    effect.bypassed = bypassed;
-    this.eventBus.emit('effect:bypassed', { trackId: this.trackId, effect, bypassed });
+    if (!effect || effect.bypassed === bypassed) return;
+    const apply = (value: boolean) => {
+      effect.bypassed = value;
+      this.eventBus.emit('effect:bypassed', { trackId: this.trackId, effect, bypassed: value });
+    };
+    this.applyEdit(
+      'bypass-effect',
+      () => apply(bypassed),
+      () => apply(!bypassed),
+    );
   }
 
   moveEffect(effectId: string, newIndex: number): void {
     const oldIndex = this.order.indexOf(effectId);
     if (oldIndex === -1) return;
-    this.order.splice(oldIndex, 1);
-    this.order.splice(Math.min(newIndex, this.order.length), 0, effectId);
+    const previous = this.order;
+    const moved = previous.filter((id) => id !== effectId);
+    moved.splice(newIndex, 0, effectId);
+    if (moved.every((id, i) => id === previous[i])) return;
+
+    this.applyEdit(
+      'move-effect',
+      () => {
+        this.order = [...moved];
+      },
+      () => {
+        this.order = [...previous];
+      },
+    );
   }
 
   get hasActiveEffects(): boolean {

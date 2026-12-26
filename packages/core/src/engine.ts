@@ -25,7 +25,7 @@ import type {
   TimeRange,
   TrackOptions,
 } from './types';
-import { UndoStack } from './undo-stack';
+import { type ApplyEdit, UndoStack } from './undo-stack';
 import { createWAV, encodeWAVHeader, encodeWAVSamples } from './wav';
 
 const DEFAULT_SAMPLE_RATE = 44100;
@@ -39,7 +39,7 @@ export interface KroppAudioEvents {
   'track:added': { track: Track; index: number };
   'track:removed': { track: Track; index: number };
   'track:reordered': { tracks: Track[] };
-  /** Name, mix, clip, offset or regions. An edit can emit it several times. */
+  /** Name, mix, clip, offset, effects or regions. An edit can emit it several times. */
   'track:changed': { track: Track };
   /** Duration, playhead, zoom or scroll. */
   'timeline:changed': undefined;
@@ -102,7 +102,7 @@ export class KroppAudioEngine {
   private _masterVolume = 1;
   private playback: Playback | null = null;
   private trackOwner: TrackOwner = {
-    applyEdit: (description, execute, undo) => this.applyEdit(description, execute, undo),
+    applyEdit: (...edit) => this.applyEdit(...edit),
     clipChanged: () => this.updateTracksAudio(),
     mixChanged: () => {
       if (this.playback) updateMix(this.playback.scheduledTracks, this.getAllTracks());
@@ -222,20 +222,20 @@ export class KroppAudioEngine {
   /** Cuts the selected regions of all the tracks as one edit, and returns the tracks it changes. */
   cutSelections(): Track[] {
     const cuts = this.getAllTracks().flatMap((track) => {
-      const original = track.getClip();
       const edited = track.getClipWithoutSelections();
-      if (!original || !edited) return [];
-      return [{ track, original, edited, regions: track.getSelectedRegions() }];
+      if (!edited) return [];
+      const regions = track.getSelectedRegions();
+      return [{ track, regions, edit: track.createClipEdit(edited, regions) }];
     });
     if (cuts.length === 0) return [];
 
     this.applyEdit(
       'cut',
       () => {
-        for (const { track, edited } of cuts) track.replaceClip(edited);
+        for (const { edit } of cuts) edit.execute();
       },
       () => {
-        for (const { track, original } of cuts) track.replaceClip(original);
+        for (const { edit } of cuts) edit.undo();
       },
     );
     for (const { track, regions } of cuts) {
@@ -247,7 +247,8 @@ export class KroppAudioEngine {
 
   /**
    * Splits a track where the playhead is. The track keeps the first half, and the second one goes
-   * to another track with the same volume, pan, mute, solo, colour and effects.
+   * to another track with the same volume, pan, mute, solo, colour and effects. Each half keeps
+   * its markers.
    */
   splitAtPlayhead(trackId: string): Track {
     const track = this.tracks.get(trackId);
@@ -256,7 +257,8 @@ export class KroppAudioEngine {
     if (!original) throw new Error('No clip loaded');
 
     const timeMs = this.timeline.playheadMs;
-    const [firstHalf, secondHalf] = track.split(timeMs - original.getOffsetMs());
+    const splitMs = timeMs - original.getOffsetMs();
+    const [firstHalf, secondHalf] = track.split(splitMs);
     const { name, volume, pan, muted, solo, color } = track;
     const splitTrack = this.createTrack(crypto.randomUUID(), secondHalf, {
       name: `${name} (Split)`,
@@ -267,17 +269,22 @@ export class KroppAudioEngine {
       color,
     });
     splitTrack.effects.copyFrom(track.effects);
+    splitTrack.regions.copyFrom(track.regions);
+    splitTrack.regions.removeTime([{ startMs: Number.NEGATIVE_INFINITY, endMs: splitMs }]);
 
     const index = this.trackOrder.length;
+    const edit = track.createClipEdit(firstHalf, [
+      { startMs: splitMs, endMs: Number.POSITIVE_INFINITY },
+    ]);
     this.applyEdit(
       'split',
       () => {
-        track.replaceClip(firstHalf);
+        edit.execute();
         this.showTrack(splitTrack, index);
       },
       () => {
         this.hideTrack(splitTrack);
-        track.replaceClip(original);
+        edit.undo();
       },
     );
     this.eventBus.emit('edit:split', { trackId, timeMs });
@@ -325,12 +332,13 @@ export class KroppAudioEngine {
     this.eventBus.emit('track:removed', { track, index });
   }
 
-  private recordEdit(description: string, execute: () => void, undo: () => void): void {
-    this.undoStack.push({ id: crypto.randomUUID(), description, execute, undo });
+  private recordEdit(...[description, execute, undo, mergeKey]: Parameters<ApplyEdit>): void {
+    this.undoStack.push({ id: crypto.randomUUID(), description, execute, undo, mergeKey });
   }
 
-  private applyEdit(description: string, execute: () => void, undo: () => void): void {
-    this.recordEdit(description, execute, undo);
+  private applyEdit(...edit: Parameters<ApplyEdit>): void {
+    this.recordEdit(...edit);
+    const [, execute] = edit;
     execute();
   }
 

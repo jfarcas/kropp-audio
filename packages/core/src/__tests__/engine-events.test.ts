@@ -173,6 +173,7 @@ describe('KroppAudioEngine events', () => {
       ['removed clip', (track) => track.removeClip()],
       ['new marker', (track) => track.regions.createRegion(1000, 1000, 'marker')],
       ['selection', (track) => track.setSelection(1000, 2000)],
+      ['effects', (track) => track.addEffect('gain')],
     ])('reports a change of %s', (_name, change) => {
       const changed = listen('track:changed');
       change(track);

@@ -447,6 +447,13 @@ function updateTrackHeaders() {
   trackList.replaceChildren(...headers);
 }
 
+/** Shows the current values of the tracks when they have not been changed from their headers. */
+function recreateTrackHeaders() {
+  trackList.replaceChildren();
+  updateTrackHeaders();
+  if (activeTrackId) setActiveTrack(activeTrackId);
+}
+
 function fitTimeline() {
   if (!engine || !renderer) return;
   engine.getTimeline().zoomToFit(renderer.getCanvas().clientWidth);
@@ -558,12 +565,14 @@ function initEngine() {
 
   engine.on('edit:undo', () => {
     infoStatus.textContent = 'Undo';
+    recreateTrackHeaders();
     keepAudioInView();
     updateInfoBar();
   });
 
   engine.on('edit:redo', () => {
     infoStatus.textContent = 'Redo';
+    recreateTrackHeaders();
     keepAudioInView();
     updateInfoBar();
   });

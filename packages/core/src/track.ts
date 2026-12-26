@@ -3,20 +3,21 @@ import type { Clip } from './clip';
 import type { Effect, EffectType } from './effects';
 import { EffectsChain } from './effects-chain';
 import type { IEventBus } from './event-bus';
+import { mergeIntervals } from './merge-intervals';
 import type { Region } from './region';
 import { RegionManager } from './region-manager';
-import type { TrackConfig, TrackOptions } from './types';
+import type { TimeRange, TrackConfig, TrackOptions } from './types';
+import type { ApplyEdit, UndoAction } from './undo-stack';
 
 type FadeCurve = 'linear' | 'exponential' | 's-curve';
 
 /** The engine that owns a track, as the track sees it. */
 export interface TrackOwner {
-  /** Applies an edit and adds it to the history. */
-  applyEdit(description: string, execute: () => void, undo: () => void): void;
+  applyEdit: ApplyEdit;
   clipChanged(): void;
   /** Volume, pan, mute or solo changed. */
   mixChanged(): void;
-  /** Anything of the track changed, also its clip or its mix. */
+  /** Anything of the track changed, also its clip, its mix or its effects. */
   trackChanged(track: Track): void;
 }
 
@@ -48,7 +49,13 @@ export class Track {
       (region) => this.emitSelection(region),
       () => this.owner?.trackChanged(this),
     );
-    this.effectsChain = new EffectsChain(id, eventBus);
+    this.effectsChain = new EffectsChain(id, eventBus, (description, execute, undo, key) => {
+      const withNotice = (change: () => void) => () => {
+        change();
+        this.owner?.trackChanged(this);
+      };
+      this.applyEdit(description, withNotice(execute), withNotice(undo), key);
+    });
     this.volumeAutomation = new Automation();
     this.panAutomation = new Automation();
     this.config = {
@@ -76,9 +83,7 @@ export class Track {
   }
 
   set volume(value: number) {
-    this.config.volume = Math.max(0, Math.min(2, value));
-    this.owner?.mixChanged();
-    this.owner?.trackChanged(this);
+    this.changeMix('volume', Math.max(0, Math.min(2, value)));
   }
 
   get pan(): number {
@@ -86,9 +91,24 @@ export class Track {
   }
 
   set pan(value: number) {
-    this.config.pan = Math.max(-1, Math.min(1, value));
-    this.owner?.mixChanged();
-    this.owner?.trackChanged(this);
+    this.changeMix('pan', Math.max(-1, Math.min(1, value)));
+  }
+
+  private changeMix(property: 'volume' | 'pan', value: number): void {
+    const previous = this.config[property];
+    if (value === previous) return;
+
+    const apply = (newValue: number) => {
+      this.config[property] = newValue;
+      this.owner?.mixChanged();
+      this.owner?.trackChanged(this);
+    };
+    this.applyEdit(
+      `change-${property}`,
+      () => apply(value),
+      () => apply(previous),
+      `${this.id}:${property}`,
+    );
   }
 
   get muted(): boolean {
@@ -130,9 +150,20 @@ export class Track {
   /** Moves the start of the clip on the timeline. */
   setOffset(ms: number): void {
     if (!this.clip) throw new Error('No clip loaded');
-    this.clip.setOffsetMs(ms);
-    this.owner?.clipChanged();
-    this.owner?.trackChanged(this);
+    const previous = this.clip.getOffsetMs();
+    if (ms === previous) return;
+
+    const apply = (offsetMs: number) => {
+      this.clip?.setOffsetMs(offsetMs);
+      this.owner?.clipChanged();
+      this.owner?.trackChanged(this);
+    };
+    this.applyEdit(
+      'change-offset',
+      () => apply(ms),
+      () => apply(previous),
+      `${this.id}:offset`,
+    );
   }
 
   getClip(): Clip | null {
@@ -215,11 +246,11 @@ export class Track {
 
   cut(): Clip[] {
     const edited = this.getClipWithoutSelections();
-    if (!this.clip || !edited) return [];
+    if (!edited) return [];
 
     const regions = this.regionManager.getSelectedRegions();
 
-    this.applyEdit('cut', this.clip, edited);
+    this.applyClipEdit('cut', edited, regions);
     this.regionManager.clearSelections();
     this.eventBus.emit('edit:cut', { trackId: this.id, regions });
     return [edited];
@@ -234,7 +265,7 @@ export class Track {
     const edited = this.clip.keepRanges(selectedRegions);
     if (edited.isEmpty) throw new Error('Selection contains no audio');
 
-    this.applyEdit('trim', this.clip, edited);
+    this.applyClipEdit('trim', edited, getRangesOutside(selectedRegions));
     this.regionManager.clearSelections();
     this.eventBus.emit('edit:trim', { trackId: this.id, regions: selectedRegions });
     return edited;
@@ -251,13 +282,40 @@ export class Track {
     return [before, after];
   }
 
-  private applyEdit(description: string, original: Clip, edited: Clip): void {
-    const execute = () => this.replaceClip(edited);
-    if (this.owner) {
-      this.owner.applyEdit(description, execute, () => this.replaceClip(original));
-    } else {
-      execute();
-    }
+  /**
+   * The edit that replaces the clip with another version of it without those ranges, in clip time.
+   * The markers stay on the same audio.
+   */
+  createClipEdit(
+    edited: Clip,
+    removed: readonly TimeRange[],
+  ): Pick<UndoAction, 'execute' | 'undo'> {
+    const original = this.clip;
+    if (!original) throw new Error('No clip loaded');
+
+    // The regions can change after the edit, and redoing it needs the original times.
+    const ranges = removed.map(({ startMs, endMs }) => ({ startMs, endMs }));
+    let restoreRegions = () => {};
+    return {
+      execute: () => {
+        this.replaceClip(edited);
+        restoreRegions = this.regionManager.removeTime(ranges);
+      },
+      undo: () => {
+        this.replaceClip(original);
+        restoreRegions();
+      },
+    };
+  }
+
+  private applyClipEdit(description: string, edited: Clip, removed: readonly TimeRange[]): void {
+    const { execute, undo } = this.createClipEdit(edited, removed);
+    this.applyEdit(description, execute, undo);
+  }
+
+  private applyEdit(...[description, execute, undo, mergeKey]: Parameters<ApplyEdit>): void {
+    if (this.owner) this.owner.applyEdit(description, execute, undo, mergeKey);
+    else execute();
   }
 
   private emitSelection(region: Region | null): void {
@@ -292,4 +350,12 @@ export class Track {
   get fadeOutCurve(): FadeCurve {
     return this._fadeOutCurve;
   }
+}
+
+/** Everything that is not in the ranges, also before the first one and after the last one. */
+function getRangesOutside(ranges: readonly TimeRange[]): TimeRange[] {
+  const merged = mergeIntervals(ranges.map((r) => [r.startMs, r.endMs]));
+  const starts = [Number.NEGATIVE_INFINITY, ...merged.map(([, end]) => end)];
+  const ends = [...merged.map(([start]) => start), Number.POSITIVE_INFINITY];
+  return starts.map((startMs, i) => ({ startMs, endMs: ends[i] }));
 }
