@@ -77,7 +77,8 @@ describe('keyboard controls', () => {
 
   it('plays and pauses with Space', async () => {
     const event = pressKey(' ');
-    await vi.waitFor(() => expect(engine.isPlaying).toBe(true));
+    // Firefox can need 2 seconds to start the audio for the first time.
+    await vi.waitFor(() => expect(engine.isPlaying).toBe(true), { timeout: 10_000 });
     expect(event.defaultPrevented).toBe(true);
 
     pressKey(' ', { repeat: true });

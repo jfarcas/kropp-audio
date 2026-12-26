@@ -117,7 +117,8 @@ describe('toolbar', () => {
     active.setSelection(600, 900);
 
     button('btn-play-selection').click();
-    await vi.waitFor(() => expect(engine.isPlaying).toBe(true));
+    // Firefox can need 2 seconds to start the audio for the first time.
+    await vi.waitFor(() => expect(engine.isPlaying).toBe(true), { timeout: 10_000 });
 
     await vi.waitFor(() => expect(engine.getTimeline().playheadMs).toBeGreaterThanOrEqual(600));
   });
