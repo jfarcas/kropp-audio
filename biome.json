@@ -1,7 +1,15 @@
 {
   "$schema": "https://biomejs.dev/schemas/latest/schema.json",
   "files": {
-    "includes": ["**/*", "!.turbo", "!**/dist", "!node_modules", "!**/*.tsbuildinfo", "!.idea"]
+    "includes": [
+      "**/*",
+      "!.turbo",
+      "!**/dist",
+      "!node_modules",
+      "!**/*.tsbuildinfo",
+      "!.idea",
+      "!apps/demo/public"
+    ]
   },
   "formatter": {
     "enabled": true,

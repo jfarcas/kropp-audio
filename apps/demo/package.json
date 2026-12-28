@@ -1,5 +1,6 @@
 {
   "name": "@kropp-audio/demo",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -7,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "peaks": "bun scripts/peaks.ts",
+    "samples": "bun scripts/samples.ts",
     "test": "vitest run --project chromium",
     "test:firefox": "vitest run --project firefox",
     "test:webkit": "vitest run --project webkit"

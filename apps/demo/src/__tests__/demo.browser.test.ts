@@ -1,7 +1,8 @@
 import { Clip, encodeWAV, type KroppAudioEngine, type Track } from '@kropp-audio/core';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import page from '../../index.html?raw';
+import { LONG_SAMPLE } from '../samples';
 
 const SAMPLE_RATE = 44100;
 const LEVEL = 0.4;
@@ -322,6 +323,87 @@ describe('long audio', () => {
 
     // Firefox can need 2 seconds to start the audio for the first time.
     await vi.waitFor(() => expect(status()).toBe('Playback error: Blocked'), { timeout: 10_000 });
+  });
+});
+
+describe('samples', () => {
+  const DURATION_MS = 2000;
+
+  /** Short audio in place of the long sample, which is not in the repository. */
+  function useShortAudioAsLongSample() {
+    const peaks = {
+      peaks: [new Array(200).fill(LEVEL)],
+      samplesPerPeak: SAMPLE_RATE / 100,
+      durationMs: DURATION_MS,
+      sampleRate: SAMPLE_RATE,
+      channels: 1,
+    };
+    LONG_SAMPLE.audioUrl = URL.createObjectURL(createWAV(DURATION_MS));
+    LONG_SAMPLE.peaksUrl = URL.createObjectURL(
+      new Blob([JSON.stringify(peaks)], { type: 'application/json' }),
+    );
+  }
+
+  const waitForSample = () =>
+    vi.waitFor(() => expect(button('btn-sample').disabled).toBe(false), { timeout: 10_000 });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens several tracks, with the voice ready to be cut', async () => {
+    button('btn-sample').click();
+    await waitForSample();
+
+    expect(trackNames()).toEqual(['Voice', 'Music', 'Chime']);
+    const [voice] = engine.getAllTracks();
+    expect(voice.getClip()?.getOffsetMs()).toBe(1500);
+    expect(find<HTMLInputElement>('[data-field="offset"]', headerOf(voice)).value).toBe('1.5');
+    expect(find('#file-name').textContent).toBe('Sample');
+    expect(headerOf(voice).classList.contains('active')).toBe(true);
+    expect(status()).toContain('Cut');
+  });
+
+  it('opens hours of audio without decoding it', async () => {
+    useShortAudioAsLongSample();
+    const decode = vi.spyOn(BaseAudioContext.prototype, 'decodeAudioData');
+
+    button('btn-long-sample').click();
+    await waitForSample();
+
+    expect(trackNames()).toEqual([LONG_SAMPLE.name]);
+    expect(decode).not.toHaveBeenCalled();
+    expect(status()).toBe('Loaded (00:02.000)');
+  });
+
+  it('replaces the tracks only if the user accepts', async () => {
+    useShortAudioAsLongSample();
+    await openFile('a.wav');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    button('btn-long-sample').click();
+    await waitForSample();
+    expect(trackNames()).toEqual(['a.wav']);
+
+    confirm.mockReturnValue(true);
+    button('btn-long-sample').click();
+    await waitForSample();
+    expect(trackNames()).toEqual([LONG_SAMPLE.name]);
+  });
+
+  it('cannot be opened twice at the same time', async () => {
+    button('btn-sample').click();
+    expect(button('btn-sample').disabled).toBe(true);
+    expect(button('btn-long-sample').disabled).toBe(true);
+    await waitForSample();
+  });
+
+  it('tells how to get the long sample when it is missing', async () => {
+    LONG_SAMPLE.peaksUrl = URL.createObjectURL(new Blob(['<html>'], { type: 'text/html' }));
+
+    button('btn-long-sample').click();
+    await waitForSample();
+
+    expect(status()).toContain('bun run samples');
+    expect(engine.getAllTracks()).toEqual([]);
   });
 });
 

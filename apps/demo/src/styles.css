@@ -447,6 +447,10 @@ body {
   margin-left: auto;
 }
 
+.info-bar a {
+  color: #8ab4f8;
+}
+
 /* --- New styles for Effects and Pan --- */
 
 .track-sliders {

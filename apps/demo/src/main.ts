@@ -2,6 +2,7 @@ import {
   type Effect,
   type EffectType,
   KroppAudioEngine,
+  type MediaAudioSource,
   type PeakData,
   type TimeRange,
   type Track,
@@ -9,9 +10,12 @@ import {
 } from '@kropp-audio/core';
 
 import { Canvas2DRenderer, type EditMode } from '@kropp-audio/renderer-canvas';
+import { LONG_SAMPLE, SAMPLE_TRACKS } from './samples';
 
 const fileInput = document.getElementById('audio-file') as HTMLInputElement;
 const longAudioInput = document.getElementById('long-audio-files') as HTMLInputElement;
+const btnSample = document.getElementById('btn-sample') as HTMLButtonElement;
+const btnLongSample = document.getElementById('btn-long-sample') as HTMLButtonElement;
 const urlForm = document.getElementById('url-form') as HTMLFormElement;
 const urlInput = document.getElementById('audio-url') as HTMLInputElement;
 const fileName = document.getElementById('file-name') as HTMLSpanElement;
@@ -822,10 +826,21 @@ fileInput.addEventListener('change', async (e) => {
   fileInput.value = '';
 });
 
-async function readPeaks(file: File): Promise<PeakData> {
-  const data = JSON.parse(await file.text());
-  if (!Array.isArray(data.peaks)) throw new Error(`There are no peaks in ${file.name}`);
+function readPeaks(json: string, name: string): PeakData {
+  const data = JSON.parse(json);
+  if (!Array.isArray(data.peaks)) throw new Error(`There are no peaks in ${name}`);
   return { ...data, peaks: data.peaks.map((channel: number[]) => Float32Array.from(channel)) };
+}
+
+async function addLongTrack(
+  editor: KroppAudioEngine,
+  source: MediaAudioSource,
+  options: TrackOptions,
+): Promise<Track> {
+  const track = await editor.addTrackFromMedia(source, options);
+  fitTimeline();
+  infoStatus.textContent = `Loaded (${formatTime(track.durationMs)})`;
+  return track;
 }
 
 longAudioInput.addEventListener('change', async () => {
@@ -842,19 +857,72 @@ longAudioInput.addEventListener('change', async () => {
   }
 
   await loadTrack(audioFile.name, async (options) => {
-    const peaks = await readPeaks(peaksFile);
+    const peaks = readPeaks(await peaksFile.text(), peaksFile.name);
     const url = URL.createObjectURL(audioFile);
     try {
-      const track = await editor.addTrackFromMedia({ url, peaks }, options);
-      fitTimeline();
-      infoStatus.textContent = `Loaded (${formatTime(track.durationMs)})`;
-      return track;
+      return await addLongTrack(editor, { url, peaks }, options);
     } catch (error) {
       URL.revokeObjectURL(url);
       throw error;
     }
   });
 });
+
+/** Opens a sample in place of the current tracks, if the user agrees to replace them. */
+async function openSample(open: (editor: KroppAudioEngine) => Promise<void>) {
+  const editor = engine;
+  if (!editor) return;
+  const tracks = editor.getAllTracks();
+  if (tracks.length > 0 && !confirm('Replace the current tracks?')) return;
+
+  btnSample.disabled = true;
+  btnLongSample.disabled = true;
+  try {
+    editor.stop();
+    for (const track of tracks) editor.removeTrack(track.id);
+    await open(editor);
+  } finally {
+    btnSample.disabled = false;
+    btnLongSample.disabled = false;
+  }
+}
+
+async function fetchSamplePeaks(): Promise<PeakData> {
+  const response = await fetch(LONG_SAMPLE.peaksUrl);
+  // The development server answers with the page when a file does not exist.
+  if (!response.ok || !response.headers.get('content-type')?.includes('json')) {
+    throw new Error('The long sample is missing. "bun run samples" downloads it');
+  }
+  return readPeaks(await response.text(), LONG_SAMPLE.name);
+}
+
+btnSample.addEventListener('click', () =>
+  openSample(async (editor) => {
+    for (const { name, url, offsetMs, volume } of SAMPLE_TRACKS) {
+      await loadTrack(name, async (options) => {
+        const track = await editor.addTrackFromUrl(url, { ...options, volume });
+        track.setOffset(offsetMs);
+        return track;
+      });
+    }
+    const [voice, ...others] = editor.getAllTracks();
+    // The error of the one that has failed is already on screen.
+    if (others.length + 1 < SAMPLE_TRACKS.length) return;
+    fileName.textContent = 'Sample';
+    fitTimeline();
+    setActiveTrack(voice.id);
+    recreateTrackHeaders();
+    infoStatus.textContent = 'Drag over the mistake at the start of the voice, and press Cut';
+  }),
+);
+
+btnLongSample.addEventListener('click', () =>
+  openSample((editor) =>
+    loadTrack(LONG_SAMPLE.name, async (options) =>
+      addLongTrack(editor, { url: LONG_SAMPLE.audioUrl, peaks: await fetchSamplePeaks() }, options),
+    ),
+  ),
+);
 
 urlForm.addEventListener('submit', async (e) => {
   e.preventDefault();

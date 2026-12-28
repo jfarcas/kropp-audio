@@ -8,3 +8,4 @@ coverage/
 .env.local
 .idea/
 test.mp3
+apps/demo/public/samples/the-way-of-peace.mp3*
