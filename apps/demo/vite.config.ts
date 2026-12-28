@@ -6,6 +6,9 @@ export default defineConfig({
   base: './',
   build: {
     target: 'es2022',
+    rolldownOptions: {
+      input: ['index.html', 'help.html'],
+    },
   },
   server: {
     port: 3000,

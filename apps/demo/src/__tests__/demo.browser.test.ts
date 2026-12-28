@@ -1,6 +1,7 @@
 import { Clip, encodeWAV, type KroppAudioEngine, type Track } from '@kropp-audio/core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import helpPage from '../../help.html?raw';
 import page from '../../index.html?raw';
 import { LONG_SAMPLE } from '../samples';
 
@@ -1086,5 +1087,42 @@ describe('export', () => {
     stopListening();
 
     expect(shown).toEqual(['Exporting... 100%']);
+  });
+});
+
+describe('help', () => {
+  const help = new DOMParser().parseFromString(helpPage, 'text/html');
+  const textsOf = (elements: Iterable<Element>) =>
+    [...elements].map((element) => element.textContent?.trim().replace(/\s+/g, ' ') ?? '');
+  const explained = new Set(textsOf(help.querySelectorAll('b')));
+
+  it('is opened in another tab, so the tracks are not lost', () => {
+    const link = find<HTMLAnchorElement>('#help-link');
+    expect(link.textContent).toBe('Help');
+    expect(link.getAttribute('href')).toBe('help.html');
+    expect(link.target).toBe('_blank');
+  });
+
+  it('explains all the controls of the editor', async () => {
+    const track = await openFile('a.wav');
+    track.setSelection(0, 200);
+    const controls = [
+      ...document.querySelectorAll('.header button, .header label, .toolbar button'),
+      ...document.querySelectorAll('.toolbar label:has([type="checkbox"]), .track-actions button'),
+      ...document.querySelectorAll('#edit-mode option'),
+      ...headerOf(track).querySelectorAll('.btn, .add-effect-select option:not([value=""])'),
+    ];
+    const names = [...textsOf(controls), 'Export WAV'];
+
+    expect(names.length).toBeGreaterThan(40);
+    expect(names.filter((name) => !explained.has(name))).toEqual([]);
+  });
+
+  it('has links only to sections that exist', () => {
+    const targets = [...help.querySelectorAll('a[href^="#"]')].map(
+      (link) => link.getAttribute('href')?.slice(1) ?? '',
+    );
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.filter((id) => !help.getElementById(id))).toEqual([]);
   });
 });
