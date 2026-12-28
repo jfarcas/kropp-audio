@@ -728,6 +728,43 @@ describe('KroppAudioEngine playback in a real browser', () => {
       }
     }
 
+    it.each(['play', 'playSelection'] as const)('is already playing after %s', async (start) => {
+      const starting = engine[start]();
+      expect(engine.isPlaying).toBe(true);
+      await starting;
+      expect(engine.isPlaying).toBe(true);
+    });
+
+    it.each(['pause', 'stop'] as const)('is not playing right after %s', async (halt) => {
+      const starting = engine.play();
+      engine[halt]();
+      expect(engine.isPlaying).toBe(false);
+      await starting;
+    });
+
+    it('is not playing when the tracks are removed before it starts', async () => {
+      const starting = engine.play();
+      for (const { id } of engine.getAllTracks()) engine.removeTrack(id);
+      await starting;
+
+      expect(engine.isPlaying).toBe(false);
+    });
+
+    it('does not fail when the engine is destroyed', async () => {
+      const starting = engine.play();
+      engine.destroy();
+
+      await expect(starting).resolves.toBeUndefined();
+    });
+
+    it('is not playing when the audio context cannot start', async () => {
+      vi.spyOn(output.context as AudioContext, 'resume').mockRejectedValue(new Error('No device'));
+
+      await expect(engine.play()).rejects.toThrow('No device');
+
+      expect(engine.isPlaying).toBe(false);
+    });
+
     it('keeps the playhead where it is when it is paused', async () => {
       engine.seek(400);
 

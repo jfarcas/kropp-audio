@@ -123,7 +123,7 @@ describe('toolbar', () => {
 
     button('btn-play-selection').click();
     // Firefox can need 2 seconds to start the audio for the first time.
-    await vi.waitFor(() => expect(engine.isPlaying).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(status()).toBe('Playing...'), { timeout: 10_000 });
 
     await vi.waitFor(() => expect(engine.getTimeline().playheadMs).toBeGreaterThanOrEqual(600));
   });
@@ -137,7 +137,7 @@ describe('looping the selection', () => {
     button('btn-play-selection').focus();
     await userEvent.keyboard('{Enter}');
     // Firefox can need 2 seconds to start the audio for the first time.
-    await vi.waitFor(() => expect(engine.isPlaying).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(status()).toBe('Playing...'), { timeout: 10_000 });
   }
 
   it('is off by default', async () => {

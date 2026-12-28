@@ -132,8 +132,8 @@ export class KroppAudioEngine {
   private readonly sampleRate: number;
   private _masterVolume = 1;
   private playback: Playback | null = null;
-  /** Number of calls to pause() and stop(), to know if there is one while playback is starting. */
-  private haltCount = 0;
+  /** Calls to play() and playSelection() that wait for the audio context. */
+  private readonly pendingStarts = new Set<symbol>();
   private trackOwner: TrackOwner = {
     applyEdit: (...edit) => this.applyEdit(...edit),
     clipChanged: () => this.updateTracksAudio(),
@@ -447,14 +447,14 @@ export class KroppAudioEngine {
   async play(): Promise<void> {
     if (!this.hasAudio()) return;
 
-    const { haltCount } = this;
-    await this.resumeAudioContext();
-    if (this.playback || this.haltCount !== haltCount) return;
+    await this.startWhenReady(() => {
+      if (this.playback) return;
 
-    const { playheadMs, durationMs } = this.timeline;
-    this.startPlayback({
-      range: { startMs: playheadMs < durationMs ? playheadMs : 0, endMs: durationMs },
-      untilTimelineEnd: true,
+      const { playheadMs, durationMs } = this.timeline;
+      this.startPlayback({
+        range: { startMs: playheadMs < durationMs ? playheadMs : 0, endMs: durationMs },
+        untilTimelineEnd: true,
+      });
     });
   }
 
@@ -487,12 +487,10 @@ export class KroppAudioEngine {
       .slice(1)
       .map(([startMs], i) => ({ startMs: regions[i][1], endMs: startMs }));
 
-    const { haltCount } = this;
-    await this.resumeAudioContext();
-    if (this.haltCount !== haltCount) return;
-
-    this.stopPlayback();
-    this.startPlayback({ range, gaps: options?.skipGaps ? gaps : [], loop: options?.loop });
+    await this.startWhenReady(() => {
+      this.stopPlayback();
+      this.startPlayback({ range, gaps: options?.skipGaps ? gaps : [], loop: options?.loop });
+    });
   }
 
   /** The regions have whole samples, so each one starts exactly where the previous one ends. */
@@ -517,13 +515,14 @@ export class KroppAudioEngine {
     this.eventBus.emit('playback:time', { timeMs: playheadMs });
   }
 
+  /** Also true while playback is starting, before `playback:started`. */
   get isPlaying(): boolean {
-    return this.playback !== null;
+    return this.playback !== null || this.pendingStarts.size > 0;
   }
 
   /** Also cancels a playback that is still starting. */
   pause(): void {
-    this.haltCount++;
+    this.pendingStarts.clear();
     if (!this.playback) return;
 
     this.timeline.playheadMs = this.getPlaybackPosition(this.playback);
@@ -533,7 +532,7 @@ export class KroppAudioEngine {
 
   /** Also cancels a playback that is still starting. */
   stop(): void {
-    this.haltCount++;
+    this.pendingStarts.clear();
     this.stopPlayback();
     this.timeline.playheadMs = 0;
     this.eventBus.emit('playback:stopped', undefined as never);
@@ -551,6 +550,21 @@ export class KroppAudioEngine {
       context.state === 'running' ? undefined : context.resume(),
       measureCompressor(),
     ]);
+  }
+
+  /** Calls `start` when the audio context runs, unless pause() or stop() is called before. */
+  private async startWhenReady(start: () => void): Promise<void> {
+    const pendingStart = Symbol();
+    this.pendingStarts.add(pendingStart);
+    try {
+      await this.resumeAudioContext();
+      if (this.pendingStarts.has(pendingStart)) start();
+    } catch (error) {
+      // Closing the audio context in destroy() rejects a start that is already cancelled.
+      if (this.pendingStarts.has(pendingStart)) throw error;
+    } finally {
+      this.pendingStarts.delete(pendingStart);
+    }
   }
 
   private startPlayback(options: PlaybackOptions): void {

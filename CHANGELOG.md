@@ -73,6 +73,7 @@
 
 ### Cambiado
 
+- `@kropp-audio/core` 0.27.0: `engine.isPlaying` es `true` desde que se llama a `play()` o `playSelection()`, también mientras el navegador activa el audio. Antes no lo era hasta `playback:started`.
 - `@kropp-audio/core` 0.24.0: el `source` de cada trozo de un clip (`clip.segments`) es `AudioBuffer | MediaAudio`. En las pistas decodificadas sigue siendo un `AudioBuffer`. `clip.sourceBuffer` y `clip.getAudioBuffer()` conservan su tipo y fallan si el audio no está decodificado. `clip.media` indica cuál de los dos es.
 - `@kropp-audio/core` 0.19.0: las pistas sin nombre se llaman «Track 1», «Track 2»…, con el primer número libre, en lugar de usar su identificador interno.
 - `@kropp-audio/core` 0.19.0: asignar a `name`, `muted`, `solo` o a una región que no es una selección el valor que ya tiene no emite `track:changed`.
@@ -127,6 +128,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.27.0: pulsar Espacio dos veces seguidas pausa también mientras la reproducción empieza. Antes la segunda pulsación no hacía nada y el audio sonaba.
+- `@kropp-audio/core` 0.27.0: `play()` y `playSelection()` ya no fallan si se llama a `destroy()` mientras la reproducción empieza.
+- Demo 0.1.2: incluye estas correcciones.
 - `@kropp-audio/core` 0.26.1: `pause()` y `stop()` cancelan una reproducción que todavía está empezando. Antes se ignoraban si se llamaban justo después de `play()` o `playSelection()`, y el audio sonaba igualmente.
 - Demo 0.1.1: incluye esta corrección, así que «Pause» y «Stop» funcionan también justo después de «Play».
 - `@kropp-audio/core` 0.20.0: `play()` y `playSelection()` reanudan el audio que Safari interrumpe, por ejemplo con una llamada de teléfono. Antes podían quedarse en silencio. Está probado con una interrupción simulada, no en Safari.
