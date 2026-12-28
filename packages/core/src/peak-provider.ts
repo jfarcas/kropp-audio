@@ -166,14 +166,4 @@ export class PeakProvider {
     this.sourcePeaks = new WeakMap();
     this.clipPeaks = new WeakMap();
   }
-
-  setPreComputedPeaks(key: string, peaks: Float32Array[], audioBuffer: AudioBuffer): void {
-    this.setCached(key, {
-      peaks,
-      samplesPerPeak: Math.floor(audioBuffer.length / peaks[0].length),
-      durationMs: (audioBuffer.length / audioBuffer.sampleRate) * 1000,
-      sampleRate: audioBuffer.sampleRate,
-      channels: audioBuffer.numberOfChannels,
-    });
-  }
 }

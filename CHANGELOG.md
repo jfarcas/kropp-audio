@@ -123,6 +123,7 @@
 
 ### Eliminado
 
+- **Cambio incompatible.** `@kropp-audio/core` 0.29.0: los tipos `ClipData` y `TrackConfig` y el método `PeakProvider.setPreComputedPeaks()`. Ninguna función pública usaba esos tipos, y los picos que recibía el método no llegaban al dibujo. Para dar los picos ya calculados, `addTrackFromMedia({ url, peaks })`.
 - **Cambio incompatible.** `@kropp-audio/core` 0.26.0: las opciones `channels` y `crossfadeDurationMs` del engine. Se aceptaban, pero no hacían nada.
 - **Cambio incompatible.** `@kropp-audio/renderer-canvas` 0.7.0: las opciones `snapToGrid` y `gridSizeMs`. Se aceptaban, pero no hacían nada.
 - **Cambio incompatible.** `@kropp-audio/core` 0.21.0: `ProcessorAdapter`, `LocalProcessor`, sus tipos (`CutRequest`, `CutResult`, `MixRequest`, `MixResult`, `ExportRequest`, `ExportResult` y `ProcessorCapabilities`) y la opción `processor` del engine, que no hacían nada. Para generar el archivo en el navegador, `exportWAV()`.

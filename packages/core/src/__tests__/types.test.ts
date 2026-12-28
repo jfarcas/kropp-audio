@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { KroppAudioEngineOptions, RegionData, TimeRange, TrackConfig } from '../index';
+import type { KroppAudioEngineOptions, RegionData, TimeRange } from '../index';
 
 describe('Core types', () => {
   it('should define TimeRange', () => {
@@ -15,18 +15,6 @@ describe('Core types', () => {
       endMs: 15000,
     };
     expect(region.type).toBe('selection');
-  });
-
-  it('should define TrackConfig', () => {
-    const track: TrackConfig = {
-      id: 't1',
-      name: 'Voice',
-      volume: 1.0,
-      pan: 0,
-      muted: false,
-      solo: false,
-    };
-    expect(track.volume).toBe(1.0);
   });
 
   it('should define EngineOptions with defaults', () => {

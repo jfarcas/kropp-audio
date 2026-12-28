@@ -30,24 +30,6 @@ export interface RegionData {
   label?: string;
 }
 
-export interface ClipData {
-  id: string;
-  audioBuffer: AudioBuffer;
-  offsetMs: number;
-  loopStartMs?: number;
-  loopEndMs?: number;
-}
-
-export interface TrackConfig {
-  id: string;
-  name: string;
-  volume: number;
-  pan: number;
-  muted: boolean;
-  solo: boolean;
-  color?: string;
-}
-
 export interface KroppAudioEngineOptions {
   sampleRate?: number;
   autoCreateAudioContext?: boolean;

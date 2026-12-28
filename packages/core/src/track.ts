@@ -8,7 +8,7 @@ import { NotDecodedError } from './media-audio';
 import { type Interval, mergeIntervals, toTimeWithout } from './merge-intervals';
 import type { Region } from './region';
 import { RegionManager } from './region-manager';
-import type { AudioEdit, TimeRange, TrackConfig, TrackOptions } from './types';
+import type { AudioEdit, TimeRange, TrackOptions } from './types';
 import type { ApplyEdit, UndoAction } from './undo-stack';
 
 const NO_FADES: Fades = {
@@ -17,6 +17,16 @@ const NO_FADES: Fades = {
   fadeOutMs: 0,
   fadeOutCurve: 'linear',
 };
+
+interface TrackConfig {
+  id: string;
+  name: string;
+  volume: number;
+  pan: number;
+  muted: boolean;
+  solo: boolean;
+  color?: string;
+}
 
 /** The engine that owns a track, as the track sees it. */
 export interface TrackOwner {

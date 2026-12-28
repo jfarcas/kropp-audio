@@ -84,18 +84,6 @@ describe('PeakProvider', () => {
     expect(result[0].length).toBe(100);
   });
 
-  it('should setPreComputedPeaks', () => {
-    const provider = new PeakProvider();
-    const buffer = createMockAudioBuffer({ length: 44100, channels: 1 });
-    const peaks = [new Float32Array(100).fill(0.5)];
-
-    provider.setPreComputedPeaks('pre', peaks, buffer);
-    const cached = provider.getCached('pre');
-    expect(cached).toBeDefined();
-    expect(cached?.peaks).toBe(peaks);
-    expect(cached?.sampleRate).toBe(44100);
-  });
-
   describe('getClipPeaks', () => {
     const SAMPLES_PER_PEAK = 128;
     const PEAKS = 40;
