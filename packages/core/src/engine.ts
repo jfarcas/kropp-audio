@@ -154,7 +154,7 @@ export class KroppAudioEngine {
     this.timeline = new Timeline(() => this.eventBus.emit('timeline:changed', undefined as never));
     this.sampleRate = options?.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this.decoder = new Decoder(() => this.getAudioContext());
-    this.peakProvider = new PeakProvider(options?.peakCacheSize);
+    this.peakProvider = new PeakProvider();
     this.undoStack = new UndoStack(options?.maxUndoLevels);
 
     const isAvailable = typeof AudioContext !== 'undefined';

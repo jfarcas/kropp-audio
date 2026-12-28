@@ -712,7 +712,6 @@ interface KroppAudioEngineOptions {
   sampleRate?: number; // Default: 44100
   autoCreateAudioContext?: boolean; // Default: true (false para SSR)
   maxUndoLevels?: number; // Default: 50
-  peakCacheSize?: number; // Default: 100 (number of peak arrays cached)
 }
 
 interface TrackOptions {

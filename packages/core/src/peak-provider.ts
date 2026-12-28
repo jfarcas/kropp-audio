@@ -14,14 +14,8 @@ function getDefaultSamplesPerPeak(sampleRate: number): number {
 }
 
 export class PeakProvider {
-  private cache: Map<string, PeakData> = new Map();
-  private maxCacheSize: number;
   private sourcePeaks = new WeakMap<AudioBuffer, PeakData>();
   private clipPeaks = new WeakMap<Clip, PeakData>();
-
-  constructor(maxCacheSize = 100) {
-    this.maxCacheSize = maxCacheSize;
-  }
 
   computePeaks(audioBuffer: AudioBuffer, samplesPerPeak?: number): PeakData {
     const spp = samplesPerPeak ?? getDefaultSamplesPerPeak(audioBuffer.sampleRate);
@@ -147,33 +141,8 @@ export class PeakProvider {
     return result;
   }
 
-  getCached(key: string): PeakData | undefined {
-    return this.cache.get(key);
-  }
-
-  setCached(key: string, data: PeakData): void {
-    if (this.cache.size >= this.maxCacheSize) {
-      const firstKey = this.cache.keys().next().value;
-      if (firstKey !== undefined) {
-        this.cache.delete(firstKey);
-      }
-    }
-    this.cache.set(key, data);
-  }
-
   clearCache(): void {
-    this.cache.clear();
     this.sourcePeaks = new WeakMap();
     this.clipPeaks = new WeakMap();
-  }
-
-  setPreComputedPeaks(key: string, peaks: Float32Array[], audioBuffer: AudioBuffer): void {
-    this.setCached(key, {
-      peaks,
-      samplesPerPeak: Math.floor(audioBuffer.length / peaks[0].length),
-      durationMs: (audioBuffer.length / audioBuffer.sampleRate) * 1000,
-      sampleRate: audioBuffer.sampleRate,
-      channels: audioBuffer.numberOfChannels,
-    });
   }
 }
