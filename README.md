@@ -133,9 +133,17 @@ track.getEdit();
 
 ## Demo
 
+Online: <https://jfarcas.github.io/kropp-audio/>. To run it here:
+
 ```bash
 bun run build
 cd apps/demo && bun run dev   # http://localhost:3000
+```
+
+"Try a Sample" opens three short tracks. "Try 2 Hours of Audio" opens an audiobook without decoding it. That one is not in the repository; this downloads it, about 60 MB, and also needs ffmpeg:
+
+```bash
+cd apps/demo && bun run samples
 ```
 
 It shows everything that works in the core and the renderer. A list in the toolbar chooses what the mouse edits: the selection, the volume or the pan. "Play Sel." repeats the selection while "Loop selection" is checked, and plays only the selected regions while "Skip gaps" is checked. The bar at the bottom warns when there are more than 16 tracks. Its tracks have their own headers, which are reordered by dragging their grip or with their arrow buttons.
@@ -145,6 +153,22 @@ It shows everything that works in the core and the renderer. A list in the toolb
 ```bash
 cd apps/demo && bun run peaks /path/to/long.mp3   # /path/to/long.mp3.peaks.json
 ```
+
+### Sample audio
+
+It is not covered by the license of the code:
+
+- The voice, the music and the chime were created with [ElevenLabs](https://elevenlabs.io) (elevenlabs.io).
+- [The Way of Peace](https://archive.org/details/the_way_of_peace_0901_librivox), by James Allen, read by Andrea Fiore for [LibriVox](https://librivox.org). Public domain.
+
+### Publishing the demo
+
+[demo.yml](.github/workflows/demo.yml) publishes it to GitHub Pages:
+
+1. Merge the pull request with the new version of `apps/demo/package.json` into `main`.
+2. Tag the merge commit and push the tag: `demo-vX.Y.Z`.
+
+On GitHub, Pages needs "GitHub Actions" as its source, and the environment `github-pages` has to allow the tags `demo-v*`.
 
 ## License
 

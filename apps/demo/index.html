@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KroppAudio Editor</title>
+    <meta name="description" content="Demo of KroppAudio, an open source TypeScript library to cut and mix audio in the browser, even hours of it." />
+    <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -11,7 +13,9 @@
       <header class="header">
         <h1>KroppAudio</h1>
         <div class="file-input">
-          <label for="audio-file" class="btn btn-primary" title="Several files are joined in one track, sorted by name">Open Audio Files</label>
+          <button type="button" id="btn-sample" class="btn btn-primary" title="A voice, music and a chime, each in its own track">Try a Sample</button>
+          <button type="button" id="btn-long-sample" class="btn btn-primary" title="An audiobook that is played and cut without decoding it">Try 2 Hours of Audio</button>
+          <label for="audio-file" class="btn" title="Several files are joined in one track, sorted by name">Open Audio Files</label>
           <input type="file" id="audio-file" accept="audio/*" multiple hidden />
           <label for="long-audio-files" class="btn" title="Choose the audio and its peaks file together. It is not decoded, so it can last hours">Open Long Audio</label>
           <input type="file" id="long-audio-files" accept="audio/*,.json" multiple hidden />
@@ -112,6 +116,8 @@
         <span id="info-duration">Duration: --:--</span>
         <span id="info-selection">Selection: none</span>
         <span id="info-status">Ready</span>
+        <a href="https://github.com/jfarcas/kropp-audio#sample-audio">Samples: ElevenLabs and LibriVox</a>
+        <a href="https://github.com/jfarcas/kropp-audio">GitHub</a>
       </div>
     </div>
 

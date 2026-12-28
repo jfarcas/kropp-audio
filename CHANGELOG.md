@@ -4,6 +4,8 @@
 
 ### Añadido
 
+- Demo 0.1.0: «Try a Sample» abre una voz, música y un timbre, cada uno en su pista, y «Try 2 Hours of Audio» abre un audiolibro de dos horas sin decodificarlo. Si ya hay pistas, pregunta antes de sustituirlas. `bun run samples` descarga el audiolibro, que no está en el repositorio.
+- `demo.yml`: al subir un tag `demo-vX.Y.Z` de `main`, la CI publica la demo en GitHub Pages.
 - `@kropp-audio/core` 0.25.1 y `@kropp-audio/renderer-canvas` 0.6.1: listos para npm, con licencia, repositorio y README propios. Solo se publica el código compilado. Los paquetes de Angular, React y Vue quedan marcados como privados, para no publicarlos por error.
 - `release.yml`: al subir un tag `core-vX.Y.Z` o `renderer-canvas-vX.Y.Z` de `main`, la CI comprueba y publica ese paquete en npm, sin guardar ningún token.
 - Demo: «Open Long Audio» abre un audio de horas sin decodificarlo, junto con su archivo de picos, que crea `bun run peaks <audio>` con ffmpeg. Mientras está abierto, lo que no admite ese tipo de audio aparece desactivado.
