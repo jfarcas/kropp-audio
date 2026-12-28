@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KroppAudio Editor Help</title>
+    <meta name="description" content="How to use the KroppAudio editor: open audio, cut it, mix it, fade it and export it, and how it works inside." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/help.css" />
+  </head>
+  <body>
+    <header>
+      <h1>KroppAudio Editor Help</h1>
+      <a href="./" target="_blank">Open the editor</a>
+    </header>
+
+    <div class="layout">
+      <nav aria-label="Sections">
+        <a href="#start">Quick start</a>
+        <a href="#screen">What is on the screen</a>
+        <a href="#open">Open audio</a>
+        <a href="#play">Play</a>
+        <a href="#select">Select</a>
+        <a href="#cut">Cut, trim and split</a>
+        <a href="#scope">What each button acts on</a>
+        <a href="#tracks">Tracks</a>
+        <a href="#fades">Fades</a>
+        <a href="#automation">Volume and pan over time</a>
+        <a href="#effects">Effects</a>
+        <a href="#markers">Markers</a>
+        <a href="#undo">Undo</a>
+        <a href="#export">Export</a>
+        <a href="#long">Long audio</a>
+        <a href="#shortcuts">Mouse and keyboard</a>
+        <a href="#problems">If something does not work</a>
+        <a href="#inside">How it works inside</a>
+      </nav>
+
+      <main>
+        <section id="start">
+          <h2>Quick start</h2>
+          <p>Remove a mistake from a recording in five steps:</p>
+          <ol>
+            <li>Press <b>Try a Sample</b>. It opens a voice, music and a chime, each in its own track.</li>
+            <li>Press <b>Play</b> and listen for the mistake at the start of the voice.</li>
+            <li>Drag over the mistake on the voice track. The selected part turns yellow.</li>
+            <li>Press <b>Cut</b>. The mistake disappears, and the rest of the voice moves back to fill the gap. If you cut too much, press <b>Undo</b>.</li>
+            <li>Press <b>Export Mixdown</b> to download the result as a WAV file.</li>
+          </ol>
+          <p class="note">Your audio stays in your browser and is not uploaded anywhere. The editor does not save your work either: export it before you close or reload the page.</p>
+        </section>
+
+        <section id="screen">
+          <h2>What is on the screen</h2>
+          <figure>
+            <img src="/src/help-editor.png" width="1280" height="720" alt="The editor with three tracks: a voice with a selected part and a marker, music with a fade in, and a chime" />
+            <span style="left: -0.8%; top: 3.3%">1</span>
+            <span style="left: -0.8%; top: 11.5%">2</span>
+            <span style="left: -0.8%; top: 36%">3</span>
+            <span style="left: 32.9%; top: 60%">4</span>
+            <span style="left: 52.2%; top: 25%">5</span>
+            <span style="left: 26.5%; top: 49%">6</span>
+            <span style="left: 79.1%; top: 40%">7</span>
+            <span style="left: -0.8%; top: 98%">8</span>
+          </figure>
+          <ol class="legend">
+            <li>Open audio.</li>
+            <li>Toolbar. A button is grey while there is nothing for it to act on.</li>
+            <li>Controls of each track. The highlighted one is the <strong>active track</strong>, and many buttons act only on it. Click a track to make it active.</li>
+            <li>The <strong>playhead</strong>, the red line, is where playback starts.</li>
+            <li>A <strong>selection</strong>, in yellow.</li>
+            <li>The white squares at the top of a track change its fades.</li>
+            <li>A marker.</li>
+            <li>Position, duration, selection and messages. If something does not happen, look here for the reason.</li>
+          </ol>
+        </section>
+
+        <section id="open">
+          <h2>Open audio</h2>
+          <dl>
+            <dt><b>Try a Sample</b></dt>
+            <dd>Three short tracks to practise with. It replaces the current tracks, and asks first.</dd>
+            <dt><b>Try 2 Hours of Audio</b></dt>
+            <dd>An audiobook, to try <a href="#long">long audio</a>. It also replaces the current tracks.</dd>
+            <dt><b>Open Audio Files</b> or <b>+ Add Track</b></dt>
+            <dd>Both add a track with your audio, in any format that your browser can play. If you choose several files, they are joined <strong>in a single track</strong>, one after another, sorted by name. To have them in separate tracks, open them one at a time.</dd>
+            <dt><b>Load URL</b></dt>
+            <dd>Adds a track from an address on the internet. It only works if that website lets other pages read its files (CORS).</dd>
+            <dt><b>Open Long Audio</b></dt>
+            <dd>For recordings that last hours. See <a href="#long">Long audio</a>.</dd>
+          </dl>
+        </section>
+
+        <section id="play">
+          <h2>Play</h2>
+          <p>Click on the tracks or on the time ruler to move the playhead, and press <b>Play</b>. <b>Pause</b> keeps the position, and <b>Stop</b> goes back to the start.</p>
+          <p><b>Play Sel.</b> plays from the start to the end of the selection of the active track. The other tracks are also heard.</p>
+          <ul>
+            <li>With <b>Loop selection</b>, it repeats until you stop it. Shift + click on <b>Play Sel.</b> also repeats it, without checking the box.</li>
+            <li>With <b>Skip gaps</b>, it plays only the selected parts, without what is between them. Use it to hear how a <b>Trim</b> will sound.</li>
+          </ul>
+          <p>The <b>Vol</b> slider of the toolbar is only for listening. It does not change the exported file.</p>
+          <p>To see more detail or more time, use <b>+Zoom</b> and <b>-Zoom</b>, or the mouse wheel. <b>Fit</b> shows all the audio.</p>
+        </section>
+
+        <section id="select">
+          <h2>Select</h2>
+          <p>Drag over a track. Then you can:</p>
+          <ul>
+            <li>Drag an edge of the selection to adjust it, or its middle to move it.</li>
+            <li>Hold Ctrl (Cmd on a Mac) and drag to select another part as well, in the same track or in another one.</li>
+            <li>Click a selected part to deselect only that one. Click anywhere else, or press Escape, to clear them all.</li>
+          </ul>
+          <p>For an exact selection in the active track, type its start and its end in the toolbar and press <b>Select</b>. Write milliseconds (<code>1500</code>) or minutes and seconds (<code>00:01.500</code>). They are times of the ruler, and they have to be inside the audio of the track.</p>
+          <p>If dragging does not select, check that the list of the toolbar says <b>Mouse: selection</b>.</p>
+        </section>
+
+        <section id="cut">
+          <h2>Cut, trim and split</h2>
+          <dl>
+            <dt><b>Cut</b></dt>
+            <dd>Removes what is selected, <strong>in all the tracks</strong>. What comes later in those tracks moves back to fill the gap.</dd>
+            <dt><b>Trim</b></dt>
+            <dd>The opposite: keeps only what is selected and removes the rest, <strong>in the active track</strong>. If several parts are selected, they are joined.</dd>
+            <dt><b>Split</b></dt>
+            <dd>Divides the active track at the playhead. The second half goes to a new track at the end of the list, so you can move it or change it on its own.</dd>
+          </dl>
+          <p class="note">A cut only moves the tracks that have something selected. To keep a voice and its music in time, select the same part in both before cutting: drag on one, then Ctrl + drag on the other.</p>
+        </section>
+
+        <section id="scope">
+          <h2>What each button acts on</h2>
+          <p>Some buttons do something different when there is a selection:</p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr><th>Button</th><th>Track</th><th>With a selection</th><th>Without a selection</th></tr>
+              </thead>
+              <tbody>
+                <tr><th>Cut</th><td>All with a selection</td><td>Removes it</td><td>Not available</td></tr>
+                <tr><th>Trim</th><td>Active</td><td>Keeps only the selection</td><td>Not available</td></tr>
+                <tr><th>Play Sel.</th><td>All are heard</td><td>Plays the selection of the active track</td><td>Not available</td></tr>
+                <tr><th>Fade In</th><td>Active</td><td>Fades in each selected part</td><td>Fades in the first second of the track</td></tr>
+                <tr><th>Fade Out</th><td>Active</td><td>Fades out each selected part</td><td>Fades out the last second of the track</td></tr>
+                <tr><th>Clear Fades</th><td>Active</td><td>Removes the fades of selections that it touches</td><td>Removes all the fades of selections</td></tr>
+                <tr><th>Export WAV</th><td>Active</td><td>Is called Export Selection, and exports that part</td><td>Exports the whole track</td></tr>
+                <tr><th>Export Mixdown</th><td>All that are heard</td><td colspan="2">Exports everything. The selection does not matter</td></tr>
+                <tr><th>Split, Marker, Vol. Drop</th><td>Active</td><td colspan="2">Act at the playhead. The selection does not matter</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="tracks">
+          <h2>Tracks</h2>
+          <p>Tracks play at the same time, one on top of another. On the left, each one has:</p>
+          <ul>
+            <li>Its name. Click it to change it.</li>
+            <li><b>M</b> (mute) silences the track. <b>S</b> (solo) silences all the tracks that do not have it.</li>
+            <li>Start: the second of the ruler at which the track begins. Change it to move the track in time.</li>
+            <li>Vol: up to 200%. Pan: from left (-100%) to right (100%).</li>
+            <li>The dotted grip and the arrows, to change its place in the list. The order does not change the sound.</li>
+            <li>×, to remove the track. Undo brings it back.</li>
+          </ul>
+          <p>There is no limit of tracks, but with more than 16 playback can be slow, and the bottom bar warns you.</p>
+        </section>
+
+        <section id="fades">
+          <h2>Fades</h2>
+          <p>A fade in goes from silence to the normal volume, and a fade out does the opposite. There are two kinds:</p>
+          <ul>
+            <li><strong>At the ends of the track.</strong> With nothing selected, <b>Fade In</b> and <b>Fade Out</b> make one of a second. Drag the white square at the top of that end to change its length. To remove it, drag the square back to the end of the track. These fades stay at the ends if you cut the track later.</li>
+            <li><strong>On a selection.</strong> With something selected, the same buttons fade only that part, and the audio around it does not change. They have no square to drag. To change one, remove it with <b>Clear Fades</b> and make another.</li>
+          </ul>
+          <p><b>Clear Fades</b> only removes the second kind.</p>
+        </section>
+
+        <section id="automation">
+          <h2>Volume and pan over time</h2>
+          <p>To change the volume in only some moments, for example to lower the music while someone speaks, choose <b>Mouse: volume</b> in the list of the toolbar. A line on the track shows the volume, from 0 at the bottom to double at the top:</p>
+          <ul>
+            <li>Click on the track to add a point.</li>
+            <li>Drag a point to move it. Between two points, the volume changes little by little.</li>
+            <li>Double-click a point to remove it.</li>
+          </ul>
+          <p><b>Mouse: pan</b> does the same with the pan: left at the top, right at the bottom. In both modes, click on the time ruler to move the playhead. Go back to <b>Mouse: selection</b> to select again.</p>
+          <p><b>Vol. Drop</b> adds the points for you: from the playhead, it lowers the active track to 20% for 2 seconds and then brings it back.</p>
+          <p>This is added to the Vol and Pan sliders of the track, which still change all of it.</p>
+        </section>
+
+        <section id="effects">
+          <h2>Effects</h2>
+          <p>Choose one in the “+ Add...” list of a track. They change the whole track:</p>
+          <dl>
+            <dt><b>Gain</b></dt>
+            <dd>Multiplies the volume: 1 leaves it as it is, 2 doubles it.</dd>
+            <dt><b>Fade In</b> and <b>Fade Out</b></dt>
+            <dd>Fades at the ends of the track, with an exact length and a choice of curve.</dd>
+            <dt><b>Normalize</b></dt>
+            <dd>Sets the volume so that the loudest moment reaches the peak you choose. 1 is the maximum.</dd>
+            <dt><b>Pan</b></dt>
+            <dd>Moves the sound to the left (-1) or to the right (1).</dd>
+            <dt><b>EQ</b></dt>
+            <dd>Raises or lowers the low, middle and high tones, in decibels.</dd>
+            <dt><b>Compressor</b></dt>
+            <dd>Lowers what is louder than the threshold, so loud and quiet moments are closer. A higher ratio lowers it more.</dd>
+          </dl>
+          <p>They are applied from top to bottom, and ↑ moves one up. <b>B</b> turns an effect off without losing its settings, to compare with and without it. × removes it.</p>
+        </section>
+
+        <section id="markers">
+          <h2>Markers</h2>
+          <p>They are notes on the audio, and they do not change the sound. Put the playhead in place, type a name if you want one, and press <b>Marker</b>. Without a name, it gets a number. Markers stay with their audio when you cut or move the track. <b>Clear Markers</b> removes all those of the active track.</p>
+        </section>
+
+        <section id="undo">
+          <h2>Undo</h2>
+          <p><b>Undo</b> and <b>Redo</b> work with every change to the tracks: cuts, fades, volume, effects, markers, names, and tracks added or removed. The last 50 changes are kept. Selections and the view are not part of them.</p>
+          <p>Cutting never changes your original file. Until you export, everything can be undone.</p>
+        </section>
+
+        <section id="export">
+          <h2>Export</h2>
+          <dl>
+            <dt><b>Export WAV</b></dt>
+            <dd>Only the active track, even if it is muted. If the track starts later than 0, the file begins with that silence.</dd>
+            <dt><b>Export Selection</b></dt>
+            <dd>The same button when something is selected in the active track. With several selected parts, it goes from the start of the first to the end of the last, <strong>including what is between them</strong>. To leave that out, use <b>Trim</b> first.</dd>
+            <dt><b>Export Mixdown</b></dt>
+            <dd>All the tracks together, as you hear them. Muted tracks are left out.</dd>
+          </dl>
+          <p>If you are not sure about the format, leave 16-bit and 44.1 kHz, the quality of a CD. 24-bit is useful if you will keep editing the file in another program, and 48 kHz is the usual one for video.</p>
+        </section>
+
+        <section id="long">
+          <h2>Long audio</h2>
+          <p>Normally the editor loads all the audio in memory, and two hours can take almost 3 GB. Long audio is played straight from the file instead, so it takes little memory, but fewer things can be done with it.</p>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Available</th><th>Not available</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td>Play, select, cut, trim, undo, markers, fades, volume, mute, skip gaps</td>
+                  <td>Export, split, move in time, pan, effects, volume and pan over time, more than one track</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>When playback gets to a cut, you may hear a very short pause. It is not part of the edit.</p>
+          <p>Try it with <b>Try 2 Hours of Audio</b>. To use your own recording, <b>Open Long Audio</b> needs two files chosen together: the audio and its peaks, which are the drawing of the wave. A script of the project creates the peaks, and it needs <a href="https://github.com/jfarcas/kropp-audio#demo">the source code</a> and ffmpeg:</p>
+          <pre><code>cd apps/demo &amp;&amp; bun run peaks /path/to/long.mp3</code></pre>
+          <p>Use WAV, or MP3 with a constant bit rate. With a variable one, the sound may not match the playhead in Chrome. Long audio has been tested in Chrome and Firefox, but not in Safari.</p>
+        </section>
+
+        <section id="shortcuts">
+          <h2>Mouse and keyboard</h2>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>On the tracks</th><th>Result</th></tr></thead>
+              <tbody>
+                <tr><th>Click</th><td>Moves the playhead and clears the selection</td></tr>
+                <tr><th>Drag</th><td>Selects</td></tr>
+                <tr><th>Ctrl/Cmd + drag</th><td>Adds to the selection</td></tr>
+                <tr><th>Ctrl/Cmd + click</th><td>Moves the playhead and keeps the selection</td></tr>
+                <tr><th>Wheel</th><td>Zooms around the pointer</td></tr>
+                <tr><th>Shift + wheel</th><td>Goes up and down through the tracks</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>The keys work after you click on the tracks:</p>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Key</th><th>Result</th></tr></thead>
+              <tbody>
+                <tr><th><kbd>Space</kbd></th><td>Plays or pauses</td></tr>
+                <tr><th><kbd>Delete</kbd> or <kbd>Backspace</kbd></th><td>Cuts the selection, in all the tracks</td></tr>
+                <tr><th><kbd>Escape</kbd></th><td>Clears the selection</td></tr>
+                <tr><th><kbd>Ctrl/Cmd</kbd> + <kbd>Z</kbd></th><td>Undoes</td></tr>
+                <tr><th><kbd>Ctrl/Cmd</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, or <kbd>Ctrl/Cmd</kbd> + <kbd>Y</kbd></th><td>Redoes</td></tr>
+                <tr><th><kbd>←</kbd> <kbd>→</kbd></th><td>Move the view back and forward in time</td></tr>
+                <tr><th><kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd></th><td>Go through the selections and markers</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="problems">
+          <h2>If something does not work</h2>
+          <dl>
+            <dt>The keys do nothing</dt>
+            <dd>Click on the tracks first.</dd>
+            <dt>Dragging adds points instead of selecting</dt>
+            <dd>Choose <b>Mouse: selection</b> in the list of the toolbar.</dd>
+            <dt>A button is grey</dt>
+            <dd>It needs a track, a selection in the active track, or something to undo. With <a href="#long">long audio</a>, some are never available.</dd>
+            <dt>“The playhead is outside the active track”, or a split error</dt>
+            <dd>Click on the track that you want to change, at a point where it has audio, and try again.</dd>
+            <dt>A track is not heard</dt>
+            <dd>Check <b>M</b>, the <b>S</b> of the other tracks, and its volume.</dd>
+            <dt>An address does not load</dt>
+            <dd>That website probably does not let other pages read its files. Download the audio and use <b>Open Audio Files</b>.</dd>
+            <dt>Another track cannot be added</dt>
+            <dd>Long audio has to be the only track. Remove it first.</dd>
+          </dl>
+        </section>
+
+        <section id="inside">
+          <h2>How it works inside</h2>
+          <p>For developers. The editor is a small page over two libraries: <code>@kropp-audio/core</code> has the tracks, the editing, the playback and the export, and <code>@kropp-audio/renderer-canvas</code> draws them and handles the mouse and the keyboard on the tracks. The toolbar and the track controls belong to this page.</p>
+          <ul>
+            <li><strong>Edits do not change the audio.</strong> A track is a list of pieces of the original audio, and a cut only changes that list. That is why it is immediate and can be undone.</li>
+            <li><strong>Selections and markers are both regions</strong>, in the time of the track. The ruler, the selection fields and the playhead use the time of the timeline. The difference is the start of the track.</li>
+            <li><strong>Volume, fades and effects are applied while playing</strong>, with the Web Audio API. The export applies the same ones, faster than real time and in parts, so the result does not have to fit in memory.</li>
+            <li><strong>Quick changes are one step.</strong> All the movements of a slider are undone together.</li>
+            <li><strong>Long audio is not decoded.</strong> The browser plays the file and downloads only what it needs. The wave is drawn from the peaks file, and playback jumps over what has been cut.</li>
+            <li><strong>The edit can be repeated somewhere else.</strong> <code>track.getEdit()</code> gives the cuts and the fades as data, so a server can produce the final file. It is the way to export long audio.</li>
+          </ul>
+          <p>The engine of this page is in the console of the browser. Open the sample, cut something from the voice, and try:</p>
+          <pre><code>kroppEngine.getAllTracks()[0].getEdit()</code></pre>
+          <p>The code of this page is in <a href="https://github.com/jfarcas/kropp-audio/tree/main/apps/demo">apps/demo</a>, and the libraries are explained in the <a href="https://github.com/jfarcas/kropp-audio#readme">README</a>.</p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

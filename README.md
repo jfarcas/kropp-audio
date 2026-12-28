@@ -142,7 +142,7 @@ It throws if the track has volume, pan, automation or active effects, because an
 
 ## Demo
 
-Online: <https://jfarcas.github.io/kropp-audio/>. To run it here:
+Online: <https://jfarcas.github.io/kropp-audio/>. Its [help page](https://jfarcas.github.io/kropp-audio/help.html) explains how to use the editor and how it works inside. To run it here:
 
 ```bash
 bun run build
