@@ -115,6 +115,8 @@
 
 ### Eliminado
 
+- **Cambio incompatible.** `@kropp-audio/core` 0.26.0: las opciones `channels` y `crossfadeDurationMs` del engine. Se aceptaban, pero no hacían nada.
+- **Cambio incompatible.** `@kropp-audio/renderer-canvas` 0.7.0: las opciones `snapToGrid` y `gridSizeMs`. Se aceptaban, pero no hacían nada.
 - **Cambio incompatible.** `@kropp-audio/core` 0.21.0: `ProcessorAdapter`, `LocalProcessor`, sus tipos (`CutRequest`, `CutResult`, `MixRequest`, `MixResult`, `ExportRequest`, `ExportResult` y `ProcessorCapabilities`) y la opción `processor` del engine, que no hacían nada. Para generar el archivo en el navegador, `exportWAV()`.
 - **Cambio incompatible.** El paquete `@kropp-audio/processor-remote`, que solo tenía tipos. La librería no llama a ningún backend.
 - `@kropp-audio/core` 0.18.0: `EffectsChain.applyEffects()`. Los efectos son nodos del grafo de audio desde la 0.17.0, así que ya no se aplican a un `AudioBuffer`. Para obtener el audio de una pista con sus efectos, `exportWAV({ trackId })`.

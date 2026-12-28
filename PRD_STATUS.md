@@ -163,8 +163,3 @@ Ninguna fase está terminada del todo. En las tres primeras quedan requisitos pa
 | Seguridad (6.4) | Los paquetes publicables no tienen dependencias externas. Las de desarrollo tienen avisos en `bun audit`, sin revisar. Sin auditoría en la CI |
 | Calidad (6.5) | Modo estricto y sin `any`; cobertura sin medir |
 | Experiencia de desarrollo (6.6) | README con un ejemplo en core y en el renderer, y una demo. Sin documentación de API generada |
-
-## Opciones declaradas que no hacen nada
-
-- `KroppAudioEngineOptions.channels` y `crossfadeDurationMs`.
-- `RendererOptions.snapToGrid` y `gridSizeMs`.

@@ -45,10 +45,8 @@ export interface TrackConfig {
 
 export interface KroppAudioEngineOptions {
   sampleRate?: number;
-  channels?: number;
   autoCreateAudioContext?: boolean;
   maxUndoLevels?: number;
-  crossfadeDurationMs?: number;
   peakCacheSize?: number;
 }
 

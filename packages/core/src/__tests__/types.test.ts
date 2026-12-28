@@ -32,7 +32,6 @@ describe('Core types', () => {
   it('should define EngineOptions with defaults', () => {
     const options: KroppAudioEngineOptions = {
       sampleRate: 44100,
-      channels: 2,
       maxUndoLevels: 50,
     };
     expect(options.sampleRate).toBe(44100);

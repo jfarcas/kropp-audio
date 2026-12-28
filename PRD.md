@@ -709,10 +709,8 @@ export interface KroppAudioEvents {
 ```typescript
 interface KroppAudioEngineOptions {
   sampleRate?: number; // Default: 44100
-  channels?: number; // Sin implementar
   autoCreateAudioContext?: boolean; // Default: true (false para SSR)
   maxUndoLevels?: number; // Default: 50
-  crossfadeDurationMs?: number; // Sin implementar
   peakCacheSize?: number; // Default: 100 (number of peak arrays cached)
 }
 
@@ -745,8 +743,6 @@ interface RendererOptions {
   minZoom?: number; // pixels per second, default 1
   maxZoom?: number; // pixels per second, default 1000
   editMode?: 'selection' | 'volume' | 'pan'; // What the mouse edits at first, default 'selection'
-  snapToGrid?: boolean; // Sin implementar
-  gridSizeMs?: number; // Sin implementar
   onVerticalScroll?: (scrollTop: number) => void; // The user scrolls the tracks
 }
 ```

@@ -32,8 +32,6 @@ const DEFAULT_RENDERER_OPTIONS: Required<RendererOptions> = {
   minZoom: 1,
   maxZoom: 1000,
   editMode: 'selection',
-  snapToGrid: false,
-  gridSizeMs: 1000,
   onVerticalScroll: () => {},
 };
 

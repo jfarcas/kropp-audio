@@ -1,6 +1,6 @@
 {
   "name": "@kropp-audio/renderer-canvas",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "KroppAudio Canvas 2D renderer for audio waveforms",
   "keywords": [
     "audio",

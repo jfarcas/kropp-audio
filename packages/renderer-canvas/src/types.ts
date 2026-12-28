@@ -18,8 +18,6 @@ export interface RendererOptions {
   maxZoom?: number;
   /** What the mouse edits at first. Default: 'selection'. */
   editMode?: EditMode;
-  snapToGrid?: boolean;
-  gridSizeMs?: number;
   /** Called when the user scrolls the tracks with the mouse or the keyboard, for pages that have their own headers. */
   onVerticalScroll?: (scrollTop: number) => void;
 }

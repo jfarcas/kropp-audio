@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes to npm the package named in the tag, such as core-v0.25.1.
+# Publishes to npm the package named in the tag, such as core-v0.26.0.
 on:
   push:
     tags:
