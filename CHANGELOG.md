@@ -127,6 +127,8 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.26.1: `pause()` y `stop()` cancelan una reproducción que todavía está empezando. Antes se ignoraban si se llamaban justo después de `play()` o `playSelection()`, y el audio sonaba igualmente.
+- Demo 0.1.1: incluye esta corrección, así que «Pause» y «Stop» funcionan también justo después de «Play».
 - `@kropp-audio/core` 0.20.0: `play()` y `playSelection()` reanudan el audio que Safari interrumpe, por ejemplo con una llamada de teléfono. Antes podían quedarse en silencio. Está probado con una interrupción simulada, no en Safari.
 - `@kropp-audio/core` 0.20.0: editar durante la reproducción ya no produce un chasquido si el ordenador se queda ocupado un momento. Estos cambios se preparan con 50 ms de margen, en lugar de 20.
 - `@kropp-audio/core` 0.20.0: la repetición de la selección termina si una edición deja sin audio la parte que se repite. Antes seguía en silencio hasta detenerla.

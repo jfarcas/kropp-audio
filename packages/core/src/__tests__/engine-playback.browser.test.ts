@@ -705,6 +705,49 @@ describe('KroppAudioEngine playback in a real browser', () => {
     expect(started).toBe(1);
   });
 
+  describe('while the audio context is starting', () => {
+    let started: number;
+
+    beforeEach(async () => {
+      addRamp().setSelection(300, 600);
+      await (output.context as AudioContext).suspend();
+      started = 0;
+      engine.on('playback:started', () => started++);
+    });
+
+    for (const start of ['play', 'playSelection'] as const) {
+      for (const halt of ['pause', 'stop'] as const) {
+        it(`does not start after ${start} and then ${halt}`, async () => {
+          const starting = engine[start]();
+          engine[halt]();
+          await starting;
+
+          expect(engine.isPlaying).toBe(false);
+          expect(started).toBe(0);
+        });
+      }
+    }
+
+    it('keeps the playhead where it is when it is paused', async () => {
+      engine.seek(400);
+
+      const starting = engine.play();
+      engine.pause();
+      await starting;
+
+      expect(engine.getTimeline().playheadMs).toBe(400);
+    });
+
+    it('starts once when play is called again after a pause', async () => {
+      const paused = engine.play();
+      engine.pause();
+      await Promise.all([paused, engine.play()]);
+
+      expect(engine.isPlaying).toBe(true);
+      expect(started).toBe(1);
+    });
+  });
+
   describe('seek', () => {
     it('moves the playhead and reports it while stopped', () => {
       addRamp();
