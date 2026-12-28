@@ -34,7 +34,6 @@ export interface KroppAudioEngineOptions {
   sampleRate?: number;
   autoCreateAudioContext?: boolean;
   maxUndoLevels?: number;
-  peakCacheSize?: number;
 }
 
 export interface TrackOptions {

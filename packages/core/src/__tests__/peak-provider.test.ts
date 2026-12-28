@@ -38,42 +38,6 @@ describe('PeakProvider', () => {
     expect(peakData.peaks[0][0]).toBeCloseTo(0.8);
   });
 
-  it('should cache peaks', () => {
-    const provider = new PeakProvider();
-    const buffer = createMockAudioBuffer({ length: 44100, channels: 1 });
-    const peakData = provider.computePeaks(buffer);
-
-    provider.setCached('test-key', peakData);
-    const cached = provider.getCached('test-key');
-    expect(cached).toBe(peakData);
-  });
-
-  it('should return undefined for missing cache', () => {
-    const provider = new PeakProvider();
-    expect(provider.getCached('missing')).toBeUndefined();
-  });
-
-  it('should clear cache', () => {
-    const provider = new PeakProvider();
-    const buffer = createMockAudioBuffer({});
-    provider.setCached('key', provider.computePeaks(buffer));
-    provider.clearCache();
-    expect(provider.getCached('key')).toBeUndefined();
-  });
-
-  it('should evict old entries when cache is full', () => {
-    const provider = new PeakProvider(2);
-    const buffer = createMockAudioBuffer({});
-
-    provider.setCached('key1', provider.computePeaks(buffer));
-    provider.setCached('key2', provider.computePeaks(buffer));
-    provider.setCached('key3', provider.computePeaks(buffer));
-
-    expect(provider.getCached('key1')).toBeUndefined();
-    expect(provider.getCached('key2')).toBeDefined();
-    expect(provider.getCached('key3')).toBeDefined();
-  });
-
   it('should getPeaksForRange', () => {
     const provider = new PeakProvider();
     const buffer = createMockAudioBuffer({ length: 44100, channels: 1, fill: 0.5 });
