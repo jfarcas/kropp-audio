@@ -183,6 +183,7 @@ export class Canvas2DRenderer implements RendererAdapter {
         isFocused: id === this.keyboardControls.focusedRegionId,
       })),
       fades: { fadeInMs, fadeInCurve, fadeOutMs, fadeOutCurve },
+      rangeFades: track.rangeFades,
       automations: this.getVisibleAutomations(track),
       volume: track.volume,
       muted: track.muted,

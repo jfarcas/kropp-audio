@@ -9,7 +9,7 @@ import {
   multiplyCurves,
 } from './curve';
 import type { Effect, EffectType } from './effects';
-import { FADE_CURVES, type FadeCurve, getFadeValue } from './fade';
+import { FADE_CURVES, type FadeCurve, getRangeFadeValue, type RangeFade } from './fade';
 import { getPeakLevel } from './peak-level';
 import type { Track } from './track';
 
@@ -64,6 +64,7 @@ export function getTrackSound(track: Track, clip: Clip, audible: boolean): Track
     constantCurve(volume),
     getFadeInCurve(track.fadeInMs, track.fadeInCurve, durationMs),
     getFadeOutCurve(track.fadeOutMs, track.fadeOutCurve, durationMs),
+    ...track.rangeFades.map((fade) => getRangeFadeCurve(fade, 1, 1)),
     track.volumeAutomationPoints.toCurve() ?? constantCurve(1),
     mapCurve(pan, (value) => getPanCompensation(sides, value)),
   ]);
@@ -161,28 +162,25 @@ function moveSides([left, right]: Sides, pan: number): Sides {
 function getFadeInCurve(fadeMs: number, curve: FadeCurve, clipMs: number): Curve {
   const durationMs = Math.min(fadeMs, clipMs);
   if (!(durationMs > 0)) return constantCurve(1);
-  return [
-    ...constantCurve(0),
-    {
-      startMs: 0,
-      shape: curve === 'linear' ? 'linear' : 'curved',
-      valueAt: (timeMs) => getFadeValue(timeMs / durationMs, curve),
-    },
-    constantPiece(durationMs, 1),
-  ];
+  return getRangeFadeCurve({ startMs: 0, endMs: durationMs, direction: 'in', curve }, 0, 1);
 }
 
 function getFadeOutCurve(fadeMs: number, curve: FadeCurve, clipMs: number): Curve {
   const durationMs = Math.min(fadeMs, clipMs);
   if (!(durationMs > 0)) return constantCurve(1);
+  const startMs = clipMs - durationMs;
+  return getRangeFadeCurve({ startMs, endMs: clipMs, direction: 'out', curve }, 1, 0);
+}
+
+function getRangeFadeCurve(fade: RangeFade, before: number, after: number): Curve {
   return [
-    ...constantCurve(1),
+    ...constantCurve(before),
     {
-      startMs: clipMs - durationMs,
-      shape: curve === 'linear' ? 'linear' : 'curved',
-      valueAt: (timeMs) => getFadeValue((clipMs - timeMs) / durationMs, curve),
+      startMs: fade.startMs,
+      shape: fade.curve === 'linear' ? 'linear' : 'curved',
+      valueAt: (timeMs) => getRangeFadeValue(fade, timeMs),
     },
-    constantPiece(clipMs, 0),
+    constantPiece(fade.endMs, after),
   ];
 }
 

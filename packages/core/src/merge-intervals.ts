@@ -13,3 +13,11 @@ export function mergeIntervals(intervals: readonly Interval[]): Interval[] {
   }
   return merged;
 }
+
+/** Converts a time of the clip to the one it has without the removed intervals. */
+export function toTimeWithout(removed: readonly Interval[], timeMs: number): number {
+  return removed.reduce(
+    (result, [start, end]) => result - Math.max(0, Math.min(timeMs, end) - Math.max(0, start)),
+    timeMs,
+  );
+}

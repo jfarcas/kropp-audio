@@ -299,6 +299,21 @@ describe('KroppAudioEngine.addTrackFromMedia', () => {
       const expected = (0.4 * playheadMs()) / DURATION_MS;
       expect(Math.abs(currentLevel() - expected)).toBeLessThan(0.02);
     });
+
+    it('follows the fades of the selections', async () => {
+      const track = await addMedia(constant);
+      track.setSelection(1000, 3000);
+      track.fadeSelections('out');
+      engine.seek(2000);
+
+      await engine.play();
+      await waitForPlayhead(2300);
+      const expected = (0.4 * (3000 - playheadMs())) / 2000;
+      expect(Math.abs(currentLevel() - expected)).toBeLessThan(0.04);
+
+      await waitForPlayhead(3200);
+      expect(currentLevel()).toBeCloseTo(0.4, 2);
+    });
   });
 
   describePlayback('failures during playback', () => {

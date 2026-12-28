@@ -1,4 +1,4 @@
-import { type FadeCurve, type Fades, getFadeValue } from '@kropp-audio/core';
+import { type Fades, getRangeFadeValue, type RangeFade } from '@kropp-audio/core';
 import { addCurveToPath, type ClipView, getClipX, strokeOverWaveform } from './clip-view';
 
 export type FadeSide = 'in' | 'out';
@@ -17,37 +17,40 @@ export function getHeardFade(fadeMs: number, durationMs: number): number {
   return Math.max(0, Math.min(fadeMs, durationMs));
 }
 
-/** Shades the audio that each fade takes away, which is what is above its curve. */
+/** Draws the fades at the edges of the clip. */
 export function drawFades(ctx: CanvasRenderingContext2D, fades: Fades, view: ClipView): void {
   const { durationMs } = view;
+  const { fadeInCurve, fadeOutCurve } = fades;
   const fadeInMs = getHeardFade(fades.fadeInMs, durationMs);
-  const fadeOutMs = getHeardFade(fades.fadeOutMs, durationMs);
-  drawFade(ctx, view, 0, fadeInMs, fades.fadeInCurve, (timeMs) => timeMs / fadeInMs);
-  drawFade(
+  const startMs = durationMs - getHeardFade(fades.fadeOutMs, durationMs);
+  drawRangeFades(
     ctx,
+    [
+      { startMs: 0, endMs: fadeInMs, direction: 'in', curve: fadeInCurve },
+      { startMs, endMs: durationMs, direction: 'out', curve: fadeOutCurve },
+    ],
     view,
-    durationMs - fadeOutMs,
-    durationMs,
-    fades.fadeOutCurve,
-    (timeMs) => (durationMs - timeMs) / fadeOutMs,
   );
 }
 
-function drawFade(
+/** Shades the audio that each fade takes away, which is what is above its curve. */
+export function drawRangeFades(
   ctx: CanvasRenderingContext2D,
+  fades: readonly RangeFade[],
   view: ClipView,
-  startMs: number,
-  endMs: number,
-  curve: FadeCurve,
-  getProgress: (timeMs: number) => number,
 ): void {
+  for (const fade of fades) drawFade(ctx, fade, view);
+}
+
+function drawFade(ctx: CanvasRenderingContext2D, fade: RangeFade, view: ClipView): void {
+  const { startMs, endMs, curve } = fade;
   const startX = getClipX(view, startMs);
   const endX = getClipX(view, endMs);
   if (startX >= endX || endX <= 0 || startX >= view.width) return;
 
   const line = new Path2D();
   addCurveToPath(line, view, startMs, endMs, curve === 'linear', (timeMs) => {
-    return (1 - getFadeValue(getProgress(timeMs), curve)) * view.height;
+    return (1 - getRangeFadeValue(fade, timeMs)) * view.height;
   });
 
   const shade = new Path2D(line);

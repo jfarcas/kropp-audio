@@ -305,8 +305,8 @@ export class KroppAudioEngine {
   /**
    * Splits a track where the playhead is. The track keeps the first half, and the second one goes
    * to another track with the same volume, pan, mute, solo, colour and effects. Each half keeps
-   * its markers and its automation. The first one keeps the fade in, and the second one the fade
-   * out.
+   * its markers, its automation and the fades of its ranges. The first one keeps the fade in, and
+   * the second one the fade out.
    */
   splitAtPlayhead(trackId: string): Track {
     const track = this.tracks.get(trackId);

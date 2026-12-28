@@ -129,6 +129,11 @@ describe('Canvas2DRenderer in a real browser', () => {
       ['the selection changes', (track) => track.setSelection(500, 1_000)],
       ['a marker is added', (track) => track.regions.createRegion(500, 500, 'marker')],
       ['a fade changes', (track) => track.setFadeIn(500)],
+      [
+        'the fades of the selections change',
+        (track) =>
+          track.setRangeFades([{ startMs: 0, endMs: 500, direction: 'in', curve: 'linear' }]),
+      ],
       ['an automation point is added', (track) => track.addVolumePoint(500, 0.5)],
       ['the mouse edits something else', () => (renderer.editMode = 'pan')],
       ['the playhead moves', () => engine.seek(500)],
@@ -601,6 +606,20 @@ describe('Canvas2DRenderer in a real browser', () => {
       renderer.render();
 
       expect([isShaded(1_000, 0.6), isShaded(1_000, 0.4)]).toEqual([true, false]);
+    });
+
+    it('draws the ones of the selections in their place', () => {
+      const track = addTrack();
+      track.setSelection(200, 800);
+      track.fadeSelections('in', 'exponential');
+      track.setSelection(1_200, 1_800);
+      track.fadeSelections('out');
+      track.clearSelections();
+      renderer.render();
+
+      expect([isShaded(500, 0.35), isShaded(500, 0.15)]).toEqual([true, false]);
+      expect([isShaded(1_500, 0.6), isShaded(1_500, 0.4)]).toEqual([true, false]);
+      expect([100, 1_000, 1_900].filter((timeMs) => isShaded(timeMs, 0.6))).toEqual([]);
     });
 
     it('draws a handle at the end of the fade in and at the start of the fade out', () => {

@@ -23,6 +23,9 @@ engine.undo();
 track.volume = 0.8;
 track.setFadeIn(500);
 
+track.setSelection(20_000, 22_000);
+track.fadeSelections('out'); // only that part
+
 await engine.play(); // after a click or a key: browsers do not start audio on their own
 const wav = await engine.exportWAV({ bitDepth: 24 }); // Blob
 ```

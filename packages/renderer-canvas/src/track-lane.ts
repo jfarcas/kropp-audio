@@ -1,7 +1,7 @@
-import type { Fades } from '@kropp-audio/core';
+import type { Fades, RangeFade } from '@kropp-audio/core';
 import { type AutomationDrawInfo, drawAutomation } from './automation-overlay';
 import type { ClipView } from './clip-view';
-import { drawFadeHandles, drawFades } from './fade-overlay';
+import { drawFadeHandles, drawFades, drawRangeFades } from './fade-overlay';
 import { type RegionDrawInfo, RegionOverlay } from './region-overlay';
 import { WaveformDrawer } from './waveform-drawer';
 
@@ -15,6 +15,7 @@ export interface TrackLaneData {
   /** In clip time: 0 is the start of the clip. */
   regions: RegionDrawInfo[];
   fades?: Fades;
+  rangeFades?: RangeFade[];
   automations?: AutomationDrawInfo[];
   volume: number;
   muted: boolean;
@@ -114,6 +115,7 @@ export class TrackLane {
       ctx.restore();
     }
 
+    if (data.rangeFades) drawRangeFades(ctx, data.rangeFades, view);
     if (data.fades) drawFades(ctx, data.fades, view);
 
     if (data.regions.length > 0) {

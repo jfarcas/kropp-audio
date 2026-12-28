@@ -325,6 +325,7 @@ describe('Track', () => {
         sourceDurationMs: 10_000,
         segments: [{ startMs: 0, endMs: 10_000 }],
         fades: NO_FADES,
+        rangeFades: [],
       });
     });
 
@@ -438,11 +439,26 @@ describe('Track', () => {
       });
     });
 
+    it('includes the fades of the selections, in the time of the result', () => {
+      const track = createTrackWith(createClip(10));
+      cut(track, 0, 1000);
+      track.setSelection(2000, 3000);
+      track.fadeSelections('out', 's-curve');
+
+      expect(track.getEdit().rangeFades).toEqual([
+        { startMs: 2000, endMs: 3000, direction: 'out', curve: 's-curve' },
+      ]);
+    });
+
     it('is a copy that JSON keeps complete', () => {
       const track = createTrackWith(createClip(10));
+      track.setSelection(2000, 3000);
+      track.fadeSelections('in');
       const edit = track.getEdit();
       expect(JSON.parse(JSON.stringify(edit))).toEqual(edit);
 
+      edit.rangeFades[0].startMs = 500;
+      expect(track.rangeFades[0].startMs).toBe(2000);
       edit.fades.fadeInMs = 500;
       edit.segments[0].startMs = 500;
       expect(track.getEdit()).toMatchObject({
