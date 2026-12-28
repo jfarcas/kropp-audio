@@ -43,6 +43,7 @@ Both scripts also work inside `packages/core`, `packages/renderer-canvas` and `a
 ```bash
 bun run dev        # Watch mode for all packages
 bun run lint       # Lint with Biome
+bun run typecheck  # Check the types, also in the tests
 bun run test       # Run tests, with Chromium for the ones that need a browser
 ```
 

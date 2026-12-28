@@ -4,7 +4,7 @@ import { Canvas2DRenderer } from '../canvas2d-renderer';
 
 function mockGetContext() {
   const original = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (contextId: string) {
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, contextId: string) {
     if (contextId === '2d') {
       const calls: Array<{ method: string; args: unknown[] }> = [];
       const handler: ProxyHandler<object> = {
@@ -21,7 +21,7 @@ function mockGetContext() {
       return new Proxy({} as object, handler) as unknown as CanvasRenderingContext2D;
     }
     return original.call(this, contextId);
-  };
+  } as typeof original;
   return () => {
     HTMLCanvasElement.prototype.getContext = original;
   };

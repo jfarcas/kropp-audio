@@ -24,6 +24,7 @@
 - `@kropp-audio/core` 0.20.0: evento `track:count-high` al pasar de 16 pistas, con las que hay (`count`) y las recomendadas (`recommendedMax`). No es un límite: se pueden seguir añadiendo. Avisa una sola vez al añadir varias seguidas, y no al deshacer ni al rehacer.
 - Demo: la casilla «Loop selection» repite la selección al pulsar «Play Sel.», y también se puede usar con el teclado. Mayús + clic sigue funcionando.
 - Demo: aviso en la barra inferior al pasar de 16 pistas.
+- `bun run typecheck` comprueba los tipos de todos los paquetes y de la demo, tests incluidos, también en la CI.
 - Tests en Firefox y WebKit para `@kropp-audio/core`, `@kropp-audio/renderer-canvas` y la demo, también en la CI: `bun run test:firefox` y `bun run test:webkit`.
 - `@kropp-audio/renderer-canvas` 0.6.0: los marcadores muestran su nombre junto a la línea, en la parte baja de la pista. Si no cabe antes del siguiente marcador, se recorta o se oculta.
 - `@kropp-audio/renderer-canvas` 0.6.0: arrastrar la cabecera de una pista la cambia de orden, en un solo paso de deshacer. Una línea indica dónde quedará.
