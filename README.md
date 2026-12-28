@@ -8,13 +8,21 @@
 
 | Package | Description |
 |---------|-------------|
-| `@kropp-audio/core` | Headless audio engine (cut, mix, export) |
-| `@kropp-audio/renderer-canvas` | Canvas 2D waveform renderer |
+| [`@kropp-audio/core`](https://www.npmjs.com/package/@kropp-audio/core) | Headless audio engine (cut, mix, export) |
+| [`@kropp-audio/renderer-canvas`](https://www.npmjs.com/package/@kropp-audio/renderer-canvas) | Canvas 2D waveform renderer |
 | `@kropp-audio/angular` | Angular wrapper (incomplete, not published) |
 | `@kropp-audio/react` | React wrapper (incomplete, not published) |
 | `@kropp-audio/vue` | Vue wrapper (incomplete, not published) |
 
-## Getting Started
+## Installation
+
+```bash
+npm install @kropp-audio/core @kropp-audio/renderer-canvas
+```
+
+Each package has an example: [core](packages/core/README.md#example) and [renderer-canvas](packages/renderer-canvas/README.md#example).
+
+## Working on the library
 
 ```bash
 bun install

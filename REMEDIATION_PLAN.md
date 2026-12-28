@@ -173,7 +173,7 @@ Después de M2 se revisa el resultado. M3 cambió el 26/12/2026, al conocer lo q
 | **M3 Audio largo** | Editar hasta 130 minutos sin decodificar el audio, y describir la edición con datos. | Hecho |
 | **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Hecho: el sonido, y la edición de los fades y la automatización con el ratón |
 | **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Solo Angular, cuando el editor use la librería |
-| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | En curso: público en npm. La documentación de API, los límites de tamaño y la cobertura quedan sin hacer |
+| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | En curso: publicado en npm. La documentación de API, los límites de tamaño y la cobertura quedan sin hacer |
 
 ### Orden de M3 y M6
 
@@ -186,7 +186,7 @@ Un PR para cada paso:
 - [x] Cortes, deshacer, fades, `getEdit()` y `skipGaps` en esas pistas. Lo que no admiten falla con un error claro.
 - [x] La demo muestra un archivo largo.
 - [x] Preparar `core` y `renderer-canvas` para npm, y publicarlos desde la CI al subir su tag.
-- [ ] Hacer público el repositorio y publicar la primera versión.
+- [x] Hacer público el repositorio y publicar la primera versión: `core` 0.29.0 y `renderer-canvas` 0.8.0.
 
 ### Pendiente: integrar la librería en un editor multimedia
 
