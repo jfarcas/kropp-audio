@@ -45,7 +45,7 @@
     },
     "packages/core": {
       "name": "@kropp-audio/core",
-      "version": "0.28.0",
+      "version": "0.29.0",
       "devDependencies": {
         "@vitest/browser-playwright": "4.1.5",
         "playwright": "1.66.1",
