@@ -128,7 +128,7 @@ Ninguna fase está terminada del todo. En las tres primeras quedan requisitos pa
 | 3.2.1 | P0 | Fade in visual sobre el waveform | ✅ | Con el ratón |
 | 3.2.2 | P0 | Fade out visual sobre el waveform | ✅ | Con el ratón |
 | 3.2.3 | P1 | Curvas de fade configurables (linear, exponential, S-curve) | ✅ | Por API, y como efecto en la demo |
-| 3.2.4 | P0 | Fade via API programática | ✅ | `Track.setFadeIn` y `Track.setFadeOut` |
+| 3.2.4 | P0 | Fade via API programática | ✅ | `Track.setFadeIn`, `Track.setFadeOut` y `Track.fadeSelections` |
 | 3.3.1 | P0 | Puntos de automatización para volumen | ✅ |  |
 | 3.3.2 | P1 | Puntos de automatización para pan | ✅ |  |
 | 3.3.3 | P0 | Editor visual de curvas de automatización | ✅ | Con el ratón. `editMode` elige volumen o pan |

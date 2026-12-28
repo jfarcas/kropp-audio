@@ -962,6 +962,30 @@ describe('editing with the mouse', () => {
     expect(track.fadeInMs / 2000).toBeCloseTo(1, 1);
   });
 
+  it('fades the selection of the active track when there is one', async () => {
+    const track = await openFile('a.wav', 4000);
+    expect(button('btn-clear-fades').disabled).toBe(true);
+    const fades = () =>
+      track.rangeFades.map(({ startMs, endMs, direction }) => [startMs, endMs, direction]);
+
+    track.setSelection(1000, 2000);
+    button('btn-fade-in').click();
+    track.setSelection(2500, 3000);
+    button('btn-fade-out').click();
+    expect(fades()).toEqual([
+      [1000, 2000, 'in'],
+      [2500, 3000, 'out'],
+    ]);
+    expect([track.fadeInMs, track.fadeOutMs]).toEqual([0, 0]);
+
+    button('btn-clear-fades').click();
+    expect(fades()).toEqual([[1000, 2000, 'in']]);
+    expect(button('btn-clear-fades').disabled).toBe(true);
+    track.clearSelections();
+    button('btn-clear-fades').click();
+    expect(fades()).toEqual([]);
+  });
+
   it('edits what is chosen in the toolbar', async () => {
     const track = await openFile('a.wav', 4000);
     const middle = RULER_HEIGHT + LANE_HEIGHT / 2;

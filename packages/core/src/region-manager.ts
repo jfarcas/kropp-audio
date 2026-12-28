@@ -1,4 +1,4 @@
-import { type Interval, mergeIntervals } from './merge-intervals';
+import { type Interval, mergeIntervals, toTimeWithout } from './merge-intervals';
 import { Region } from './region';
 import type { RegionType, TimeRange } from './types';
 import type { ApplyEdit } from './undo-stack';
@@ -231,14 +231,6 @@ export class RegionManager {
 function isWithin({ startMs, endMs }: Region, [start, end]: Interval): boolean {
   if (startMs === endMs) return startMs > start && startMs < end;
   return startMs >= start && endMs <= end;
-}
-
-/** Converts a time of the clip to the one it has without the removed intervals. */
-function toTimeWithout(removed: readonly Interval[], timeMs: number): number {
-  return removed.reduce(
-    (result, [start, end]) => result - Math.max(0, Math.min(timeMs, end) - Math.max(0, start)),
-    timeMs,
-  );
 }
 
 /** The inverse of `toTimeWithout`. */

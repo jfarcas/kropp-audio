@@ -202,7 +202,7 @@ La librería nunca llama a un backend: no sabe nada de trabajos, progreso, reint
 - **En el navegador:** `exportWAV()`.
 - **En un backend:** la aplicación envía la descripción de la edición a su propio servicio, con el formato que este necesite.
 
-La descripción contiene los trozos que se conservan, en el tiempo del audio original, y los fades del resultado.
+La descripción contiene los trozos que se conservan, en el tiempo del audio original, y los fades del resultado, tanto los de sus extremos como los de sus selecciones.
 
 **Principio clave:** la experiencia de edición (UI, waveform, selección, preview) siempre se ejecuta en el cliente.
 
@@ -404,7 +404,7 @@ Descartado: la aplicación llama a su backend con la descripción de la edición
 | RF-3.2.1 | Fade in visual sobre el waveform | P0 | Handle arrastrable en el inicio del clip |
 | RF-3.2.2 | Fade out visual sobre el waveform | P0 | Handle arrastrable al final del clip |
 | RF-3.2.3 | Curvas de fade configurables (linear, exponential, S-curve) | P1 | Selector de tipo de curva |
-| RF-3.2.4 | Fade via API programática | P0 | `track.setFadeIn(durationMs, curveType)` |
+| RF-3.2.4 | Fade via API programática | P0 | `track.setFadeIn(durationMs, curveType)` en los extremos, y `track.fadeSelections(direction, curveType)` en las selecciones |
 
 #### 5.3.3 RF-3.3 — Automatización
 
@@ -565,7 +565,7 @@ engine.undo();
 const wavBlob = await engine.exportWAV({ bitDepth: 16, sampleRate: 44100 });
 
 // O describir los cortes y los fades, para generar el archivo en otro sitio
-const edit = track.getEdit(); // { sourceDurationMs, segments, fades }
+const edit = track.getEdit(); // { sourceDurationMs, segments, fades, rangeFades }
 
 // Descargar
 const url = URL.createObjectURL(wavBlob);
@@ -624,6 +624,7 @@ const compressor = voiceTrack.addEffect('compressor', {
 
 // Fades
 voiceTrack.setFadeIn(500, 's-curve');
+voiceTrack.fadeSelections('out'); // solo las regiones seleccionadas
 
 // Automatización de volumen, que multiplica el de la pista
 voiceTrack.addVolumePoint(0, 0); // inicio en silencio

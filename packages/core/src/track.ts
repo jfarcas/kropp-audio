@@ -3,9 +3,9 @@ import type { Clip } from './clip';
 import type { Effect, EffectType } from './effects';
 import { EffectsChain } from './effects-chain';
 import type { IEventBus } from './event-bus';
-import type { FadeCurve, Fades } from './fade';
+import type { FadeCurve, FadeDirection, Fades, RangeFade } from './fade';
 import { NotDecodedError } from './media-audio';
-import { mergeIntervals } from './merge-intervals';
+import { type Interval, mergeIntervals, toTimeWithout } from './merge-intervals';
 import type { Region } from './region';
 import { RegionManager } from './region-manager';
 import type { AudioEdit, TimeRange, TrackConfig, TrackOptions } from './types';
@@ -39,6 +39,7 @@ export class Track {
   private volumeAutomation: Automation;
   private panAutomation: Automation;
   private fades: Fades = NO_FADES;
+  private fadesOfRanges: readonly RangeFade[] = [];
 
   constructor(
     id: string,
@@ -330,6 +331,7 @@ export class Track {
       sourceDurationMs: this.clip.originalDurationMs,
       segments: this.clip.getOriginalRanges(),
       fades: { ...this.fades },
+      rangeFades: this.rangeFades,
     };
   }
 
@@ -347,8 +349,8 @@ export class Track {
 
   /**
    * The edit that replaces the clip with another version of it without those ranges, in clip time.
-   * The markers and the automation stay on the same audio. The fades go to the edges of the edited
-   * clip, unless `fades` changes them.
+   * The markers, the automation and the fades of ranges stay on the same audio. The other fades go
+   * to the edges of the edited clip, unless `fades` changes them.
    */
   createClipEdit(
     edited: Clip,
@@ -361,11 +363,14 @@ export class Track {
     // The regions can change after the edit, and redoing it needs the original times.
     const ranges = removed.map(({ startMs, endMs }) => ({ startMs, endMs }));
     let originalFades = this.fades;
+    let originalRangeFades = this.fadesOfRanges;
     let restorers: (() => void)[] = [];
     return {
       execute: () => {
         originalFades = this.fades;
+        originalRangeFades = this.fadesOfRanges;
         this.fades = { ...originalFades, ...fades };
+        this.fadesOfRanges = removeTimeFromFades(originalRangeFades, ranges);
         this.replaceClip(edited);
         restorers = [this.regionManager, this.volumeAutomation, this.panAutomation].map((timed) =>
           timed.removeTime(ranges),
@@ -373,6 +378,7 @@ export class Track {
       },
       undo: () => {
         this.fades = originalFades;
+        this.fadesOfRanges = originalRangeFades;
         this.replaceClip(original);
         for (const restore of restorers) restore();
       },
@@ -380,8 +386,8 @@ export class Track {
   }
 
   /**
-   * Takes the effects, markers, automation and fade out of another track, for the part of its clip
-   * after a time.
+   * Takes the effects, markers, automation, fades of ranges and fade out of another track, for the
+   * part of its clip after a time.
    */
   copyFromTime(source: Track, timeMs: number): void {
     const before = [{ startMs: Number.NEGATIVE_INFINITY, endMs: timeMs }];
@@ -393,6 +399,7 @@ export class Track {
     this.panAutomation.copyFrom(source.panAutomation);
     this.panAutomation.removeTime(before);
     this.fades = { ...source.fades, fadeInMs: 0, fadeInCurve: 'linear' };
+    this.fadesOfRanges = removeTimeFromFades(source.fadesOfRanges, before);
   }
 
   private applyClipEdit(description: string, edited: Clip, removed: readonly TimeRange[]): void {
@@ -438,6 +445,52 @@ export class Track {
     );
   }
 
+  /**
+   * Fades the audio of each selected region, and leaves the rest as it is. It replaces the fade that
+   * exactly the same region already has in that direction.
+   */
+  fadeSelections(direction: FadeDirection, curve: FadeCurve = 'linear'): void {
+    const selected = this.regionManager
+      .getSelectedRegions()
+      .map(
+        ({ startMs, endMs }): Interval => [Math.max(0, startMs), Math.min(endMs, this.durationMs)],
+      );
+    const added = mergeIntervals(selected).map(([startMs, endMs]) => ({
+      startMs,
+      endMs,
+      direction,
+      curve,
+    }));
+    const isReplaced = (fade: RangeFade) =>
+      added.some((other) => isSameFade({ ...fade, curve }, other));
+    this.setRangeFades([...this.fadesOfRanges.filter((fade) => !isReplaced(fade)), ...added]);
+  }
+
+  /** Replaces all the fades of ranges. The fades at the edges of the clip are not part of them. */
+  setRangeFades(fades: readonly RangeFade[]): void {
+    const previous = this.fadesOfRanges;
+    const updated = fades.filter(({ startMs, endMs }) => endMs > startMs).map(copyFade);
+    const isSame =
+      updated.length === previous.length &&
+      updated.every((fade, i) => isSameFade(fade, previous[i]));
+    if (isSame) return;
+
+    const apply = (rangeFades: readonly RangeFade[]) => {
+      this.fadesOfRanges = rangeFades;
+      this.notifyMixChange();
+    };
+    this.applyEdit(
+      'change-range-fades',
+      () => apply(updated),
+      () => apply(previous),
+    );
+  }
+
+  /** A copy of the fades of parts of the clip, in clip time. */
+  get rangeFades(): RangeFade[] {
+    return this.fadesOfRanges.map(copyFade);
+  }
+
   get fadeInMs(): number {
     return this.fades.fadeInMs;
   }
@@ -453,6 +506,39 @@ export class Track {
   get fadeOutCurve(): FadeCurve {
     return this.fades.fadeOutCurve;
   }
+}
+
+function copyFade({ startMs, endMs, direction, curve }: RangeFade): RangeFade {
+  return { startMs, endMs, direction, curve };
+}
+
+function isSameFade(a: RangeFade, b: RangeFade): boolean {
+  return (
+    a.startMs === b.startMs &&
+    a.endMs === b.endMs &&
+    a.direction === b.direction &&
+    a.curve === b.curve
+  );
+}
+
+/**
+ * Keeps the fades on the same audio when those ranges of the clip are removed. A fade goes along all
+ * the audio that is left of its range, and disappears when none is left.
+ */
+function removeTimeFromFades(
+  fades: readonly RangeFade[],
+  ranges: readonly TimeRange[],
+): RangeFade[] {
+  const removed = mergeIntervals(ranges.map((r) => [r.startMs, r.endMs]));
+  return fades
+    .filter(
+      ({ startMs, endMs }) => !removed.some(([start, end]) => startMs >= start && endMs <= end),
+    )
+    .map((fade) => ({
+      ...fade,
+      startMs: toTimeWithout(removed, fade.startMs),
+      endMs: toTimeWithout(removed, fade.endMs),
+    }));
 }
 
 /** Everything that is not in the ranges, also before the first one and after the last one. */

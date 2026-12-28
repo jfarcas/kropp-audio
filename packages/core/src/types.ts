@@ -1,4 +1,4 @@
-import type { Fades } from './fade';
+import type { Fades, RangeFade } from './fade';
 
 export interface TimeRange {
   startMs: number;
@@ -13,6 +13,11 @@ export interface AudioEdit {
   segments: TimeRange[];
   /** They apply to the result, not to each segment. */
   fades: Fades;
+  /**
+   * The fades of parts of the result, in time of the result. They are multiplied where they overlap,
+   * and with `fades`.
+   */
+  rangeFades: RangeFade[];
 }
 
 export type RegionType = 'selection' | 'marker' | 'loop';

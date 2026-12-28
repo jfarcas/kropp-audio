@@ -5,7 +5,14 @@ export * from './effects';
 export * from './effects-chain';
 export * from './engine';
 export * from './event-bus';
-export { type FadeCurve, type Fades, getFadeValue } from './fade';
+export {
+  type FadeCurve,
+  type FadeDirection,
+  type Fades,
+  getFadeValue,
+  getRangeFadeValue,
+  type RangeFade,
+} from './fade';
 export { type ClipSource, MediaAudio, type MediaAudioSource, NotDecodedError } from './media-audio';
 export * from './peak-provider';
 export * from './region';

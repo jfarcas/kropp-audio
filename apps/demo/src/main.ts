@@ -4,6 +4,7 @@ import {
   KroppAudioEngine,
   type MediaAudioSource,
   type PeakData,
+  type RangeFade,
   type TimeRange,
   type Track,
   type TrackOptions,
@@ -40,6 +41,7 @@ const markerNameInput = document.getElementById('marker-name') as HTMLInputEleme
 const btnClearMarkers = document.getElementById('btn-clear-markers') as HTMLButtonElement;
 const btnFadeIn = document.getElementById('btn-fade-in') as HTMLButtonElement;
 const btnFadeOut = document.getElementById('btn-fade-out') as HTMLButtonElement;
+const btnClearFades = document.getElementById('btn-clear-fades') as HTMLButtonElement;
 const btnVolDrop = document.getElementById('btn-vol-drop') as HTMLButtonElement;
 const editModeSelect = document.getElementById('edit-mode') as HTMLSelectElement;
 const selectionForm = document.getElementById('selection-form') as HTMLFormElement;
@@ -72,7 +74,7 @@ const TRACK_COLORS = [
   '#d9d9d9',
 ];
 
-/** Length of the fades that the buttons set. */
+/** Length of the fades that the buttons set when nothing is selected. */
 const FADE_MS = 1000;
 
 interface NumberControl {
@@ -195,6 +197,9 @@ function updateToolbar() {
   if (tracks.some(isLongAudio)) {
     for (const button of [btnSplit, btnVolDrop, btnExport, btnExportMix]) button.disabled = true;
   }
+  btnClearFades.disabled = !activeTrack?.rangeFades.some((fade) =>
+    isFadeCleared(activeTrack, fade),
+  );
   btnClearMarkers.disabled = !activeTrack || getMarkers(activeTrack).length === 0;
 
   const hasActiveSelection = (activeTrack?.getSelectedRegions().length ?? 0) > 0;
@@ -787,7 +792,7 @@ function initEngine() {
     infoStatus.textContent = `${count} tracks: with more than ${recommendedMax}, playback can be slow`;
   });
   engine.on('track:reordered', () => updateTrackHeaders());
-  engine.on('track:changed', updateUndoButtons);
+  engine.on('track:changed', updateToolbar);
   (window as Window & { kroppEngine?: KroppAudioEngine }).kroppEngine = engine;
 }
 
@@ -1027,8 +1032,29 @@ selectionForm.addEventListener('submit', (e) => {
   infoStatus.textContent = problem ?? 'Selection changed';
 });
 
-btnFadeIn.addEventListener('click', () => getActiveTrack()?.setFadeIn(FADE_MS));
-btnFadeOut.addEventListener('click', () => getActiveTrack()?.setFadeOut(FADE_MS));
+btnFadeIn.addEventListener('click', () => {
+  const track = getActiveTrack();
+  if (track?.getSelectedRegions().length) track.fadeSelections('in');
+  else track?.setFadeIn(FADE_MS);
+});
+
+btnFadeOut.addEventListener('click', () => {
+  const track = getActiveTrack();
+  if (track?.getSelectedRegions().length) track.fadeSelections('out');
+  else track?.setFadeOut(FADE_MS);
+});
+
+/** The button removes the fades of ranges that touch the selection, or all of them without one. */
+function isFadeCleared(track: Track, fade: RangeFade): boolean {
+  const selected = track.getSelectedRegions();
+  if (selected.length === 0) return true;
+  return selected.some(({ startMs, endMs }) => fade.startMs < endMs && fade.endMs > startMs);
+}
+
+btnClearFades.addEventListener('click', () => {
+  const track = getActiveTrack();
+  track?.setRangeFades(track.rangeFades.filter((fade) => !isFadeCleared(track, fade)));
+});
 
 editModeSelect.addEventListener('change', () => {
   setEditMode(editModeSelect.value as EditMode);

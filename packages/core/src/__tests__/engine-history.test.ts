@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Clip } from '../clip';
 import { KroppAudioEngine } from '../engine';
+import type { FadeDirection } from '../fade';
 import type { Track } from '../track';
 import { createMockAudioBuffer } from './test-utils';
 
@@ -646,6 +647,142 @@ describe('KroppAudioEngine history', () => {
       expect(fades()).toEqual([1000, 's-curve', 2000, 'exponential']);
       engine.redo();
       expect(fades()).toEqual([1000, 's-curve', 0, 'linear']);
+    });
+  });
+
+  describe('of the fades of the selections', () => {
+    const fades = (of = track) =>
+      of.rangeFades.map(({ startMs, endMs, direction }) => [startMs, endMs, direction]);
+
+    function fade(startMs: number, endMs: number, direction: FadeDirection = 'in'): void {
+      track.setSelection(startMs, endMs);
+      track.fadeSelections(direction);
+    }
+
+    function cut(startMs: number, endMs: number): void {
+      track.setSelection(startMs, endMs);
+      track.cut();
+    }
+
+    it('fades all the selected regions in one step, and emits track:changed', () => {
+      track.addSelection(1000, 2000);
+      track.addSelection(5000, 7000);
+      const changed = vi.fn();
+      engine.on('track:changed', changed);
+
+      track.fadeSelections('out', 'exponential');
+
+      const expected = [
+        { startMs: 1000, endMs: 2000, direction: 'out', curve: 'exponential' },
+        { startMs: 5000, endMs: 7000, direction: 'out', curve: 'exponential' },
+      ];
+      expect(track.rangeFades).toEqual(expected);
+      expect(track.getSelectedRegions()).toHaveLength(2);
+      engine.undo();
+      expect(track.rangeFades).toEqual([]);
+      engine.redo();
+      expect(track.rangeFades).toEqual(expected);
+      expect(changed).toHaveBeenCalledTimes(3);
+    });
+
+    it('does nothing without selected audio', () => {
+      track.fadeSelections('in');
+      fade(10_000, 12_000);
+
+      expect(track.rangeFades).toEqual([]);
+      // Adding the track is the last step.
+      engine.undo();
+      expect(engine.getAllTracks()).toEqual([]);
+    });
+
+    it('fades overlapping selections once, and only inside the clip', () => {
+      track.addSelection(-500, 2000);
+      track.addSelection(1000, 3000);
+      track.addSelection(9000, 12_000);
+
+      track.fadeSelections('in');
+
+      expect(fades()).toEqual([
+        [0, 3000, 'in'],
+        [9000, 10_000, 'in'],
+      ]);
+    });
+
+    it('replaces the fade of the same selection, and keeps the one in the other direction', () => {
+      fade(1000, 2000);
+      fade(1000, 2000, 'out');
+      track.fadeSelections('in', 's-curve');
+      expect(track.rangeFades.map(({ direction, curve }) => [direction, curve])).toEqual([
+        ['out', 'linear'],
+        ['in', 's-curve'],
+      ]);
+
+      track.fadeSelections('in', 's-curve');
+      engine.undo();
+      expect(track.rangeFades[0].curve).toBe('linear');
+      expect(fades()).toHaveLength(2);
+    });
+
+    it('can be changed and removed', () => {
+      fade(1000, 2000);
+      fade(4000, 5000, 'out');
+
+      track.setRangeFades(track.rangeFades.filter(({ direction }) => direction === 'out'));
+      expect(fades()).toEqual([[4000, 5000, 'out']]);
+
+      engine.undo();
+      expect(fades()).toHaveLength(2);
+    });
+
+    it('stay on the same audio after a cut, and disappear with it', () => {
+      fade(1000, 2000);
+      fade(3000, 5000, 'out');
+      fade(6000, 8000);
+
+      cut(500, 2500);
+      expect(fades()).toEqual([
+        [1000, 3000, 'out'],
+        [4000, 6000, 'in'],
+      ]);
+
+      engine.undo();
+      expect(fades()).toEqual([
+        [1000, 2000, 'in'],
+        [3000, 5000, 'out'],
+        [6000, 8000, 'in'],
+      ]);
+      engine.redo();
+      expect(fades()).toHaveLength(2);
+    });
+
+    it('go along all the audio that a cut leaves of their range', () => {
+      fade(1000, 5000);
+      cut(2000, 3000);
+      expect(fades()).toEqual([[1000, 4000, 'in']]);
+
+      track.setSelection(3000, 6000);
+      track.trim();
+      expect(fades()).toEqual([[0, 1000, 'in']]);
+    });
+
+    it('go with their half of a split', () => {
+      fade(1000, 2000);
+      fade(4000, 6000);
+      fade(7000, 8000, 'out');
+      engine.getTimeline().playheadMs = 5000;
+
+      const secondHalf = engine.splitAtPlayhead(track.id);
+
+      expect(fades()).toEqual([
+        [1000, 2000, 'in'],
+        [4000, 5000, 'in'],
+      ]);
+      expect(fades(secondHalf)).toEqual([
+        [0, 1000, 'in'],
+        [2000, 3000, 'out'],
+      ]);
+      engine.undo();
+      expect(fades()).toHaveLength(3);
     });
   });
 

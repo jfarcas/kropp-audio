@@ -114,6 +114,7 @@ engine.on('playback:error', ({ error }) => {}); // for example, when the URL exp
 - Tested in Chrome and Firefox. Playback has not been checked in Safari.
 - It has to be the only track. Drawing, playing, seeking, selecting, cutting, undoing, volume, mute, fades, `skipGaps` and `getEdit()` work.
 - At each cut, playback jumps over the removed audio, which is not heard. The jump can leave a short gap, longer if the audio there has not been downloaded yet. `getEdit()` gives the exact cut.
+- While it plays, a fade in of a selection takes a moment, up to about 60 ms, to get to silence at its start. `getEdit()` gives the exact fade.
 - Pan, effects, automation, moving the track and `exportWAV` are not available. They throw `NotDecodedError`.
 
 ## Producing the file outside the browser
@@ -126,10 +127,18 @@ track.getEdit();
 //   sourceDurationMs: 600000,
 //   segments: [{ startMs: 60000, endMs: 120000 }, { startMs: 300000, endMs: 390000 }],
 //   fades: { fadeInMs: 2000, fadeInCurve: 'linear', fadeOutMs: 0, fadeOutCurve: 'linear' },
+//   rangeFades: [{ startMs: 50000, endMs: 60000, direction: 'out', curve: 'linear' }],
 // }
 ```
 
-`segments` is what is kept, in time of the original audio. The fades apply to the result. It throws if the track has volume, pan, automation or active effects, because an edit cannot describe them.
+`segments` is what is kept, in time of the original audio. The fades apply to the result, after joining the segments:
+
+- `fades` are the ones at its start and its end.
+- `rangeFades` are the ones of `track.fadeSelections()`, in time of the result. Each one only changes its own range, from `startMs` up to `endMs`, which is exclusive. Where fades overlap, their levels are multiplied.
+
+`getRangeFadeValue(fade, timeMs)` gives the level of one of them at a time inside its range, from 0 to 1.
+
+It throws if the track has volume, pan, automation or active effects, because an edit cannot describe them.
 
 ## Demo
 

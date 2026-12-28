@@ -97,6 +97,32 @@ describe('sound of a track', () => {
         (timeMs) => Math.min(1, timeMs / 1500) * (1 - timeMs / 2000),
       );
     });
+
+    it.each(curves)('change only the selections, with the $curve curve', async (fade) => {
+      const track = addConstant();
+      track.setSelection(250, 750);
+      track.fadeSelections('in', fade.curve);
+      track.setSelection(1000, 1500);
+      track.fadeSelections('out', fade.curve);
+
+      expectLevels(await exportMono(), (timeMs) => {
+        if (timeMs >= 250 && timeMs < 750) return fade.valueAt((timeMs - 250) / 500);
+        if (timeMs >= 1000 && timeMs < 1500) return fade.valueAt((1500 - timeMs) / 500);
+        return 1;
+      });
+    });
+
+    it('of the selections multiply with the ones of the clip', async () => {
+      const track = addConstant();
+      track.setFadeIn(2000);
+      track.setSelection(500, 1500);
+      track.fadeSelections('out');
+
+      expectLevels(await exportMono(), (timeMs) => {
+        const isSelected = timeMs >= 500 && timeMs < 1500;
+        return (timeMs / 2000) * (isSelected ? (1500 - timeMs) / 1000 : 1);
+      });
+    });
   });
 
   describe('automation', () => {
