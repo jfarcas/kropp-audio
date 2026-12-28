@@ -1,16 +1,43 @@
 {
   "name": "@kropp-audio/renderer-canvas",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "KroppAudio Canvas 2D renderer for audio waveforms",
+  "keywords": [
+    "audio",
+    "audio-editor",
+    "waveform",
+    "canvas",
+    "multitrack",
+    "renderer"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jfarcas/kropp-audio.git",
+    "directory": "packages/renderer-canvas"
+  },
+  "homepage": "https://github.com/jfarcas/kropp-audio/tree/main/packages/renderer-canvas#readme",
+  "bugs": "https://github.com/jfarcas/kropp-audio/issues",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
     }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsup",
@@ -22,7 +49,7 @@
     "clean": "rm -rf dist"
   },
   "peerDependencies": {
-    "@kropp-audio/core": "workspace:*"
+    "@kropp-audio/core": "workspace:^"
   },
   "devDependencies": {
     "@kropp-audio/core": "workspace:*",

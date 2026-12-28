@@ -185,7 +185,8 @@ Un PR para cada paso:
 - [x] `engine.addTrackFromMedia({ url, peaks })`: dibujar, reproducir, buscar y seleccionar sin decodificar el audio.
 - [x] Cortes, deshacer, fades, `getEdit()` y `skipGaps` en esas pistas. Lo que no admiten falla con un error claro.
 - [x] La demo muestra un archivo largo.
-- [ ] Preparar los paquetes para npm.
+- [x] Preparar `core` y `renderer-canvas` para npm, y publicarlos desde la CI al subir su tag.
+- [ ] Hacer público el repositorio y publicar la primera versión.
 
 ### Pendiente: integrar la librería en un editor multimedia
 

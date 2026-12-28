@@ -10,9 +10,9 @@
 |---------|-------------|
 | `@kropp-audio/core` | Headless audio engine (cut, mix, export) |
 | `@kropp-audio/renderer-canvas` | Canvas 2D waveform renderer |
-| `@kropp-audio/angular` | Angular wrapper (incomplete) |
-| `@kropp-audio/react` | React wrapper (incomplete) |
-| `@kropp-audio/vue` | Vue wrapper (incomplete) |
+| `@kropp-audio/angular` | Angular wrapper (incomplete, not published) |
+| `@kropp-audio/react` | React wrapper (incomplete, not published) |
+| `@kropp-audio/vue` | Vue wrapper (incomplete, not published) |
 
 ## Getting Started
 
@@ -45,6 +45,17 @@ bun run dev        # Watch mode for all packages
 bun run lint       # Lint with Biome
 bun run test       # Run tests, with Chromium for the ones that need a browser
 ```
+
+## Releasing
+
+`@kropp-audio/core` and `@kropp-audio/renderer-canvas` are published to npm from GitHub Actions, one tag for each package:
+
+1. Merge the pull request with the new version into `main`.
+2. Tag the merge commit and push the tag: `core-vX.Y.Z` or `renderer-canvas-vX.Y.Z`.
+
+[release.yml](.github/workflows/release.yml) fails if the tag is not on `main` or does not match the version in `package.json`. When both change, publish the core first. A new minor version of the core also needs a new version of the renderer, because the renderer only accepts the minor version it was published with.
+
+npm has to trust the workflow, in the settings of each package: "Trusted publisher", GitHub Actions, workflow `release.yml`. npm only allows that for a package that exists, so the first version is published by hand.
 
 ## Mouse controls
 

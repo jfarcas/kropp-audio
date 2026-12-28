@@ -1,6 +1,7 @@
 {
   "name": "@kropp-audio/react",
   "version": "0.0.2",
+  "private": true,
   "description": "KroppAudio React wrapper — hooks and components for audio cutting and mixing",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

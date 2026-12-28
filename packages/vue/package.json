@@ -1,6 +1,7 @@
 {
   "name": "@kropp-audio/vue",
   "version": "0.0.1",
+  "private": true,
   "description": "KroppAudio Vue wrapper — composables for audio cutting and mixing",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

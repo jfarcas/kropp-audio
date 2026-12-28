@@ -1,16 +1,46 @@
 {
   "name": "@kropp-audio/core",
-  "version": "0.25.0",
+  "version": "0.25.1",
   "description": "KroppAudio headless audio engine — cut, mix, and export audio in the browser",
+  "keywords": [
+    "audio",
+    "audio-editor",
+    "web-audio",
+    "waveform",
+    "cut",
+    "trim",
+    "mix",
+    "multitrack",
+    "wav"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jfarcas/kropp-audio.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/jfarcas/kropp-audio/tree/main/packages/core#readme",
+  "bugs": "https://github.com/jfarcas/kropp-audio/issues",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
     }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsup",
