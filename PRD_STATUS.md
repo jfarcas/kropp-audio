@@ -1,10 +1,14 @@
 # KroppAudio — Estado real frente al PRD
 
-> **Fecha:** 26 de diciembre de 2026
+> **Fecha:** 28 de diciembre de 2026
 > **Método:** lectura del código, y comprobación en Chrome de los fallos principales.
 > **Siguiente paso:** [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md)
 
-El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminada. Cargar, cortar, deshacer, reproducir y exportar un audio funciona. El renderer dibuja todas las pistas, se actualiza solo y permite editar con el ratón y el teclado.
+Cargar, cortar, deshacer, mezclar, reproducir y exportar audio funciona, también con varias pistas, fades, automatización y efectos. El renderer dibuja todas las pistas, se actualiza solo y permite editar con el ratón y el teclado. El audio de hasta 130 minutos se puede cortar sin decodificarlo.
+
+Ninguna fase está terminada del todo. En las tres primeras quedan requisitos parciales y extras. Los wrappers de la fase 4 están incompletos y no se publican.
+
+`@kropp-audio/core` y `@kropp-audio/renderer-canvas` están preparados para npm, sin publicar todavía.
 
 ## Resumen
 
@@ -12,30 +16,31 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Fase | ✅ | 🟡 | ❌ | ➖ |
 |---|---|---|---|---|
-| Fase 1 — Corte mono-track | 34 | 8 | 1 | 4 |
+| Fase 1 — Corte mono-track | 36 | 8 | 1 | 4 |
 | Fase 2 — Multi-track | 20 | 0 | 2 | 9 |
 | Fase 3 — Efectos y automatización | 14 | 1 | 3 | 0 |
 | Fase 4 — Frameworks | 1 | 6 | 6 | 0 |
-| **Total** | **69** | **15** | **12** | **13** |
+| **Total** | **71** | **15** | **12** | **13** |
 
 ## Fase 1 — Corte mono-track
 
 | RF | Prioridad | Requisito | Estado | Detalle |
 |---|---|---|---|---|
 | 1.1.1 | P0 | Cargar audio desde `File` (input del usuario) | 🟡 | Carga desde archivo. FLAC depende del navegador |
-| 1.1.2 | P0 | Cargar audio desde URL | 🟡 | Carga desde URL, también con rutas relativas. No decodifica por partes |
+| 1.1.2 | P0 | Cargar audio desde URL | 🟡 | Carga desde URL, también con rutas relativas. No decodifica por partes: para archivos grandes está `addTrackFromMedia` |
 | 1.1.3 | P1 | Cargar audio desde `ArrayBuffer` / `AudioBuffer` | 🟡 | `addTrack` acepta un `AudioBuffer` dentro de un `Clip`; desde `ArrayBuffer` solo con `Decoder` |
 | 1.1.4 | P1 | Reportar progreso de decodificación | 🟡 | Avisa al 0 % y al 100 % en archivos; en URL, durante la descarga |
 | 1.1.5 | P0 | Manejar errores de formato no soportado | ✅ | `UnsupportedFormatError` si falla la decodificación |
-| 1.1.6 | P0 | Detectar automáticamente sample rate, canales, duración | 🟡 | Los datos están disponibles solo al terminar de decodificar |
+| 1.1.6 | P0 | Detectar automáticamente sample rate, canales, duración | 🟡 | Los datos están disponibles solo al terminar de decodificar. Con `addTrackFromMedia` los da la aplicación, junto con los picos |
 | 1.1.7 | P0 | Unir varios archivos seguidos en una sola pista | ✅ | `addTrackFromFiles` y `Clip.join` |
+| 1.1.8 | P0 | Editar audio de hasta 130 minutos sin decodificarlo | ✅ | `addTrackFromMedia`, como única pista. En cada corte puede quedar un hueco corto al reproducir. Sin pan, efectos, automatización, offset ni exportación. Probado en Chromium y Firefox, con archivos locales |
 | 1.2.1 | P0 | Dibujar waveform de una pista usando Canvas 2D | ✅ |  |
 | 1.2.2 | P0 | Zoom horizontal (más detalle / menos detalle) | ✅ | Con la rueda, alrededor del puntero |
 | 1.2.3 | P0 | Scroll horizontal cuando el audio excede el viewport | ✅ | Con las flechas o `scrollMs` |
 | 1.2.4 | P1 | Cálculo de peaks lazy y progresivo | 🟡 | Se calculan una vez por audio y se guardan, pero no solo los de la parte visible |
 | 1.2.5 | P1 | Regla de tiempo (time ruler) | ✅ |  |
 | 1.2.6 | P2 | Color de waveform configurable | 🟡 | Onda y fondo; falta la línea central |
-| 1.2.7 | P2 | Pre-decoded peaks aceptados como input | 🟡 | `TrackLane` y `WaveformDrawer` los aceptan; `Canvas2DRenderer` usa siempre los del engine |
+| 1.2.7 | P2 | Pre-decoded peaks aceptados como input | 🟡 | `TrackLane` y `WaveformDrawer` los aceptan; `Canvas2DRenderer` usa los de `addTrackFromMedia`, y en las demás pistas los calcula |
 | 1.3.1 | P0 | Crear selección arrastrando sobre el waveform | ✅ |  |
 | 1.3.2 | P0 | Ajustar selección arrastrando los bordes | ✅ |  |
 | 1.3.3 | P1 | Mover selección completa arrastrando el centro | ✅ |  |
@@ -65,6 +70,7 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 | 1.6.5 | P1 | Reportar progreso de exportación | ✅ | Avisa cada 10 s de audio |
 | 1.6.6 | P0 | Generar `Blob` o `ArrayBuffer` como output | ✅ | Devuelve `Blob`; `blob.arrayBuffer()` da el `ArrayBuffer` |
 | 1.6.7 | P0 | Usar `OfflineAudioContext` para render offline | ✅ |  |
+| 1.6.8 | P0 | Describir los cortes y los fades de una pista con datos | ✅ | `track.getEdit()`. Falla si la pista tiene volumen, pan, automatización o efectos activos |
 | 1.7.1 | P0 | Interfaz `ProcessorAdapter` con métodos `cut`, `mix`, `export` | ➖ | Descartado: la librería no usa procesadores |
 | 1.7.2 | P0 | `LocalProcessor` como implementación por defecto | ➖ | Descartado: la librería no usa procesadores |
 | 1.7.3 | P1 | Configuración del engine con processor custom | ➖ | Descartado: la librería no usa procesadores |
@@ -151,9 +157,14 @@ El proyecto tiene la estructura de las cuatro fases, pero ninguna está terminad
 
 | Área | Estado |
 |---|---|
-| Rendimiento (6.1) | Exportar 48 min en estéreo: 4,2 s y 1,5 GB de pico en Chromium. Exportar 12 pistas de 5 min, con EQ y compresor en 4: 7,8 s. El resto, sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
+| Rendimiento (6.1) | Tamaño con gzip: core 30 KB y renderer 13 KB. Un MP3 de 130 minutos, sin decodificar y desde un archivo local, se abre en menos de 0,3 s y empieza en 2:09:00 en unos 0,2 s. Exportar 48 min en estéreo: 4,2 s y 1,5 GB de pico en Chromium. Exportar 12 pistas de 5 min, con EQ y compresor en 4: 7,8 s. El resto, sin medir. El objetivo de memoria no se puede cumplir con audio decodificado (ver el plan) |
 | Navegadores (6.2) | Tests automáticos en Chromium, Firefox y WebKit para Linux, con el mismo sonido en los tres. Sin probar en Safari ni en móviles |
 | Accesibilidad (6.3) | Teclado, etiquetas ARIA y avisos, con textos en inglés. Sin comprobar el contraste ni probar con un lector de pantalla |
-| Seguridad (6.4) | Sin auditoría de dependencias en la CI |
+| Seguridad (6.4) | Los paquetes publicables no tienen dependencias externas. Las de desarrollo tienen avisos en `bun audit`, sin revisar. Sin auditoría en la CI |
 | Calidad (6.5) | Modo estricto y sin `any`; cobertura sin medir |
-| Experiencia de desarrollo (6.6) | Sin documentación de API ni ejemplos |
+| Experiencia de desarrollo (6.6) | README con un ejemplo en core y en el renderer, y una demo. Sin documentación de API generada |
+
+## Opciones declaradas que no hacen nada
+
+- `KroppAudioEngineOptions.channels` y `crossfadeDurationMs`.
+- `RendererOptions.snapToGrid` y `gridSizeMs`.

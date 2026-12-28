@@ -179,6 +179,7 @@
 
 ### Documentación
 
+- El PRD describe la API real: los ejemplos usaban métodos que no existen, y ahora compilan. Lo planeado sin implementar está marcado. Añade como requisitos el audio largo sin decodificar y `getEdit()`, que ya están hechos. `PRD_STATUS.md` y el plan están al día.
 - El procesamiento remoto (M3) queda confirmado para después de M2.
 - Plan de remediación en `REMEDIATION_PLAN.md`.
 - Estado real por requisito en `PRD_STATUS.md`, licencia MIT y README con todos los paquetes y la demo.

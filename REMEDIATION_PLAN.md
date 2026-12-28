@@ -170,10 +170,10 @@ Después de M2 se revisa el resultado. M3 cambió el 26/12/2026, al conocer lo q
 
 | Hito | Contenido | Condición para hacerlo |
 |---|---|---|
-| **M3 Audio largo** | Editar hasta 130 minutos sin decodificar el audio, y describir la edición con datos. | En curso |
+| **M3 Audio largo** | Editar hasta 130 minutos sin decodificar el audio, y describir la edición con datos. | Hecho |
 | **M4 Efectos** | Fades, automatización, EQ y compresor con nodos reales dentro del grafo de D2. | Hecho: el sonido, y la edición de los fades y la automatización con el ratón |
 | **M5 Wrappers** | Solo el framework que se vaya a usar. Angular es la prioridad del PRD y necesita compilarse con `ng-packagr`. | Solo Angular, cuando el editor use la librería |
-| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | Confirmado: público en npm, después de M3 |
+| **M6 Publicación** | Documentación, límites de tamaño, cobertura y versión para npm. | En curso: público en npm. La documentación de API, los límites de tamaño y la cobertura quedan sin hacer |
 
 ### Orden de M3 y M6
 
@@ -190,7 +190,7 @@ Un PR para cada paso:
 
 ### Pendiente: integrar la librería en un editor multimedia
 
-Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy no la usa ninguna aplicación. Este paso empieza cuando M3 esté terminado. Lo que sea específico del editor va en el editor, no en la librería.
+El siguiente uso previsto es cortar audio en un editor multimedia. Hoy no usa la librería ninguna aplicación. Lo que sea específico del editor va en el editor, no en la librería.
 
 ### Fuera del plan
 
@@ -216,3 +216,8 @@ Julian quiere usar la librería para cortar audio en un editor multimedia. Hoy n
 8. **La librería no llama a ningún backend.** Sustituye a las decisiones 6 y 7 en lo que se refiere a M3. La interfaz de procesador se elimina antes de publicar en npm.
 9. **La primera versión admite audio de hasta 130 minutos**, en Chrome y Firefox. Safari es opcional y los móviles quedan fuera.
 10. **La librería solo exporta WAV**, y será pública en npm.
+
+## Decisiones tomadas (28/12/2026)
+
+11. **Primero se publican `core` y `renderer-canvas`**, desde la CI. Los wrappers quedan privados.
+12. **El repositorio será público.** Sustituye a la decisión 3.

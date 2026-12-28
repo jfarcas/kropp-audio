@@ -1,9 +1,9 @@
 # KroppAudio — Product Requirements Document
 
-> **Estado:** Borrador v1.0  
-> **Fecha:** Abril 2026  
+> **Estado:** en desarrollo. Lo que está hecho y lo que falta: [PRD_STATUS.md](PRD_STATUS.md)  
+> **Fecha:** abril de 2026, revisado el 28 de diciembre de 2026  
 > **Proyecto:** KroppAudio — Biblioteca moderna de corte y mezcla de audio para la web  
-> **Repositorio:** `poc/autio-cut`
+> **Repositorio:** [jfarcas/kropp-audio](https://github.com/jfarcas/kropp-audio)
 
 ---
 
@@ -96,8 +96,8 @@ Necesita: grabar audio del alumno, superponer audio de referencia como segunda p
 | **Export WAV** | ✅ Built-in | ❌ Requiere código extra | ❌ | ⚠️ Manual con `OfflineAudioContext` |
 | **Mezcla multi-track a archivo** | ✅ Mixdown nativo | ❌ No soportado | ⚠️ Posible pero manual | ⚠️ Manual |
 | **TypeScript-first** | ✅ | ✅ | ✅ | ❌ |
-| **Framework wrappers** | ✅ Angular, React, Vue | ⚠️ Comunidad | ❌ | N/A |
-| **Tamaño del core** | < 90KB gzip | ~50KB | ~200KB | 0 (nativo) |
+| **Framework wrappers** | ⚠️ Angular, React y Vue, incompletos | ⚠️ Comunidad | ❌ | N/A |
+| **Tamaño del core** | ~30KB gzip | ~50KB | ~200KB | 0 (nativo) |
 | **Curva de aprendizaje** | Baja | Media | Alta | Muy alta |
 
 ### 3.2 Propuesta de Valor Única
@@ -119,6 +119,8 @@ El diferenciador #1 es **multi-track como ciudadano de primera clase**. No es un
 5. **Lazy loading por defecto** — Decodificación de audio y generación de peaks bajo demanda, no upfront.
 
 ### 4.2 Diagrama de Capas
+
+Los plugins (§4.7) y `WebGLRenderer` están planeados, sin implementar.
 
 ```
 ┌─────────────────────────────────────────────────────┐
@@ -150,16 +152,17 @@ El diferenciador #1 es **multi-track como ciudadano de primera clase**. No es un
 
 | Módulo | Responsabilidad | Dependencias |
 |--------|----------------|--------------|
-| `KroppAudioEngine` | Punto de entrada principal. Orquesta todos los módulos. | Todos |
-| `TrackManager` | Gestiona la colección de pistas (agregar, remover, reordenar). | EventBus |
+| `KroppAudioEngine` | Punto de entrada principal. Gestiona las pistas, la reproducción, la exportación y el historial. | Todos |
 | `Track` | Representa una pista individual con su clip de audio, volumen, pan, mute/solo. | Clip, RegionManager |
-| `Clip` | Contenedor de datos de audio (`AudioBuffer`), offset, loop points. | Ninguna |
+| `Clip` | Los trozos del audio original que se conservan, y su offset. El audio está decodificado (`AudioBuffer`) o no (`MediaAudio`). | Ninguna |
 | `RegionManager` | Gestiona regiones/selecciones en una pista. | EventBus |
 | `Region` | Región temporal con inicio, fin, metadata, tipo (selection, marker, loop). | Ninguna |
 | `Timeline` | Gestiona el tiempo global del proyecto (playhead, zoom, scroll). | EventBus |
-| `Exporter` | Genera archivos de audio exportados usando `OfflineAudioContext`. | TrackManager, Timeline |
-| `EventBus` | Sistema de eventos tipado. El único mecanismo de comunicación entre módulos. | Ninguna |
-| `Decoder` | Decodifica archivos de audio a `AudioBuffer`. Maneja streaming y lazy loading. | Platform Abstraction |
+| `mixdown` | Mezcla las pistas por partes con `OfflineAudioContext`, para exportarlas. | Track |
+| `EventBus` | Sistema de eventos tipado. Con él se entera la aplicación de los cambios. | Ninguna |
+| `Decoder` | Decodifica archivos de audio completos a `AudioBuffer`. | Platform Abstraction |
+| `MediaPlayer` | Reproduce el audio sin decodificar y salta lo que se ha cortado. | Clip |
+| `UndoStack` | Historial de deshacer y rehacer, común a todas las pistas. | Ninguna |
 | `PeakProvider` | Calcula y cachea picos del waveform para el renderer. | Decoder |
 
 ### 4.4 Módulos del Renderer
@@ -179,17 +182,17 @@ El diferenciador #1 es **multi-track como ciudadano de primera clase**. No es un
 ### 4.5 Flujo de Datos Típico
 
 ```
-Usuario carga archivo → Decoder.decode(file) → AudioBuffer
+Usuario carga archivo → engine.addTrackFromFile(file)
                                               ↓
-                                    Clip.create(buffer)
+                          Decoder.decodeFile(file) → AudioBuffer
                                               ↓
-                                    Track.addClip(clip)
+                          new Clip(audioBuffer) → Track
                                               ↓
-TrackManager.addTrack(track) → EventBus.emit('track:added')
+                          EventBus.emit('track:added')
                                               ↓
-                              PeakProvider.compute(buffer) → Float32Array[]
+                          Canvas2DRenderer.render()
                                               ↓
-                               Renderer.render(track, peaks)
+                          PeakProvider.getClipPeaks(clip) → PeakData
 ```
 
 ### 4.6 Generar el archivo final fuera del navegador
@@ -204,6 +207,8 @@ La descripción contiene los trozos que se conservan, en el tiempo del audio ori
 **Principio clave:** la experiencia de edición (UI, waveform, selección, preview) siempre se ejecuta en el cliente.
 
 ### 4.7 Estrategia de Plugins
+
+> Sin implementar. Hoy la librería no tiene sistema de plugins.
 
 Los plugins se registran en el engine y se comunican vía EventBus:
 
@@ -242,6 +247,7 @@ Tipos de plugins planeados:
 | RF-1.1.5 | Manejar errores de formato no soportado | P0 | Error tipado `UnsupportedFormatError` con formato detectado y formatos soportados |
 | RF-1.1.6 | Detectar automáticamente sample rate, canales, duración | P0 | Metadatos disponibles antes de completar decodificación completa |
 | RF-1.1.7 | Unir varios archivos seguidos en una sola pista | P0 | En el orden indicado, sin huecos ni repeticiones. Una selección puede ir de un archivo al siguiente |
+| RF-1.1.8 | Editar audio de hasta 130 minutos sin decodificarlo | P0 | Se dibuja con los picos que da la aplicación, y se puede reproducir, buscar, cortar y deshacer en Chrome y Firefox. Lo que no admite falla con un error claro |
 
 #### 5.1.2 RF-1.2 — Visualización de Waveform
 
@@ -303,6 +309,7 @@ Tipos de plugins planeados:
 | RF-1.6.5 | Reportar progreso de exportación | P1 | Evento `export:progress` con porcentaje |
 | RF-1.6.6 | Generar `Blob` o `ArrayBuffer` como output | P0 | No escribe a disco directamente (eso es responsabilidad del framework/app) |
 | RF-1.6.7 | Usar `OfflineAudioContext` para render offline | P0 | No bloquea el hilo principal |
+| RF-1.6.8 | Describir los cortes y los fades de una pista con datos | P0 | `track.getEdit()`. Los mismos cortes dan el mismo resultado con el audio decodificado y sin decodificar (ver §4.6) |
 
 #### 5.1.7 RF-1.7 — Abstracción de Procesamiento
 
@@ -397,7 +404,7 @@ Descartado: la aplicación llama a su backend con la descripción de la edición
 | RF-3.2.1 | Fade in visual sobre el waveform | P0 | Handle arrastrable en el inicio del clip |
 | RF-3.2.2 | Fade out visual sobre el waveform | P0 | Handle arrastrable al final del clip |
 | RF-3.2.3 | Curvas de fade configurables (linear, exponential, S-curve) | P1 | Selector de tipo de curva |
-| RF-3.2.4 | Fade via API programática | P0 | `clip.setFadeIn(durationMs, curveType)` |
+| RF-3.2.4 | Fade via API programática | P0 | `track.setFadeIn(durationMs, curveType)` |
 
 #### 5.3.3 RF-3.3 — Automatización
 
@@ -523,46 +530,39 @@ Descartado: la aplicación llama a su backend con la descripción de la edición
 ```typescript
 import { KroppAudioEngine } from '@kropp-audio/core';
 
-const engine = new KroppAudioEngine({
-  sampleRate: 44100,
-  channels: 2,
-});
+const engine = new KroppAudioEngine({ sampleRate: 44100 });
 
 // Cargar audio
 const track = await engine.addTrackFromFile(file);
-const longTrack = await engine.addTrackFromMedia({ url, peaks }); // sin decodificar, como única pista
 
 // Crear selección
 track.setSelection(5000, 15000); // 5s a 15s (selección única)
 // o multi-región:
-track.addSelection(5000, 15000);  // primera región
-track.addSelection(25000, 35000); // segunda región
+track.addSelection(25000, 35000); // añade una segunda región
 
 // Escuchar eventos
-engine.on('selection:changed', (region) => {
-  console.log(`Selección: ${region.start}ms - ${region.end}ms`);
+engine.on('selection:changed', ({ region }) => {
+  if (region) console.log(`Selección: ${region.startMs}ms - ${region.endMs}ms`);
 });
 
 engine.on('selections:changed', ({ regions }) => {
   console.log(`${regions.length} regiones seleccionadas`);
 });
 
-engine.on('playback:time', (timeMs) => {
+engine.on('playback:time', ({ timeMs }) => {
   console.log(`Playhead en: ${timeMs}ms`);
 });
 
 // Reproducir selección
-engine.playSelection();
-engine.playSelection({ skipGaps: true }); // solo las regiones, sin lo que hay entre ellas
+await engine.playSelection();
+await engine.playSelection({ skipGaps: true }); // solo las regiones, sin lo que hay entre ellas
 
-// Recortar (mantener solo la selección)
-track.trimToSelection();
+// Recortar (mantener solo la selección), y deshacer
+track.trim();
+engine.undo();
 
 // Exportar
-const wavBlob = await engine.exportWAV({
-  bitDepth: 16,
-  sampleRate: 44100,
-});
+const wavBlob = await engine.exportWAV({ bitDepth: 16, sampleRate: 44100 });
 
 // O describir los cortes y los fades, para generar el archivo en otro sitio
 const edit = track.getEdit(); // { sourceDurationMs, segments, fades }
@@ -570,6 +570,12 @@ const edit = track.getEdit(); // { sourceDurationMs, segments, fades }
 // Descargar
 const url = URL.createObjectURL(wavBlob);
 // ... (responsabilidad de la app/framework)
+```
+
+Para audio largo, sin decodificarlo. Tiene que ser la única pista:
+
+```typescript
+const longTrack = await engine.addTrackFromMedia({ url: 'https://example.com/largo.mp3', peaks });
 ```
 
 ### 7.2 Core API — Multi-Track (Fase 2)
@@ -585,23 +591,20 @@ const bgTrack = await engine.addTrackFromFile(bgFile, { name: 'Background' });
 voiceTrack.setOffset(2000);
 
 // Control individual
-bgTrack.setVolume(0.3); // 30% volumen
-voiceTrack.setVolume(1.0); // 100% volumen
-bgTrack.setPan(-0.2); // Ligeramente a la izquierda
+bgTrack.volume = 0.3; // 30% volumen
+voiceTrack.volume = 1; // 100% volumen
+bgTrack.pan = -0.2; // Ligeramente a la izquierda
 
 // Mute/solo
-bgTrack.mute();
-bgTrack.unmute();
-voiceTrack.solo();
+bgTrack.muted = true;
+bgTrack.muted = false;
+voiceTrack.solo = true;
 
 // Reproducir todo
-engine.play();
+await engine.play();
 
 // Exportar mezcla completa (mixdown)
-const mixdownBlob = await engine.exportWAV({
-  mixdown: true,
-  bitDepth: 24,
-});
+const mixdownBlob = await engine.exportWAV({ bitDepth: 24 });
 ```
 
 ### 7.3 Core API — Efectos (Fase 3)
@@ -619,14 +622,18 @@ const compressor = voiceTrack.addEffect('compressor', {
   ratio: 4,
 });
 
-// Automatización de volumen
-voiceTrack.addAutomationPoint('volume', 0, 0); // inicio en silencio
-voiceTrack.addAutomationPoint('volume', 2000, 1.0); // fade in a 2s
-voiceTrack.addAutomationPoint('volume', 28000, 1.0); // mantener
-voiceTrack.addAutomationPoint('volume', 30000, 0); // fade out a 30s
+// Fades
+voiceTrack.setFadeIn(500, 's-curve');
 
-// Reordenar efectos
-voiceTrack.moveEffect(eq, 0); // EQ primero en la cadena
+// Automatización de volumen, que multiplica el de la pista
+voiceTrack.addVolumePoint(0, 0); // inicio en silencio
+voiceTrack.addVolumePoint(2000, 1); // sube hasta los 2s
+voiceTrack.addVolumePoint(28000, 1); // mantener
+voiceTrack.addVolumePoint(30000, 0); // baja hasta los 30s
+
+// Reordenar y desactivar efectos
+voiceTrack.effects.moveEffect(eq.id, 0); // EQ primero en la cadena
+voiceTrack.effects.setBypassed(compressor.id, true);
 ```
 
 ### 7.4 Renderer API
@@ -655,57 +662,46 @@ renderer.destroy(); // Limpieza
 ### 7.5 Eventos del Engine
 
 ```typescript
-// Eventos del motor
-type KroppAudioEvents = {
-  // Lifecycle
-  'engine:ready': void;
-  'engine:destroy': void;
-
-  // Tracks
+export interface KroppAudioEvents {
+  'engine:ready': undefined;
+  'engine:destroy': undefined;
   'track:added': { track: Track; index: number };
   'track:removed': { track: Track; index: number };
   'track:reordered': { tracks: Track[] };
-  'track:changed': { track: Track }; // Nombre, mezcla, clip, offset o regiones
-
-  // Timeline
-  'timeline:changed': void; // Duración, cursor, zoom o desplazamiento
-
-  // Selección
+  /** Name, mix, clip, offset, effects or regions. An edit can emit it several times. */
+  'track:changed': { track: Track };
+  /** Adding a track has just passed the recommended number. Undo and redo do not emit it. */
+  'track:count-high': { count: number; recommendedMax: number };
+  /** Duration, playhead, zoom or scroll. */
+  'timeline:changed': undefined;
   'selection:changed': { trackId: string; region: Region | null };
   'selections:changed': { trackId: string; regions: Region[] };
   'selections:cleared': { trackId: string };
-
-  // Reproducción
-  'playback:started': void;
+  'playback:started': undefined;
   'playback:paused': { timeMs: number };
-  'playback:stopped': void;
+  'playback:stopped': undefined;
   'playback:time': { timeMs: number };
-  'playback:ended': void;
-
-  // Edición
+  'playback:ended': undefined;
+  /** The audio of `addTrackFromMedia` cannot start or stops arriving. Playback has been paused. */
+  'playback:error': { error: Error };
   'edit:cut': { trackId: string; regions: Region[] };
   'edit:trim': { trackId: string; regions: Region[] };
   'edit:split': { trackId: string; timeMs: number };
   'edit:undo': { action: string };
   'edit:redo': { action: string };
-
-  // Exportación
   'export:start': { format: string };
   'export:progress': { percent: number };
   'export:complete': { blob: Blob; duration: number };
   'export:error': { error: Error };
-
-  // Decodificación
   'decode:start': { trackId: string };
   'decode:progress': { trackId: string; percent: number };
   'decode:complete': { trackId: string; duration: number };
   'decode:error': { trackId: string; error: Error };
-
-  // Efectos (Fase 3)
   'effect:added': { trackId: string; effect: Effect };
   'effect:removed': { trackId: string; effect: Effect };
+  'effect:updated': { trackId: string; effect: Effect };
   'effect:bypassed': { trackId: string; effect: Effect; bypassed: boolean };
-};
+}
 ```
 
 ### 7.6 Configuración del Engine
@@ -713,10 +709,10 @@ type KroppAudioEvents = {
 ```typescript
 interface KroppAudioEngineOptions {
   sampleRate?: number; // Default: 44100
-  channels?: number; // Default: 2
+  channels?: number; // Sin implementar
   autoCreateAudioContext?: boolean; // Default: true (false para SSR)
   maxUndoLevels?: number; // Default: 50
-  crossfadeDurationMs?: number; // Default: 10
+  crossfadeDurationMs?: number; // Sin implementar
   peakCacheSize?: number; // Default: 100 (number of peak arrays cached)
 }
 
@@ -748,8 +744,9 @@ interface RendererOptions {
   headerWidth?: number; // px, default 150. 0 when the page has its own headers
   minZoom?: number; // pixels per second, default 1
   maxZoom?: number; // pixels per second, default 1000
-  snapToGrid?: boolean;
-  gridSizeMs?: number; // default 1000
+  editMode?: 'selection' | 'volume' | 'pan'; // What the mouse edits at first, default 'selection'
+  snapToGrid?: boolean; // Sin implementar
+  gridSizeMs?: number; // Sin implementar
   onVerticalScroll?: (scrollTop: number) => void; // The user scrolls the tracks
 }
 ```
@@ -765,9 +762,9 @@ interface RendererOptions {
 | **WAV (PCM)** | ✅ Built-in, Fase 1 | Decodificado via Web Audio API. 8/16/24/32-bit, cualquier sample rate. |
 | **MP3** | ✅ Built-in, Fase 1 | Decodificado via Web Audio API (decoder nativo del navegador). |
 | **OGG Vorbis** | ✅ Built-in, Fase 1 | Decodificado via Web Audio API. Safari no soporta OGG. |
-| **FLAC** | ⚠️ Fase 2 | Via plugin o decoder JS puro (libflac.js). |
-| **AAC/M4A** | ⚠️ Fase 2 | Via Web Audio API donde el navegador lo soporte. |
-| **WebM (audio)** | ⚠️ Fase 2 | Solo en Chrome/Edge. |
+| **FLAC** | ⚠️ Según el navegador | Decodificado via Web Audio API, si el navegador lo soporta. |
+| **AAC/M4A** | ⚠️ Según el navegador | Decodificado via Web Audio API, si el navegador lo soporta. |
+| **WebM (audio)** | ⚠️ Según el navegador | Decodificado via Web Audio API, si el navegador lo soporta. |
 
 ### 8.2 Formatos de Salida (Exportación)
 
@@ -775,25 +772,23 @@ interface RendererOptions {
 |---------|---------|-------|
 | **WAV 16-bit PCM** | ✅ Built-in, Fase 1 | Formato de exportación principal. Universal. |
 | **WAV 24-bit PCM** | ✅ Built-in, Fase 1 | Mayor fidelidad. |
-| **WAV 32-bit float** | ⚠️ Built-in, Fase 2 | Para interoperabilidad con DAWs. |
-| **MP3** | 🔌 Plugin (Fase 2+) | Via `@kropp-audio/plugin-mp3` (usando lamejs o Web Codecs). |
-| **OGG Vorbis** | 🔌 Plugin (Fase 2+) | Via `@kropp-audio/plugin-ogg` (usando libvorbis.js). |
-| **FLAC** | 🔌 Plugin (Fase 3+) | Via `@kropp-audio/plugin-flac`. |
+| **WAV 32-bit float** | ✅ Built-in | Para interoperabilidad con DAWs. |
+| **MP3** | 🔌 Plugin, sin implementar | Via `@kropp-audio/plugin-mp3` (usando lamejs o Web Codecs). |
+| **OGG Vorbis** | 🔌 Plugin, sin implementar | Via `@kropp-audio/plugin-ogg` (usando libvorbis.js). |
+| **FLAC** | 🔌 Plugin, sin implementar | Via `@kropp-audio/plugin-flac`. |
 
 ### 8.3 Estrategia de Decodificación
 
-Para archivos grandes (> 50MB o > 10 minutos):
+`decodeAudioData()` necesita el archivo completo y guarda el resultado en memoria: 130 minutos en estéreo ocupan unos 2,75 GB. Por eso hay dos formas de cargar audio:
 
-1. **Streaming decode**: Decodificar en chunks usando `AudioContext.decodeAudioData()` parcialmente cuando sea posible.
-2. **Web Worker**: Mover la decodificación a un Web Worker para no bloquear el hilo principal.
-3. **Pre-computed peaks**: Aceptar peaks pre-calculados (desde servidor o cache) para evitar decodificación completa solo para visualización.
-4. **Lazy decode**: Solo decodificar completamente cuando se necesita editar/exportar. Para visualización, basta con los peaks.
-
-**SharedArrayBuffer**: Se tratará como optimización opcional (requiere headers `COOP/COEP`). No es requisito para funcionamiento básico.
+1. **Decodificado** (`addTrackFromFile`, `addTrackFromUrl`): admite todas las operaciones, varias pistas y la exportación.
+2. **Sin decodificar** (`addTrackFromMedia`): para audio largo. El navegador descarga solo lo que reproduce, y la aplicación da los picos. No admite exportar en el navegador, pan, efectos, automatización, mover la pista ni más de una pista.
 
 ---
 
 ## 9. Roadmap Detallado
+
+> Estimación original, de abril de 2026. Las semanas, las versiones y las publicaciones no son las reales: el avance está en [PRD_STATUS.md](PRD_STATUS.md), y los siguientes pasos en [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md).
 
 ### 9.1 Timeline General
 
@@ -875,7 +870,7 @@ Fase 4: Framework Integrations[Semanas 31-38]  ░░░░░░░░░░░
 
 | # | Riesgo | Probabilidad | Impacto | Mitigación |
 |---|--------|-------------|---------|------------|
-| R1 | **Límites de memoria del navegador** con archivos grandes (>100MB o >30 min). Decodificar audio completo a `AudioBuffer` puede agotar la memoria. | Alta | Alto | Streaming decode en chunks. Pre-computed peaks para visualización. Lazy decode completo solo al editar/exportar. Documentar límites recomendados. |
+| R1 | **Límites de memoria del navegador** con archivos grandes (>100MB o >30 min). Decodificar audio completo a `AudioBuffer` puede agotar la memoria. | Alta | Alto | `addTrackFromMedia` edita audio largo sin decodificarlo, con los picos que da la aplicación. |
 | R2 | **Latencia de Web Audio API** en dispositivos móviles, especialmente Safari iOS donde `AudioContext` requiere gesture del usuario y tiene comportamiento distinto en background. | Media | Alto | Documentar workaround del gesture. Implementar `audioContext.resume()` en primer click. Tests específicos en iOS. |
 | R3 | **Inconsistencias entre navegadores** en la decodificación de formatos (Safari no soporta OGG, codecs varían). | Media | Medio | Detección de capacidades en runtime. Fallback a decoder JS puro (aurora.js o similar) cuando el nativo no soporta el formato. Tabla de compatibilidad documentada. |
 | R4 | **Performance del Canvas 2D** con muchas pistas (>8) y zoom alto, especialmente en dispositivos de gama baja. | Media | Medio | Renderizado progresivo (solo pistas visibles). Culling de regiones fuera del viewport. Opción de reducir calidad en dispositivos lentos (fewer peaks). |
@@ -947,6 +942,8 @@ Fase 4: Framework Integrations[Semanas 31-38]  ░░░░░░░░░░░
 
 ## 12. Apéndices
 
+Los apéndices 12.1 y 12.2 incluyen partes planeadas que todavía no existen: `docs/`, `packages/plugins/`, la directiva de Angular, `useTrack` de React, el componente de Vue, VitePress y el análisis del tamaño.
+
 ### 12.1 Estructura de Paquetes (Monorepo)
 
 ```
@@ -960,7 +957,8 @@ kropp-audio/
 │   │   │   ├── region.ts
 │   │   │   ├── timeline.ts
 │   │   │   ├── decoder.ts
-│   │   │   ├── exporter.ts
+│   │   │   ├── mixdown.ts
+│   │   │   ├── media-player.ts
 │   │   │   ├── peak-provider.ts
 │   │   │   ├── effects-chain.ts
 │   │   │   ├── automation.ts
@@ -1031,7 +1029,7 @@ kropp-audio/
 |-----------|-----------|---------------|
 | Lenguaje | TypeScript 5.x (strict) | Type safety, DX, ecosystem |
 | Build | Turborepo + tsup | Monorepo eficiente, builds rápidos |
-| Testing | Vitest + Testing Library | Rápido, compatible con Vite y Bun |
+| Testing | Vitest + Playwright | Rápido, y ejecuta los tests de audio y canvas en navegadores reales |
 | Linting | Biome | Reemplazo único de ESLint + Prettier. Rust-based, 25x más rápido. 450+ reglas, 97% compatibilidad Prettier. Formato + lint en una sola herramienta. |
 | Formatting | Biome (mismo tool) | Integrado con linter, sin herramienta separada |
 | CI/CD | GitHub Actions | Integrado con el ecosistema |
@@ -1046,7 +1044,7 @@ kropp-audio/
 | Elemento | Convención | Ejemplo |
 |----------|-----------|---------|
 | Packages npm | `@kropp-audio/*` | `@kropp-audio/core` |
-| Clases | PascalCase | `KroppAudioEngine`, `TrackManager` |
+| Clases | PascalCase | `KroppAudioEngine`, `Canvas2DRenderer` |
 | Interfaces | PascalCase sin prefijo I | `TrackOptions`, `ExportOptions` |
 | Tipos de eventos | kebab-case con prefijo de dominio | `track:added`, `export:progress` |
 | Métodos públicos | camelCase | `addTrack()`, `exportWAV()` |
@@ -1079,12 +1077,11 @@ kropp-audio/
 | **Waveform** | Representación visual de la amplitud del audio a lo largo del tiempo. |
 | **Peaks** | Valores máximos/mínimos del audio muestreados a intervalos regulares, usados para dibujar waveforms eficientemente. |
 | **Region** | Segmento temporal definido en una pista (inicio y fin en milisegundos). |
-| **Clip** | Contenedor de datos de audio (`AudioBuffer`) con metadatos (offset, loop points). |
+| **Clip** | Los trozos de un audio original que se conservan, con su offset. |
 | **Automation** | Variación programada de un parámetro (volumen, pan, etc.) a lo largo del tiempo. |
 | **Crossfade** | Transición suave entre dos clips de audio donde uno baja mientras el otro sube. |
 | **Snap to zero-crossing** | Ajustar un punto de corte al cruce por cero más cercano para evitar clicks. |
 
 ---
 
-> **Documento generado como parte de la fase de exploración de KroppAudio.**  
-> **Próximo paso:** Revisión con stakeholders → Aprobación → Inicio de Fase 1.
+> **Documento creado en la fase de exploración de KroppAudio y corregido después para describir la API real.**
