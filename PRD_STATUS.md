@@ -8,7 +8,7 @@ Cargar, cortar, deshacer, mezclar, reproducir y exportar audio funciona, tambié
 
 Ninguna fase está terminada del todo. En las tres primeras quedan requisitos parciales y extras. Los wrappers de la fase 4 están incompletos y no se publican.
 
-`@kropp-audio/core` y `@kropp-audio/renderer-canvas` están preparados para npm, sin publicar todavía.
+`@kropp-audio/core` y `@kropp-audio/renderer-canvas` están publicados en npm desde el 28 de diciembre de 2026.
 
 ## Resumen
 

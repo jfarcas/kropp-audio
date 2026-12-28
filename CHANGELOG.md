@@ -2,6 +2,14 @@
 
 ## [Sin publicar]
 
+### Documentación
+
+- El README explica cómo instalar los paquetes desde npm. El plan y el estado recogen que ya están publicados.
+
+## Primera versión en npm: core 0.29.0 y renderer-canvas 0.8.0 (28/12/2026)
+
+Reúne todos los cambios hasta esta versión, también los de versiones anteriores que no llegaron a npm.
+
 ### Añadido
 
 - `@kropp-audio/core` 0.28.0: `track.fadeSelections(direction, curve)` aplica un fade a cada región seleccionada, sin cambiar el audio de alrededor. Funciona también con el audio de `addTrackFromMedia`. Si después se corta parte de su audio, el fade recorre lo que queda. `track.rangeFades` da estos fades y `track.setRangeFades(fades)` los cambia o los quita, siempre con deshacer y rehacer. `getFadeValue` tiene un equivalente para ellos, `getRangeFadeValue(fade, timeMs)`.
