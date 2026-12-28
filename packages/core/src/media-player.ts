@@ -8,7 +8,14 @@ import { getTrackSound } from './track-sound';
 import type { TimeRange } from './types';
 
 /** How long before the end of a stretch its silence is scheduled. */
-const CLOSE_AHEAD_SECONDS = 0.2;
+const CLOSE_AHEAD_SECONDS = 0.5;
+/**
+ * In Firefox, the element can be up to a block of audio ahead of the position it gives. Without this
+ * margin, the start of the removed audio would be heard.
+ */
+const POSITION_ERROR_SECONDS = 0.012;
+/** With a later estimate, up to this difference, the position was read late. */
+const MAX_READING_DELAY_SECONDS = 0.05;
 /** The sound goes and comes gradually around a jump. An instant change would click. */
 const GATE_SECONDS = 0.005;
 /** The element is not moved for less than this. */
@@ -38,7 +45,8 @@ export class MediaPlayer {
   private readonly gain: GainNode;
   /** Silences the audio that the element plays after a cut, until it jumps. */
   private readonly gate: GainNode;
-  private isGateClosing = false;
+  /** Time of the audio context at which the gate is closed for the next jump. */
+  private gateClosedAt: number | null = null;
   private readonly clock = new ElementClock();
   private level: number;
   private clip: Clip | null = null;
@@ -131,7 +139,9 @@ export class MediaPlayer {
     const elementSeconds = this.clock.read(element.currentTime, currentTime);
     const remainingSeconds = (sourceStartMs + endMs - startMs) / 1000 - elementSeconds;
     if (remainingSeconds <= 0) this.playFrom(endMs);
-    else if (remainingSeconds < CLOSE_AHEAD_SECONDS) this.closeGate(currentTime + remainingSeconds);
+    else if (remainingSeconds < CLOSE_AHEAD_SECONDS) {
+      this.closeGate(currentTime + remainingSeconds - POSITION_ERROR_SECONDS);
+    }
   }
 
   private playFrom(timeMs: number): void {
@@ -149,7 +159,7 @@ export class MediaPlayer {
     }
     this.gate.gain.cancelScheduledValues(0);
     this.gate.gain.setValueAtTime(0, this.gate.context.currentTime);
-    this.isGateClosing = false;
+    this.gateClosedAt = null;
     element.currentTime = target.sourceMs / 1000;
     this.clock.reset(element.currentTime);
     element.play().catch((error) => this.fail(error));
@@ -163,18 +173,26 @@ export class MediaPlayer {
     return { stretch, sourceMs };
   }
 
+  /**
+   * Has to be called until the jump, because the first estimate can be wrong. The position of the
+   * element can be read late while the page is busy, and the element can stop to wait for its audio.
+   */
   private closeGate(contextTime: number): void {
-    if (this.isGateClosing) return;
-    this.isGateClosing = true;
+    const previousTime = this.gateClosedAt ?? Number.POSITIVE_INFINITY;
+    const laterSeconds = contextTime - previousTime;
+    if (laterSeconds >= 0 && laterSeconds < MAX_READING_DELAY_SECONDS) return;
+    this.gateClosedAt = contextTime;
     const { gain, context } = this.gate;
-    gain.setValueAtTime(1, Math.max(context.currentTime, contextTime - GATE_SECONDS));
+    const startTime = Math.max(context.currentTime, contextTime - GATE_SECONDS);
+    gain.cancelScheduledValues(Math.min(startTime, previousTime - GATE_SECONDS));
+    gain.setValueAtTime(1, startTime);
     gain.linearRampToValueAtTime(0, contextTime);
   }
 
   /** For when an edit takes away the jump that was about to happen. */
   private keepGateOpen(): void {
-    if (!this.isGateClosing) return;
-    this.isGateClosing = false;
+    if (this.gateClosedAt === null) return;
+    this.gateClosedAt = null;
     this.gate.gain.cancelScheduledValues(0);
     this.gate.gain.setValueAtTime(1, this.gate.context.currentTime);
   }

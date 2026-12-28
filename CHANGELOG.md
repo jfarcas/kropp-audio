@@ -128,6 +128,9 @@
 
 ### Corregido
 
+- `@kropp-audio/core` 0.27.1: en Firefox, al reproducir una pista de `addTrackFromMedia` ya no se oye el principio del audio quitado en un corte. Antes podían oírse hasta unos 30 ms, sobre todo con la página ocupada. A cambio, el silencio empieza 12 ms antes del corte. `getEdit()` no cambia.
+- `@kropp-audio/core` 0.27.1: si el audio de una pista de `addTrackFromMedia` se detiene un momento justo antes de un corte, ya no se pierde lo que queda por oír hasta el corte.
+- Demo 0.1.3: incluye estas correcciones.
 - `@kropp-audio/core` 0.27.0: pulsar Espacio dos veces seguidas pausa también mientras la reproducción empieza. Antes la segunda pulsación no hacía nada y el audio sonaba.
 - `@kropp-audio/core` 0.27.0: `play()` y `playSelection()` ya no fallan si se llama a `destroy()` mientras la reproducción empieza.
 - Demo 0.1.2: incluye estas correcciones.

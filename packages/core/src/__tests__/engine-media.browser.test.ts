@@ -471,6 +471,47 @@ describe('KroppAudioEngine.addTrackFromMedia', () => {
       expect(silentMs).toBeLessThan(200);
     });
 
+    it('does not let the removed audio be heard when the position was read late', async () => {
+      const track = await addMedia(createLoudPart());
+      output.fftSize = 32768;
+      cut(track, 1000, 2000);
+      engine.seek(200);
+      const element = getElement(track);
+      const position = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+      if (!position?.get || !position.set) throw new Error('The position cannot be replaced');
+      const { get, set } = position;
+      let delaySeconds = 0.1;
+      Object.defineProperty(element, 'currentTime', {
+        get: () => get.call(element) - (element.seeking ? 0 : delaySeconds),
+        set: (seconds) => set.call(element, seconds),
+      });
+
+      await engine.play();
+      await waitForPlayhead(720);
+      delaySeconds = 0;
+      await waitForPlayhead(1300);
+
+      expect(Math.max(...getRecentSamples())).toBeLessThan(KEPT_LEVEL * 1.1);
+    });
+
+    it('plays all that is kept when the audio stops for a moment just before a cut', async () => {
+      const track = await addMedia(createLoudPart());
+      output.fftSize = 32768;
+      cut(track, 1000, 2000);
+      engine.seek(300);
+      const element = getElement(track);
+
+      await engine.play();
+      await waitForPlayhead(700);
+      element.pause();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await element.play();
+      await waitForPlayhead(999);
+
+      const silentSamples = getRecentSamples().filter((v) => v < KEPT_LEVEL / 2).length;
+      expect((silentSamples / SAMPLE_RATE) * 1000).toBeLessThan(300);
+    });
+
     it('does not let the audio after the last part be heard', async () => {
       const ended = vi.fn();
       engine.on('playback:ended', ended);
