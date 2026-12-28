@@ -62,6 +62,8 @@ jobs:
   publish:
     needs: package
     runs-on: ubuntu-latest
+    # npm only accepts this environment, and its rules on GitHub decide who can publish.
+    environment: npm
     permissions:
       id-token: write
     steps:

@@ -55,7 +55,7 @@ bun run test       # Run tests, with Chromium for the ones that need a browser
 
 [release.yml](.github/workflows/release.yml) fails if the tag is not on `main` or does not match the version in `package.json`. When both change, publish the core first. A new minor version of the core also needs a new version of the renderer, because the renderer only accepts the minor version it was published with.
 
-npm has to trust the workflow, in the settings of each package: "Trusted publisher", GitHub Actions, workflow `release.yml`. npm only allows that for a package that exists, so the first version is published by hand.
+npm has to trust the workflow, in the settings of each package: "Trusted publisher", GitHub Actions, workflow `release.yml`, environment `npm`. That environment needs a required reviewer on GitHub, because a tag can carry a modified workflow. npm only allows that for a package that exists, so the first version is published by hand.
 
 ## Mouse controls
 
