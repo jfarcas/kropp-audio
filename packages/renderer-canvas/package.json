@@ -46,6 +46,7 @@
     "test:firefox": "vitest run --project firefox",
     "test:webkit": "vitest run --project webkit",
     "test:watch": "vitest --project jsdom --project chromium",
+    "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
   "peerDependencies": {

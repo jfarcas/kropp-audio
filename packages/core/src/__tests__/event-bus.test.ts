@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { EventBus } from '../event-bus';
 
-interface TestEvents {
+type TestEvents = {
   'test:event': number;
   'test:void': undefined;
   'test:obj': { name: string };
-}
+};
 
 describe('EventBus', () => {
   it('should subscribe and emit events', () => {
