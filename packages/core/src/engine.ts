@@ -835,6 +835,11 @@ export class KroppAudioEngine {
     return this.undoStack.canRedo();
   }
 
+  /** Forgets all the steps, such as adding the first track, and changes nothing else. */
+  clearHistory(): void {
+    this.undoStack.clear();
+  }
+
   on<K extends keyof KroppAudioEvents>(
     event: K,
     callback: (payload: KroppAudioEvents[K]) => void,

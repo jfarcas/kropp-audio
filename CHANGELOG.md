@@ -2,6 +2,14 @@
 
 ## [Sin publicar]
 
+### Añadido
+
+- `@kropp-audio/core` 0.30.0: `engine.clearHistory()` vacía el historial de deshacer y rehacer, sin cambiar las pistas. Añadir una pista es un paso del historial, así que deshacer todo la quita. Si se llama después de cargar el audio, deshacer llega solo hasta ese punto. No emite ningún evento.
+
+### Cambiado
+
+- `@kropp-audio/renderer-canvas` 0.8.1: admite `core` 0.30. No tiene otros cambios.
+
 ### Documentación
 
 - El README explica cómo instalar los paquetes desde npm. El plan y el estado recogen que ya están publicados.

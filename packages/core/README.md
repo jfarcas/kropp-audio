@@ -15,6 +15,7 @@ import { KroppAudioEngine } from '@kropp-audio/core';
 
 const engine = new KroppAudioEngine();
 const track = await engine.addTrackFromFile(file, { name: 'Voice' });
+engine.clearHistory(); // optional: adding a track can be undone, and this keeps it
 
 track.setSelection(5000, 15000); // milliseconds
 engine.cutSelections();

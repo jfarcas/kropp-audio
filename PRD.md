@@ -561,6 +561,9 @@ await engine.playSelection({ skipGaps: true }); // solo las regiones, sin lo que
 track.trim();
 engine.undo();
 
+// Vaciar el historial, por ejemplo al terminar de cargar, para que deshacer no quite la pista
+engine.clearHistory();
+
 // Exportar
 const wavBlob = await engine.exportWAV({ bitDepth: 16, sampleRate: 44100 });
 
