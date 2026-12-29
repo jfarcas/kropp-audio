@@ -981,6 +981,33 @@ describe('KroppAudioEngine history', () => {
     expect(added).toHaveBeenCalledWith({ track, index: 0 });
   });
 
+  it('clears the history and keeps the tracks as they are', () => {
+    track.setSelection(1000, 2000);
+    track.cut();
+    track.volume = 0.5;
+    engine.undo();
+    const edited = track.getClip();
+
+    engine.clearHistory();
+
+    expect(engine.canUndo()).toBe(false);
+    expect(engine.canRedo()).toBe(false);
+    expect(engine.undo()).toBe(false);
+    expect(engine.redo()).toBe(false);
+    expect(trackIds()).toEqual([track.id]);
+    expect(track.getClip()).toBe(edited);
+  });
+
+  it('undoes only the edits made after clearing the history', () => {
+    track.volume = 0.8;
+    engine.clearHistory();
+    track.volume = 0.5;
+
+    expect(engine.undo()).toBe(true);
+    expect(track.volume).toBe(0.8);
+    expect(engine.canUndo()).toBe(false);
+  });
+
   it('puts a removed track back in its place', () => {
     const second = engine.addTrack(createClip(1));
     const third = engine.addTrack(createClip(1));
